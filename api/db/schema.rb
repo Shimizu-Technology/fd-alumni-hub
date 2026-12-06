@@ -49,6 +49,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_002200) do
     t.check_constraint "kind::text = ANY (ARRAY['preview'::character varying, 'recap'::character varying, 'playoffs'::character varying, 'championship'::character varying, 'history'::character varying, 'event_page'::character varying]::text[])", name: "article_links_kind"
   end
 
+  create_table "audit_capture_v9_floor", primary_key: "version", id: :serial, force: :cascade do |t|
+    t.bigint "privacy_epoch", default: 0, null: false
+    t.check_constraint "version = 9", name: "chk_audit_capture_v9_floor_version"
+  end
+
   create_table "audit_checkpoints", force: :cascade do |t|
     t.bigint "first_audit_event_id", null: false
     t.bigint "last_audit_event_id", null: false
@@ -364,6 +369,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_002200) do
     t.index ["organizer_slug"], name: "index_hafapass_event_snapshots_on_organizer_slug", unique: true
   end
 
+  create_table "hafapass_tournament_bindings", force: :cascade do |t|
+    t.bigint "tournament_id", null: false
+    t.string "external_event_id", limit: 64, null: false
+    t.boolean "sync_enabled", default: false, null: false
+    t.timestamptz "outage_masked_at"
+    t.datetime "archived_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["external_event_id"], name: "index_hafapass_tournament_bindings_on_external_event_id", unique: true
+    t.index ["tournament_id"], name: "index_hafapass_tournament_bindings_on_tournament_id", unique: true
+    t.check_constraint "btrim(external_event_id::text) <> ''::text", name: "chk_hafapass_tournament_bindings_event_id_not_blank"
+  end
+
   create_table "host_campaigns", force: :cascade do |t|
     t.bigint "tournament_id", null: false
     t.bigint "class_cohort_id", null: false
@@ -610,28 +628,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_002200) do
     t.boolean "active", default: true, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.string "external_player_id"
+    t.string "expected_hafapass_player_id"
     t.string "source_status"
-    t.string "source_revision"
     t.string "clearance_status"
     t.boolean "publication_hold", default: true, null: false
     t.datetime "erased_at"
     t.boolean "mapping_conflict", default: false, null: false
-    t.string "mapping_conflict_reason"
     t.string "publication_status", default: "private", null: false
     t.datetime "published_at"
     t.bigint "published_by_id"
     t.index "team_id, lower(btrim((name)::text))", name: "index_roster_entries_on_team_and_lower_name", unique: true
-    t.index "team_id, lower(btrim((name)::text))", name: "index_roster_entries_on_team_and_lower_name_unlinked", unique: true, where: "(external_player_id IS NULL)"
-    t.index ["external_player_id"], name: "index_roster_entries_on_external_player_id", unique: true, where: "(external_player_id IS NOT NULL)"
+    t.index "team_id, lower(btrim((name)::text))", name: "index_roster_entries_on_team_and_lower_name_unlinked", unique: true, where: "(expected_hafapass_player_id IS NULL)"
+    t.index ["expected_hafapass_player_id"], name: "index_roster_entries_on_expected_hafapass_player_id", unique: true, where: "(expected_hafapass_player_id IS NOT NULL)"
     t.index ["published_by_id"], name: "index_roster_entries_on_published_by_id"
     t.index ["team_id", "active", "sort_order"], name: "index_roster_entries_on_team_id_and_active_and_sort_order"
     t.index ["team_id", "name"], name: "index_roster_entries_on_team_id_and_name"
     t.index ["team_id"], name: "index_roster_entries_on_team_id"
-    t.check_constraint "clearance_status IS NULL OR (clearance_status::text = ANY (ARRAY['cleared'::character varying, 'pending'::character varying, 'ineligible'::character varying, 'withdrawn'::character varying]::text[]))", name: "chk_roster_entries_clearance_status"
-    t.check_constraint "external_player_id IS NULL OR btrim(external_player_id::text) <> ''::text", name: "chk_roster_entries_external_player_id_not_blank"
+    t.check_constraint "btrim(expected_hafapass_player_id::text) <> ''::text", name: "chk_roster_entries_expected_hafapass_player_id_not_blank"
+    t.check_constraint "clearance_status::text = ANY (ARRAY['cleared'::character varying, 'pending'::character varying, 'ineligible'::character varying]::text[])", name: "chk_roster_entries_clearance_status"
     t.check_constraint "publication_status::text = ANY (ARRAY['private'::character varying, 'published'::character varying, 'unpublished'::character varying]::text[])", name: "chk_roster_entries_publication_status"
-    t.check_constraint "source_status IS NULL OR (source_status::text = ANY (ARRAY['active'::character varying, 'withdrawn'::character varying, 'removed'::character varying]::text[]))", name: "chk_roster_entries_source_status"
+    t.check_constraint "source_status::text = ANY (ARRAY['active'::character varying, 'inactive'::character varying]::text[])", name: "chk_roster_entries_source_status"
   end
 
   create_table "score_correction_requests", force: :cascade do |t|
@@ -758,22 +774,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_002200) do
     t.bigint "tournament_id", null: false
     t.datetime "updated_at", null: false
     t.bigint "division_id"
-    t.string "external_team_id"
+    t.string "hafapass_team_id"
     t.string "source_status"
     t.string "source_display_name"
     t.string "source_class_year_label"
     t.boolean "mapping_conflict", default: false, null: false
-    t.string "mapping_conflict_reason"
-    t.string "source_revision"
     t.index ["division_id"], name: "index_teams_on_division_id"
-    t.index ["external_team_id"], name: "index_teams_on_external_team_id", unique: true, where: "(external_team_id IS NOT NULL)"
+    t.index ["hafapass_team_id"], name: "index_teams_on_hafapass_team_id", unique: true, where: "(hafapass_team_id IS NOT NULL)"
     t.index ["legacy_id"], name: "index_teams_on_legacy_id", unique: true, where: "(legacy_id IS NOT NULL)"
     t.index ["tournament_id", "display_name"], name: "index_teams_on_tournament_and_display_name", unique: true
-    t.index ["tournament_id", "display_name"], name: "index_teams_on_tournament_and_display_name_unlinked", unique: true, where: "(external_team_id IS NULL)"
+    t.index ["tournament_id", "display_name"], name: "index_teams_on_tournament_and_display_name_unlinked", unique: true, where: "(hafapass_team_id IS NULL)"
     t.index ["tournament_id", "division"], name: "index_teams_on_tournament_id_and_division"
     t.index ["tournament_id"], name: "index_teams_on_tournament_id"
-    t.check_constraint "external_team_id IS NULL OR btrim(external_team_id::text) <> ''::text", name: "chk_teams_external_team_id_not_blank"
-    t.check_constraint "source_status IS NULL OR (source_status::text = ANY (ARRAY['active'::character varying, 'withdrawn'::character varying]::text[]))", name: "chk_teams_source_status"
+    t.check_constraint "btrim(hafapass_team_id::text) <> ''::text", name: "chk_teams_hafapass_team_id_not_blank"
+    t.check_constraint "source_status::text = ANY (ARRAY['active'::character varying, 'withdrawn'::character varying]::text[])", name: "chk_teams_source_status"
   end
 
   create_table "tournament_alerts", force: :cascade do |t|
@@ -833,6 +847,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_002200) do
     t.string "source_url"
     t.bigint "recap_article_id"
     t.bigint "highlight_video_id"
+    t.boolean "tournament_inferred_from_year", default: false, null: false
     t.jsonb "mvp_entries_json", default: [], null: false
     t.index ["bracket", "year"], name: "index_tournament_champions_on_bracket_and_year"
     t.index ["champion_key"], name: "index_tournament_champions_on_champion_key"
@@ -841,35 +856,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_002200) do
     t.index ["slug"], name: "index_tournament_champions_on_slug", unique: true
     t.index ["tournament_id"], name: "index_tournament_champions_on_tournament_id"
     t.index ["year", "position"], name: "index_tournament_champions_on_year_and_position"
-    t.check_constraint "jsonb_typeof(mvp_entries_json) = 'array'::text", name: "chk_tournament_champions_mvp_entries_json_array"
-  end
-
-  create_table "tournament_hafapass_bindings", force: :cascade do |t|
-    t.bigint "tournament_id", null: false
-    t.string "external_event_id", null: false
-    t.boolean "sync_enabled", default: false, null: false
-    t.datetime "outage_masked_at"
-    t.datetime "archived_at"
-    t.text "snapshot_ciphertext"
-    t.string "snapshot_revision"
-    t.datetime "snapshot_fetched_at"
-    t.text "candidate_snapshot_ciphertext"
-    t.string "candidate_snapshot_revision"
-    t.datetime "candidate_snapshot_fetched_at"
-    t.datetime "refresh_lease_until"
-    t.string "refresh_lease_token"
-    t.datetime "last_attempt_at"
-    t.datetime "last_succeeded_at"
-    t.datetime "last_failure_at"
-    t.string "last_failure_code"
-    t.string "last_failure_message"
-    t.integer "consecutive_failure_count", default: 0, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["external_event_id"], name: "index_tournament_hafapass_bindings_on_external_event_id", unique: true
-    t.index ["tournament_id"], name: "index_tournament_hafapass_bindings_on_tournament_id", unique: true
-    t.check_constraint "btrim(external_event_id::text) <> ''::text", name: "chk_tournament_hafapass_bindings_external_event_id_not_blank"
-    t.check_constraint "consecutive_failure_count >= 0", name: "chk_tournament_hafapass_bindings_failure_count_non_negative"
+    t.check_constraint "jsonb_typeof(mvp_entries_json) = 'array'::text AND (tournament_id IS NOT NULL AND NOT tournament_inferred_from_year OR mvp_entries_json = '[]'::jsonb)", name: "chk_tournament_champions_mvp_entries_json_mapped"
   end
 
   create_table "tournament_updates", force: :cascade do |t|
@@ -907,11 +894,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_002200) do
     t.integer "edition_number"
     t.string "theme"
     t.string "roster_publication_policy", default: "private", null: false
+    t.string "roster_publication_policy_origin", default: "default", null: false
     t.index ["host_class_cohort_id"], name: "index_tournaments_on_host_class_cohort_id"
     t.index ["legacy_id"], name: "index_tournaments_on_legacy_id", unique: true, where: "(legacy_id IS NOT NULL)"
     t.index ["year", "name"], name: "index_tournaments_on_year_and_name", unique: true
     t.index ["year", "status"], name: "index_tournaments_on_year_and_status"
     t.check_constraint "roster_publication_policy::text = ANY (ARRAY['private'::character varying, 'legacy_public'::character varying]::text[])", name: "chk_tournaments_roster_publication_policy"
+    t.check_constraint "roster_publication_policy_origin::text = ANY (ARRAY['default'::character varying, 'backfill'::character varying, 'explicit'::character varying]::text[])", name: "chk_tournaments_roster_publication_policy_origin"
   end
 
   create_table "users", force: :cascade do |t|
@@ -956,6 +945,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_002200) do
   add_foreign_key "games", "tournaments", on_delete: :cascade
   add_foreign_key "games", "users", column: "box_score_updated_by_id", on_delete: :nullify
   add_foreign_key "games", "users", column: "score_updated_by_id", on_delete: :nullify
+  add_foreign_key "hafapass_tournament_bindings", "tournaments", on_delete: :restrict
   add_foreign_key "host_campaigns", "class_cohorts", on_delete: :restrict
   add_foreign_key "host_campaigns", "tournaments", on_delete: :restrict
   add_foreign_key "ledger_entries", "budget_lines", on_delete: :restrict
@@ -1011,7 +1001,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_002200) do
   add_foreign_key "tournament_champions", "article_links", column: "recap_article_id", on_delete: :nullify
   add_foreign_key "tournament_champions", "media_assets", column: "highlight_video_id", on_delete: :nullify
   add_foreign_key "tournament_champions", "tournaments", on_delete: :nullify
-  add_foreign_key "tournament_hafapass_bindings", "tournaments", on_delete: :restrict
   add_foreign_key "tournament_updates", "tournaments", on_delete: :cascade
   add_foreign_key "tournament_updates", "users", column: "author_id", on_delete: :nullify
   add_foreign_key "tournaments", "class_cohorts", column: "host_class_cohort_id", on_delete: :nullify

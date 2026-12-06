@@ -30,3 +30,19 @@ namespace :audit do
     abort "Audit checkpoint verification failed" unless result[:valid]
   end
 end
+
+Rake::Task["db:schema:load"].enhance([ "audit:require_unexpanded_schema_load" ])
+
+namespace :audit do
+  task require_unexpanded_schema_load: "db:load_config" do
+    ActiveRecord::Tasks::DatabaseTasks.with_temporary_pool_for_each do |pool|
+      pool.with_connection do |connection|
+        if connection.table_exists?(:audit_capture_v9_floor)
+          abort "Refusing db:schema:load into an expanded database. Load into a new, empty database."
+        end
+      end
+    rescue ActiveRecord::NoDatabaseError
+      # Rails handles databases that have yet to be created.
+    end
+  end
+end

@@ -3,8 +3,6 @@ class TournamentChampion < ApplicationRecord
 
   STATUSES = %w[completed cancelled research_pending upcoming unknown].freeze
   BRACKETS = %w[overall maroon gold platinum unknown].freeze
-  MVP_ENTRY_KEYS = %w[roster_entry_id role].freeze
-  MVP_ENTRY_ROLES = %w[mvp notable].freeze
 
   belongs_to :tournament, optional: true
   belongs_to :recap_article, class_name: "ArticleLink", optional: true
@@ -217,17 +215,8 @@ class TournamentChampion < ApplicationRecord
       return
     end
 
-    mvp_entries_json.each do |entry|
-      unless entry.is_a?(Hash) && entry.any? && (entry.keys.map(&:to_s) - MVP_ENTRY_KEYS).empty?
-        errors.add(:mvp_entries_json, "contains unsupported entry keys")
-        return
-      end
-
-      role = entry["role"] || entry[:role]
-      if role.present? && !MVP_ENTRY_ROLES.include?(role.to_s)
-        errors.add(:mvp_entries_json, "contains an unsupported role")
-        return
-      end
+    if (tournament_id.nil? || tournament_inferred_from_year?) && mvp_entries_json.any?
+      errors.add(:mvp_entries_json, "requires an explicit tournament")
     end
   end
 end

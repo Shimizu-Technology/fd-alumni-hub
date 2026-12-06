@@ -63,4 +63,33 @@ class FdChampionHistoryImportTest < ActiveSupport::TestCase
     assert_includes TournamentChampion.find_by!(slug: "2023-gold").mvp_note, "Frankie Perez"
     assert_includes TournamentChampion.find_by!(slug: "2022-gold").mvp_note, "Romeo Sanchez"
   end
+
+  test "year-only imports audit privately when a later same-year edition is bound" do
+    earliest = Tournament.create!(name: "Earlier Edition", year: 2027,
+      start_date: Date.new(2027, 4, 1), end_date: Date.new(2027, 4, 5))
+    later = Tournament.create!(name: "Later Edition", year: 2027,
+      start_date: Date.new(2027, 7, 1), end_date: Date.new(2027, 7, 5))
+    HafapassTournamentBinding.create!(tournament: later, external_event_id: "p217-later-edition")
+
+    Tempfile.create([ "year-only-champions", ".json" ]) do |file|
+      file.write(JSON.generate([ {
+        year: 2027, slug: "inferred-champion", champion: "Class of 2020", source: "Synthetic archive",
+        mvpName: "  SYNthetic marker  ", mvpNote: "SYNthetic marker", notes: "SYNthetic marker"
+      } ]))
+      file.flush
+      DataImport::FdChampionHistoryImport.call(path: file.path)
+    end
+    inferred = TournamentChampion.find_by!(slug: "inferred-champion")
+    assert_equal earliest.id, inferred.tournament_id
+    assert inferred.tournament_inferred_from_year?
+    event = AuditEvent.find_by!(record_type: "TournamentChampion", record_id: inferred.id, action: "create")
+    refute_includes event.api_json.to_json, "SYNthetic marker"
+    assert_equal({ "linked_private" => true }, event.metadata_json)
+
+    explicit = TournamentChampion.create!(tournament: earliest, year: 2027, slug: "explicit-champion",
+      champion_label: "Class of 2020", mvp_name: "Synthetic explicit archive name")
+    event = AuditEvent.find_by!(record_type: "TournamentChampion", record_id: explicit.id, action: "create")
+    assert_equal "Synthetic explicit archive name", event.after_json["mvp_name"]
+    refute explicit.tournament_inferred_from_year?
+  end
 end

@@ -2,6 +2,10 @@ module Api
   module V1
     module Admin
       class RosterEntriesController < BaseController
+        rescue_from ActiveRecord::RecordNotUnique do
+          render json: { errors: [ "Roster entry already exists" ] }, status: :unprocessable_entity
+        end
+
         def create
           return unless authorize_tournament!("schedule_and_teams", "edit", admin_tournament("schedule_and_teams")&.id)
           attrs = roster_entry_params

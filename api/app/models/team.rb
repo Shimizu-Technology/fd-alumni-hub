@@ -18,9 +18,9 @@ class Team < ApplicationRecord
 
   validates :class_year_label, :display_name, presence: true
   validates :display_name,
-    uniqueness: { scope: :tournament_id, conditions: -> { where(external_team_id: nil) } },
-    if: -> { external_team_id.nil? }
-  validates :external_team_id, uniqueness: true, allow_nil: true
+    uniqueness: { scope: :tournament_id, conditions: -> { where(hafapass_team_id: nil) } },
+    if: -> { hafapass_team_id.nil? }
+  validates :hafapass_team_id, uniqueness: true, allow_nil: true
   validates :source_status, inclusion: { in: SOURCE_STATUSES }, allow_nil: true
   validates :mapping_conflict, inclusion: { in: [ true, false ] }
   validate :division_record_exists
@@ -128,12 +128,10 @@ class Team < ApplicationRecord
   end
 
   def normalize_mapping_fields
-    self.external_team_id = external_team_id.to_s.strip.presence
+    self.hafapass_team_id = hafapass_team_id.to_s.strip.presence
     self.source_status = source_status.to_s.strip.downcase.presence
     self.source_display_name = source_display_name.to_s.strip.presence
     self.source_class_year_label = source_class_year_label.to_s.strip.presence
-    self.mapping_conflict_reason = mapping_conflict_reason.to_s.strip.presence
-    self.source_revision = source_revision.to_s.strip.presence
   end
 
   def copy_division_name_from_record

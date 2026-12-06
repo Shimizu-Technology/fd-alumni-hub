@@ -15,7 +15,7 @@ module Audit
       player_game_stats: "PlayerGameStat",
       score_correction_requests: "ScoreCorrectionRequest",
       tournaments: "Tournament",
-      tournament_hafapass_bindings: "TournamentHafapassBinding",
+      hafapass_tournament_bindings: "HafapassTournamentBinding",
       divisions: "Division",
       teams: "Team",
       roster_entries: "RosterEntry",
@@ -48,13 +48,22 @@ module Audit
       return unless connection.table_exists?(:audit_events)
 
       connection.transaction do
+        connection.execute("SET LOCAL lock_timeout = '2s'")
+        connection.execute("SET LOCAL statement_timeout = '30s'")
         resolved_version = resolve_version(connection, version)
         connection.execute(REDACT_SQL)
         connection.execute(REDACT_CHANGES_SQL)
         connection.execute(PICK_KEYS_SQL)
-        connection.execute(resolved_version >= 9 ? CAPTURE_SQL : CAPTURE_SQL_V8)
-        # Blocks accidental app-level UPDATE, DELETE, and TRUNCATE.
-        # Full tamper resistance against DBA-level DDL requires a non-owner runtime DB role.
+        if resolved_version == 9
+          connection.execute(PRIVACY_SQL)
+          connection.execute(<<~SQL)
+            INSERT INTO audit_capture_v9_floor (version)
+            SELECT 9 WHERE NOT EXISTS (SELECT 1 FROM audit_capture_v9_floor WHERE version = 9)
+            ON CONFLICT DO NOTHING
+          SQL
+        end
+        connection.execute(resolved_version == 9 ? CAPTURE_SQL : CAPTURE_SQL_V8)
+        connection.execute("COMMENT ON FUNCTION fd_audit_capture() IS 'FD audit capture v#{resolved_version}'")
         connection.execute(<<~SQL)
           CREATE OR REPLACE FUNCTION fd_audit_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
           BEGIN
@@ -63,46 +72,113 @@ module Audit
           $$;
         SQL
 
-        %i[audit_events audit_checkpoints].each do |table|
-          next unless connection.table_exists?(table)
-
-          connection.execute(<<~SQL)
-            DROP TRIGGER IF EXISTS fd_audit_immutable ON #{table};
-            CREATE TRIGGER fd_audit_immutable BEFORE UPDATE OR DELETE ON #{table}
-              FOR EACH ROW EXECUTE FUNCTION fd_audit_immutable();
-            DROP TRIGGER IF EXISTS fd_audit_immutable_truncate ON #{table};
-            CREATE TRIGGER fd_audit_immutable_truncate BEFORE TRUNCATE ON #{table}
-              FOR EACH STATEMENT EXECUTE FUNCTION fd_audit_immutable();
-          SQL
-        end
-
+        # Upgrades replace functions in place. For bootstrap or repair, install source triggers
+        # first and append-only triggers last. A source writer can still be appending an audit row.
         RECORD_TYPES.each do |table, record_type|
           next unless connection.table_exists?(table)
 
-          connection.execute("DROP TRIGGER IF EXISTS fd_audit_capture ON #{table}")
-          connection.execute("DROP TRIGGER IF EXISTS fd_audit_capture_delete ON #{table}")
-          next if resolved_version == 2 && !ORIGINAL_TABLES.include?(table)
+          if resolved_version == 2 && !ORIGINAL_TABLES.include?(table)
+            connection.execute("DROP TRIGGER IF EXISTS fd_audit_capture ON #{table}")
+            connection.execute("DROP TRIGGER IF EXISTS fd_audit_capture_delete ON #{table}")
+            next
+          end
 
-          connection.execute(<<~SQL)
-            CREATE TRIGGER fd_audit_capture AFTER INSERT OR UPDATE ON #{table}
-              FOR EACH ROW EXECUTE FUNCTION fd_audit_capture(#{connection.quote(record_type)});
-            CREATE TRIGGER fd_audit_capture_delete BEFORE DELETE ON #{table}
-              FOR EACH ROW EXECUTE FUNCTION fd_audit_capture(#{connection.quote(record_type)});
-          SQL
+          ensure_trigger(connection, table, "fd_audit_capture", "AFTER INSERT OR UPDATE",
+            "fd_audit_capture(#{connection.quote(record_type)})")
+          ensure_trigger(connection, table, "fd_audit_capture_delete", "BEFORE DELETE",
+            "fd_audit_capture(#{connection.quote(record_type)})")
+        end
+
+        if resolved_version == 9
+          ensure_trigger(connection, :hafapass_tournament_bindings, "fd_audit_binding_guard",
+            "BEFORE INSERT OR UPDATE OR DELETE", "fd_audit_binding_guard()")
+          ensure_trigger(connection, :hafapass_tournament_bindings, "fd_audit_binding_no_truncate",
+            "BEFORE TRUNCATE", "fd_audit_binding_guard()", level: "STATEMENT")
+          ensure_trigger(connection, :tournaments, "fd_audit_publication_policy_origin",
+            "BEFORE UPDATE OF roster_publication_policy", "fd_audit_publication_policy_origin()")
+        end
+
+        %i[audit_events audit_checkpoints].each do |table|
+          next unless connection.table_exists?(table)
+
+          ensure_trigger(connection, table, "fd_audit_immutable", "BEFORE UPDATE OR DELETE", "fd_audit_immutable()")
+          ensure_trigger(connection, table, "fd_audit_immutable_truncate", "BEFORE TRUNCATE",
+            "fd_audit_immutable()", level: "STATEMENT")
+        end
+        if resolved_version == 9
+          ensure_trigger(connection, :audit_events, "fd_audit_enforce_capture_floor",
+            "BEFORE INSERT", "fd_audit_enforce_capture_floor()", level: "STATEMENT")
         end
       end
     end
 
-    def self.resolve_version(connection, explicit_version)
-      return 2 unless connection.table_exists?(:audit_checkpoints)
-      return explicit_version.to_i if explicit_version
-      return 8 unless connection.table_exists?(:tournament_hafapass_bindings)
+    def self.ensure_trigger(connection, table, name, timing, function, level: "ROW")
+      state = connection.select_value(<<~SQL)
+        SELECT tgenabled FROM pg_trigger
+        WHERE tgrelid = #{connection.quote(table)}::regclass AND tgname = #{connection.quote(name)}
+      SQL
+      return if %w[O A].include?(state)
+      raise ActiveRecord::MigrationError, "Unexpected trigger state for #{table}.#{name}" if state
 
-      TRIGGER_VERSION
+      connection.execute("LOCK TABLE #{table} IN SHARE ROW EXCLUSIVE MODE NOWAIT")
+      connection.execute("CREATE TRIGGER #{name} #{timing} ON #{table} FOR EACH #{level} EXECUTE FUNCTION #{function}")
+    end
+    private_class_method :ensure_trigger
+
+    def self.resolve_version(connection, requested)
+      floor = connection.table_exists?(:audit_capture_v9_floor)
+      bindings = connection.table_exists?(:hafapass_tournament_bindings)
+      legacy_bindings = connection.table_exists?(:tournament_hafapass_bindings)
+      expanded = connection.column_exists?(:teams, :hafapass_team_id) ||
+        connection.column_exists?(:roster_entries, :expected_hafapass_player_id) ||
+        connection.column_exists?(:games, :top_performer_entries_json) ||
+        connection.column_exists?(:tournament_champions, :mvp_entries_json)
+      checkpoints = connection.table_exists?(:audit_checkpoints)
+
+      version = floor ? TRIGGER_VERSION : (checkpoints ? 8 : 2)
+      if legacy_bindings || floor != bindings || (expanded && !floor) || (floor && !checkpoints) || (requested && requested != version)
+        raise ActiveRecord::MigrationError, "Audit version request or schema does not match the database capture floor"
+      end
+
+      version
     end
     private_class_method :resolve_version
 
+    def self.require_pre_link!(connection, dropping_policy: false)
+      connection.execute("SET LOCAL lock_timeout = '2s'")
+      connection.execute("SET LOCAL statement_timeout = '30s'")
+      connection.execute("SELECT fd_audit_privacy_barrier(true)")
+      linked = connection.select_value(<<~SQL)
+        SELECT EXISTS (SELECT 1 FROM hafapass_tournament_bindings)
+          OR EXISTS (SELECT 1 FROM audit_events WHERE metadata_json @> '{"linked_private":true}')
+      SQL
+      explicit_policy = dropping_policy && connection.select_value(<<~SQL)
+        SELECT EXISTS (SELECT 1 FROM tournaments WHERE roster_publication_policy_origin = 'explicit')
+      SQL
+      return unless linked || explicit_policy
+
+      raise ActiveRecord::IrreversibleMigration, "Linked privacy data or explicit publication settings require the expanded schema"
+    end
+
+    def self.remove_v9_helpers!(connection)
+      connection.execute(<<~SQL)
+        DROP TRIGGER fd_audit_enforce_capture_floor ON audit_events;
+        DROP FUNCTION fd_audit_enforce_capture_floor();
+        DROP FUNCTION fd_audit_binding_guard();
+        DROP FUNCTION fd_audit_publication_policy_origin();
+        DROP FUNCTION fd_audit_privacy_barrier(boolean);
+        DROP FUNCTION fd_audit_private_history(text, text);
+        DROP FUNCTION fd_audit_bound_tournament(text);
+        DROP FUNCTION fd_audit_linked_team(text);
+        DROP FUNCTION fd_audit_linked_roster(text);
+        DROP FUNCTION fd_audit_linked_game(text);
+        DROP FUNCTION fd_audit_linked_champion(jsonb);
+      SQL
+    end
+
     def self.uninstall!(connection)
+      raise ActiveRecord::IrreversibleMigration, "Audit capture v9 floor is active" if connection.table_exists?(:audit_capture_v9_floor)
+
       RECORD_TYPES.each_key do |table|
         next unless connection.table_exists?(table)
 
@@ -453,6 +529,113 @@ module Audit
       $$;
     SQL
 
+    PRIVACY_SQL = <<~'SQL'.freeze
+      -- The old installer only knows its original trigger names. Even if it is
+      -- run by mistake, the independent guard rejects inserts from the v8 body.
+      CREATE OR REPLACE FUNCTION fd_audit_enforce_capture_floor() RETURNS trigger
+      LANGUAGE plpgsql AS $$
+      BEGIN
+        IF NOT EXISTS (
+          SELECT 1 FROM pg_proc WHERE oid = 'fd_audit_capture()'::regprocedure
+          AND strpos(prosrc, 'fd_audit_privacy_barrier(') > 0
+        ) THEN
+          RAISE EXCEPTION 'Database requires audit capture v9';
+        END IF;
+        RETURN NULL;
+      END;
+      $$;
+
+      -- Coordinate privacy topology changes with capture. A stale repeatable-read
+      -- snapshot fails on the changed row instead of logging a stale classification.
+      CREATE OR REPLACE FUNCTION fd_audit_privacy_barrier(exclusive_access boolean) RETURNS void
+      LANGUAGE plpgsql AS $$
+      BEGIN
+        IF exclusive_access THEN
+          PERFORM version FROM audit_capture_v9_floor WHERE version = 9 FOR UPDATE NOWAIT;
+          IF NOT FOUND THEN RAISE EXCEPTION 'Audit capture v9 floor is missing'; END IF;
+          UPDATE audit_capture_v9_floor SET privacy_epoch = privacy_epoch + 1 WHERE version = 9;
+        ELSE
+          PERFORM version FROM audit_capture_v9_floor WHERE version = 9 FOR SHARE NOWAIT;
+          IF NOT FOUND THEN RAISE EXCEPTION 'Audit capture v9 floor is missing'; END IF;
+        END IF;
+      END;
+      $$;
+
+      CREATE OR REPLACE FUNCTION fd_audit_binding_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF TG_OP IN ('DELETE', 'TRUNCATE') THEN
+          RAISE EXCEPTION 'HafaPass binding removal requires a reviewed privacy migration';
+        END IF;
+        IF TG_OP = 'INSERT' THEN
+          PERFORM fd_audit_privacy_barrier(true);
+        ELSIF (OLD.id, OLD.tournament_id, OLD.external_event_id) IS DISTINCT FROM
+            (NEW.id, NEW.tournament_id, NEW.external_event_id) THEN
+          RAISE EXCEPTION 'HafaPass binding identity is immutable';
+        END IF;
+        RETURN NEW;
+      END;
+      $$;
+
+      CREATE OR REPLACE FUNCTION fd_audit_publication_policy_origin() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        IF OLD.roster_publication_policy_origin = NEW.roster_publication_policy_origin THEN
+          NEW.roster_publication_policy_origin := 'explicit';
+        END IF;
+        RETURN NEW;
+      END;
+      $$;
+
+      CREATE OR REPLACE FUNCTION fd_audit_private_history(kind text, resource_id text) RETURNS boolean
+      LANGUAGE sql VOLATILE AS $$
+        SELECT EXISTS (
+          SELECT 1 FROM audit_events
+          WHERE record_type = kind AND record_id = resource_id AND metadata_json @> '{"linked_private":true}'
+        );
+      $$;
+
+      CREATE OR REPLACE FUNCTION fd_audit_bound_tournament(resource_id text) RETURNS boolean
+      LANGUAGE sql VOLATILE AS $$
+        SELECT EXISTS (SELECT 1 FROM hafapass_tournament_bindings WHERE tournament_id = resource_id::bigint);
+      $$;
+
+      -- JSON access keeps the v9 functions usable at every intermediate expand
+      -- version as the new columns arrive in independent transactions.
+      CREATE OR REPLACE FUNCTION fd_audit_linked_team(resource_id text) RETURNS boolean
+      LANGUAGE sql VOLATILE AS $$
+        SELECT fd_audit_private_history('Team', resource_id) OR EXISTS (
+          SELECT 1 FROM teams t WHERE t.id = resource_id::bigint
+          AND (to_jsonb(t)->>'hafapass_team_id' IS NOT NULL OR fd_audit_bound_tournament(t.tournament_id::text))
+        );
+      $$;
+
+      CREATE OR REPLACE FUNCTION fd_audit_linked_roster(resource_id text) RETURNS boolean
+      LANGUAGE sql VOLATILE AS $$
+        SELECT fd_audit_private_history('RosterEntry', resource_id) OR EXISTS (
+          SELECT 1 FROM roster_entries r WHERE r.id = resource_id::bigint
+          AND (to_jsonb(r)->>'expected_hafapass_player_id' IS NOT NULL OR fd_audit_linked_team(r.team_id::text))
+        );
+      $$;
+
+      CREATE OR REPLACE FUNCTION fd_audit_linked_game(resource_id text) RETURNS boolean
+      LANGUAGE sql VOLATILE AS $$
+        SELECT fd_audit_private_history('Game', resource_id) OR EXISTS (
+          SELECT 1 FROM games g WHERE g.id = resource_id::bigint
+          AND (fd_audit_bound_tournament(g.tournament_id::text)
+            OR fd_audit_linked_team(g.home_team_id::text) OR fd_audit_linked_team(g.away_team_id::text))
+        );
+      $$;
+
+      CREATE OR REPLACE FUNCTION fd_audit_linked_champion(image jsonb) RETURNS boolean
+      LANGUAGE sql VOLATILE AS $$
+        SELECT fd_audit_bound_tournament(image->>'tournament_id')
+          OR (((image->>'tournament_id') IS NULL OR (image->>'tournament_inferred_from_year') = 'true')
+            AND EXISTS (
+              SELECT 1 FROM hafapass_tournament_bindings b JOIN tournaments t ON t.id = b.tournament_id
+              WHERE t.year = (image->>'year')::integer
+            ));
+      $$;
+    SQL
+
     CAPTURE_SQL = <<~SQL.freeze
       CREATE OR REPLACE FUNCTION fd_audit_capture() RETURNS trigger LANGUAGE plpgsql AS $$
       DECLARE
@@ -461,26 +644,16 @@ module Audit
         old_data jsonb := '{}';
         new_data jsonb := '{}';
         record_data jsonb;
-        ignored_columns text[] := ARRAY['updated_at', 'lock_version'];
+        ignored_columns text[] := ARRAY['updated_at', 'lock_version', 'tournament_inferred_from_year'];
         binding_diff_columns text[] := ARRAY[
           'tournament_id', 'external_event_id', 'sync_enabled', 'outage_masked_at', 'archived_at'
         ];
         binding_allowlist text[] := ARRAY[
-          'id', 'tournament_id', 'external_event_id', 'sync_enabled',
+          'id', 'tournament_id', 'sync_enabled',
           'outage_masked_at', 'archived_at', 'created_at', 'updated_at'
         ];
-        roster_allowlist text[] := ARRAY[
-          'id', 'team_id', 'external_player_id', 'active', 'sort_order',
-          'source_status', 'source_revision', 'clearance_status',
-          'publication_hold', 'publication_status', 'published_at', 'published_by_id',
-          'erased_at', 'mapping_conflict', 'created_at', 'updated_at'
-        ];
-        stat_allowlist text[] := ARRAY[
-          'id', 'game_id', 'roster_entry_id', 'team_id',
-          'points', 'rebounds', 'assists', 'steals', 'blocks',
-          'three_pointers_made', 'fouls', 'minutes',
-          'created_at', 'updated_at'
-        ];
+        allowlist text[];
+        tx_operation text := 'tx-' || pg_current_xact_id()::text;
         linked_private boolean := false;
         operation text := coalesce(nullif(current_setting('app.audit_operation_id', true), ''),
           'tx-' || pg_current_xact_id()::text);
@@ -512,7 +685,7 @@ module Audit
           ignored_columns := ignored_columns || ARRAY['refreshing_until', 'fetched_at', 'last_error_at'];
         END IF;
 
-        IF TG_TABLE_NAME = 'tournament_hafapass_bindings' THEN
+        IF TG_TABLE_NAME = 'hafapass_tournament_bindings' THEN
           IF TG_OP = 'UPDATE' AND
             fd_audit_pick_keys(raw_old, binding_diff_columns) = fd_audit_pick_keys(raw_new, binding_diff_columns) THEN
             RETURN NULL;
@@ -521,23 +694,7 @@ module Audit
           RETURN NULL;
         END IF;
 
-        IF TG_TABLE_NAME = 'tournament_hafapass_bindings' THEN
-          IF TG_OP <> 'INSERT' THEN
-            old_data := fd_audit_redact(fd_audit_pick_keys(raw_old, binding_allowlist));
-          END IF;
-          IF TG_OP <> 'DELETE' THEN
-            new_data := fd_audit_redact(fd_audit_pick_keys(raw_new, binding_allowlist));
-          END IF;
-        ELSE
-          IF TG_OP <> 'INSERT' THEN
-            old_data := fd_audit_redact(raw_old);
-          END IF;
-          IF TG_OP <> 'DELETE' THEN
-            new_data := fd_audit_redact(raw_new);
-          END IF;
-        END IF;
-
-        record_data := CASE WHEN TG_OP = 'DELETE' THEN old_data ELSE new_data END;
+        record_data := CASE WHEN TG_OP = 'DELETE' THEN raw_old ELSE raw_new END;
         IF TG_TABLE_NAME = 'prediction_votes' AND TG_OP IN ('INSERT', 'UPDATE') AND
           nullif(current_setting('app.audit_actor_id', true), '') IS NULL THEN
           actor_type := 'anonymous';
@@ -580,163 +737,84 @@ module Audit
         IF season_id IS NULL AND parent_id IS NOT NULL AND TG_OP = 'DELETE' THEN
           -- A cascaded DELETE can run after its parent row has disappeared.
           SELECT tournament_id INTO season_id FROM audit_events
-          WHERE operation_id = operation AND after_json = '{}'::jsonb
+          WHERE operation_id IN (operation, tx_operation) AND after_json = '{}'::jsonb
             AND record_type = parent_type AND record_id = parent_id::text
           ORDER BY id DESC LIMIT 1;
         END IF;
 
-        IF TG_TABLE_NAME = 'roster_entries' THEN
-          linked_private :=
-            (TG_OP <> 'INSERT' AND nullif(raw_old->>'external_player_id', '') IS NOT NULL)
-            OR (TG_OP <> 'DELETE' AND nullif(raw_new->>'external_player_id', '') IS NOT NULL)
-            OR (season_id IS NOT NULL AND EXISTS (
-              SELECT 1 FROM tournament_hafapass_bindings b WHERE b.tournament_id = season_id
-            ))
-            OR EXISTS (
-              SELECT 1
-              FROM teams t
-              LEFT JOIN tournament_hafapass_bindings b ON b.tournament_id = t.tournament_id
-              WHERE t.id IN (
-                CASE WHEN TG_OP <> 'INSERT' THEN (raw_old->>'team_id')::bigint END,
-                CASE WHEN TG_OP <> 'DELETE' THEN (raw_new->>'team_id')::bigint END
-              )
-              AND (t.external_team_id IS NOT NULL OR b.id IS NOT NULL)
-            )
-            OR (TG_OP = 'DELETE' AND EXISTS (
-              SELECT 1 FROM audit_events ae
-              WHERE ae.operation_id = operation
-                AND ae.after_json = '{}'::jsonb
-                AND ae.record_type = 'Team'
-                AND ae.record_id = (raw_old->>'team_id')
-                AND (
-                  nullif(ae.before_json->>'external_team_id', '') IS NOT NULL
-                  OR (ae.tournament_id IS NOT NULL AND EXISTS (
-                    SELECT 1 FROM tournament_hafapass_bindings b WHERE b.tournament_id = ae.tournament_id
-                  ))
-                )
-            ));
+        IF TG_TABLE_NAME IN ('teams', 'roster_entries', 'player_game_stats', 'games', 'tournament_champions') THEN
+          -- Parent updates can change the classification of existing descendants.
+          PERFORM fd_audit_privacy_barrier(TG_OP = 'UPDATE' AND CASE TG_TABLE_NAME
+            WHEN 'teams' THEN (raw_old->'tournament_id', raw_old->'hafapass_team_id')
+              IS DISTINCT FROM (raw_new->'tournament_id', raw_new->'hafapass_team_id')
+            WHEN 'roster_entries' THEN (raw_old->'team_id', raw_old->'expected_hafapass_player_id')
+              IS DISTINCT FROM (raw_new->'team_id', raw_new->'expected_hafapass_player_id')
+            WHEN 'games' THEN (raw_old->'tournament_id', raw_old->'home_team_id', raw_old->'away_team_id')
+              IS DISTINCT FROM (raw_new->'tournament_id', raw_new->'home_team_id', raw_new->'away_team_id')
+            ELSE false
+          END);
+          linked_private := fd_audit_private_history(TG_ARGV[0], record_data->>'id');
 
-          IF linked_private THEN
-            old_data := CASE WHEN TG_OP <> 'INSERT' THEN fd_audit_redact(fd_audit_pick_keys(raw_old, roster_allowlist)) ELSE '{}'::jsonb END;
-            new_data := CASE WHEN TG_OP <> 'DELETE' THEN fd_audit_redact(fd_audit_pick_keys(raw_new, roster_allowlist)) ELSE '{}'::jsonb END;
-            record_data := CASE WHEN TG_OP = 'DELETE' THEN old_data ELSE new_data END;
-          END IF;
-        ELSIF TG_TABLE_NAME = 'player_game_stats' THEN
-          linked_private :=
-            (season_id IS NOT NULL AND EXISTS (
-              SELECT 1 FROM tournament_hafapass_bindings b WHERE b.tournament_id = season_id
-            ))
-            OR EXISTS (
-              SELECT 1
-              FROM roster_entries r
-              JOIN teams t ON t.id = r.team_id
-              LEFT JOIN tournament_hafapass_bindings b ON b.tournament_id = t.tournament_id
-              WHERE r.id IN (
-                CASE WHEN TG_OP <> 'INSERT' THEN (raw_old->>'roster_entry_id')::bigint END,
-                CASE WHEN TG_OP <> 'DELETE' THEN (raw_new->>'roster_entry_id')::bigint END
-              )
-              AND (r.external_player_id IS NOT NULL OR t.external_team_id IS NOT NULL OR b.id IS NOT NULL)
-            )
-            OR EXISTS (
-              SELECT 1
-              FROM teams t
-              LEFT JOIN tournament_hafapass_bindings b ON b.tournament_id = t.tournament_id
-              WHERE t.id IN (
-                CASE WHEN TG_OP <> 'INSERT' THEN (raw_old->>'team_id')::bigint END,
-                CASE WHEN TG_OP <> 'DELETE' THEN (raw_new->>'team_id')::bigint END
-              )
-              AND (t.external_team_id IS NOT NULL OR b.id IS NOT NULL)
-            )
-            OR EXISTS (
-              SELECT 1
-              FROM games g
-              JOIN tournament_hafapass_bindings b ON b.tournament_id = g.tournament_id
-              WHERE g.id IN (
-                CASE WHEN TG_OP <> 'INSERT' THEN (raw_old->>'game_id')::bigint END,
-                CASE WHEN TG_OP <> 'DELETE' THEN (raw_new->>'game_id')::bigint END
-              )
-            )
-            OR (TG_OP = 'DELETE' AND EXISTS (
-              SELECT 1 FROM audit_events ae
-              WHERE ae.operation_id = operation
-                AND ae.after_json = '{}'::jsonb
-                AND (
-                  (ae.record_type = 'Team' AND ae.record_id = (raw_old->>'team_id') AND (
-                    nullif(ae.before_json->>'external_team_id', '') IS NOT NULL
-                    OR (ae.tournament_id IS NOT NULL AND EXISTS (
-                      SELECT 1 FROM tournament_hafapass_bindings b WHERE b.tournament_id = ae.tournament_id
-                    ))
-                  ))
-                  OR (ae.record_type = 'Game' AND ae.record_id = (raw_old->>'game_id') AND
-                    ae.tournament_id IS NOT NULL AND EXISTS (
-                      SELECT 1 FROM tournament_hafapass_bindings b WHERE b.tournament_id = ae.tournament_id
-                    ))
-                )
-            ));
-
-          IF linked_private THEN
-            old_data := CASE WHEN TG_OP <> 'INSERT' THEN fd_audit_redact(fd_audit_pick_keys(raw_old, stat_allowlist)) ELSE '{}'::jsonb END;
-            new_data := CASE WHEN TG_OP <> 'DELETE' THEN fd_audit_redact(fd_audit_pick_keys(raw_new, stat_allowlist)) ELSE '{}'::jsonb END;
-            record_data := CASE WHEN TG_OP = 'DELETE' THEN old_data ELSE new_data END;
-          END IF;
-        ELSIF TG_TABLE_NAME = 'games' THEN
-          linked_private :=
-            EXISTS (
-              SELECT 1
-              FROM tournament_hafapass_bindings b
-              WHERE b.tournament_id IN (
-                CASE WHEN TG_OP <> 'INSERT' THEN (raw_old->>'tournament_id')::bigint END,
-                CASE WHEN TG_OP <> 'DELETE' THEN (raw_new->>'tournament_id')::bigint END
-              )
-            )
-            OR EXISTS (
-              SELECT 1
-              FROM teams t
-              WHERE t.id IN (
-                CASE WHEN TG_OP <> 'INSERT' THEN (raw_old->>'home_team_id')::bigint END,
-                CASE WHEN TG_OP <> 'INSERT' THEN (raw_old->>'away_team_id')::bigint END,
-                CASE WHEN TG_OP <> 'DELETE' THEN (raw_new->>'home_team_id')::bigint END,
-                CASE WHEN TG_OP <> 'DELETE' THEN (raw_new->>'away_team_id')::bigint END
-              )
-              AND t.external_team_id IS NOT NULL
-            );
-
-          IF linked_private THEN
-            old_data := old_data - ARRAY['top_performers_json', 'top_performer_entries_json'];
-            new_data := new_data - ARRAY['top_performers_json', 'top_performer_entries_json'];
-            record_data := CASE WHEN TG_OP = 'DELETE' THEN old_data ELSE new_data END;
-          END IF;
-        ELSIF TG_TABLE_NAME = 'tournament_champions' THEN
-          linked_private :=
-            (TG_OP <> 'INSERT' AND (
-              ((raw_old->>'tournament_id') IS NOT NULL AND EXISTS (
-                SELECT 1 FROM tournament_hafapass_bindings b
-                WHERE b.tournament_id = (raw_old->>'tournament_id')::bigint
-              ))
-              OR ((raw_old->>'tournament_id') IS NULL AND (raw_old->>'year') IS NOT NULL AND EXISTS (
-                SELECT 1 FROM tournaments t
-                JOIN tournament_hafapass_bindings b ON b.tournament_id = t.id
-                WHERE t.year = (raw_old->>'year')::integer
-              ))
-            ))
-            OR (TG_OP <> 'DELETE' AND (
-              ((raw_new->>'tournament_id') IS NOT NULL AND EXISTS (
-                SELECT 1 FROM tournament_hafapass_bindings b
-                WHERE b.tournament_id = (raw_new->>'tournament_id')::bigint
-              ))
-              OR ((raw_new->>'tournament_id') IS NULL AND (raw_new->>'year') IS NOT NULL AND EXISTS (
-                SELECT 1 FROM tournaments t
-                JOIN tournament_hafapass_bindings b ON b.tournament_id = t.id
-                WHERE t.year = (raw_new->>'year')::integer
-              ))
-            ));
-
-          IF linked_private THEN
-            old_data := old_data - ARRAY['mvp_name', 'mvp_note', 'mvp_entries_json', 'notes'];
-            new_data := new_data - ARRAY['mvp_name', 'mvp_note', 'mvp_entries_json', 'notes'];
-            record_data := CASE WHEN TG_OP = 'DELETE' THEN old_data ELSE new_data END;
+          CASE TG_TABLE_NAME
+            WHEN 'teams' THEN
+              linked_private := linked_private
+                OR fd_audit_bound_tournament(raw_old->>'tournament_id')
+                OR fd_audit_bound_tournament(raw_new->>'tournament_id')
+                OR (raw_old->>'hafapass_team_id') IS NOT NULL OR (raw_new->>'hafapass_team_id') IS NOT NULL;
+              allowlist := ARRAY['id', 'tournament_id'];
+            WHEN 'roster_entries' THEN
+              linked_private := linked_private
+                OR (raw_old->>'expected_hafapass_player_id') IS NOT NULL
+                OR (raw_new->>'expected_hafapass_player_id') IS NOT NULL
+                OR fd_audit_linked_team(raw_old->>'team_id') OR fd_audit_linked_team(raw_new->>'team_id');
+              allowlist := ARRAY['id', 'team_id'];
+            WHEN 'player_game_stats' THEN
+              linked_private := linked_private
+                OR fd_audit_linked_game(raw_old->>'game_id') OR fd_audit_linked_game(raw_new->>'game_id')
+                OR fd_audit_linked_team(raw_old->>'team_id') OR fd_audit_linked_team(raw_new->>'team_id')
+                OR fd_audit_linked_roster(raw_old->>'roster_entry_id') OR fd_audit_linked_roster(raw_new->>'roster_entry_id');
+              allowlist := ARRAY['id', 'game_id', 'team_id', 'roster_entry_id'];
+            WHEN 'games' THEN
+              linked_private := linked_private
+                OR fd_audit_bound_tournament(raw_old->>'tournament_id')
+                OR fd_audit_bound_tournament(raw_new->>'tournament_id')
+                OR fd_audit_linked_team(raw_old->>'home_team_id') OR fd_audit_linked_team(raw_new->>'home_team_id')
+                OR fd_audit_linked_team(raw_old->>'away_team_id') OR fd_audit_linked_team(raw_new->>'away_team_id')
+                OR coalesce(raw_old->'top_performer_entries_json' <> '[]', false)
+                OR coalesce(raw_new->'top_performer_entries_json' <> '[]', false);
+              allowlist := ARRAY['id', 'tournament_id', 'home_team_id', 'away_team_id', 'home_score', 'away_score',
+                'official_winner_team_id'];
+            WHEN 'tournament_champions' THEN
+              linked_private := linked_private
+                OR coalesce(fd_audit_linked_champion(raw_old), false)
+                OR coalesce(fd_audit_linked_champion(raw_new), false)
+                OR coalesce(raw_old->'mvp_entries_json' <> '[]', false)
+                OR coalesce(raw_new->'mvp_entries_json' <> '[]', false);
+              allowlist := ARRAY['id', 'tournament_id', 'year', 'recap_article_id', 'highlight_video_id'];
+          END CASE;
+        ELSIF TG_TABLE_NAME = 'hafapass_tournament_bindings' THEN
+          linked_private := true;
+          allowlist := binding_allowlist;
+        ELSIF TG_TABLE_NAME = 'tournaments' AND TG_OP = 'UPDATE' AND raw_old->'year' IS DISTINCT FROM raw_new->'year' THEN
+          PERFORM fd_audit_privacy_barrier(true);
+          IF fd_audit_bound_tournament(record_data->>'id') THEN
+            RAISE EXCEPTION 'Cannot change the archive year of a bound tournament';
           END IF;
         END IF;
+
+        IF linked_private THEN
+          old_data := fd_audit_pick_keys(raw_old, allowlist);
+          new_data := fd_audit_pick_keys(raw_new, allowlist);
+          actor_type := 'system';
+          actor_name := NULL;
+          actor_email := NULL;
+          actor_label := 'System';
+          operation := tx_operation;
+        ELSE
+          old_data := fd_audit_redact(raw_old);
+          new_data := fd_audit_redact(raw_new);
+        END IF;
+        record_data := CASE WHEN TG_OP = 'DELETE' THEN old_data ELSE new_data END;
 
         CASE TG_TABLE_NAME
           WHEN 'site_publications' THEN
@@ -755,7 +833,7 @@ module Audit
             audit_area := 'results';
             label := 'Game #' || coalesce(record_data->>'game_number', record_data->>'id');
             subject := label;
-            IF current_setting('app.audit_action_override', true) IN ('score_recorded', 'score_corrected') THEN
+            IF NOT linked_private AND current_setting('app.audit_action_override', true) IN ('score_recorded', 'score_corrected') THEN
               description := format('%s %s the result for %s', actor_label,
                 CASE current_setting('app.audit_action_override', true) WHEN 'score_corrected' THEN 'corrected' ELSE 'recorded' END, label);
             ELSIF TG_OP = 'UPDATE' AND (old_data->'home_score', old_data->'away_score')
@@ -785,7 +863,7 @@ module Audit
           WHEN 'tournaments' THEN
             audit_area := 'schedule';
             label := coalesce(nullif(record_data->>'name', ''), 'Tournament #' || (record_data->>'id'));
-          WHEN 'tournament_hafapass_bindings' THEN
+          WHEN 'hafapass_tournament_bindings' THEN
             audit_area := 'schedule';
             label := 'HafaPass binding #' || (record_data->>'id');
           WHEN 'divisions' THEN
@@ -889,27 +967,29 @@ module Audit
           SELECT tournament_id INTO season_id FROM host_campaigns WHERE id = campaign_id;
         END IF;
 
-        IF TG_OP = 'UPDATE' THEN
+        IF TG_OP = 'UPDATE' AND NOT linked_private THEN
           new_data := fd_audit_redact_changes(raw_old, raw_new, old_data, new_data);
         END IF;
 
         INSERT INTO audit_events (
           operation_id, actor_type, actor_id, actor_name, actor_email, actor_role,
           area, action, record_type, record_id, record_label, tournament_id, host_campaign_id,
-          summary, before_json, after_json, reason, request_id, http_method, route_path, ip_address
+          summary, before_json, after_json, reason, request_id, http_method, route_path, ip_address, metadata_json
         ) VALUES (
           operation,
-          actor_type, nullif(current_setting('app.audit_actor_id', true), '')::bigint,
-          actor_name, actor_email, nullif(current_setting('app.audit_actor_role', true), ''),
-          audit_area, coalesce(nullif(current_setting('app.audit_action_override', true), ''), audit_action),
+          actor_type, CASE WHEN NOT linked_private THEN nullif(current_setting('app.audit_actor_id', true), '')::bigint END,
+          actor_name, actor_email, CASE WHEN NOT linked_private THEN nullif(current_setting('app.audit_actor_role', true), '') END,
+          audit_area, CASE WHEN linked_private THEN audit_action
+                           ELSE coalesce(nullif(current_setting('app.audit_action_override', true), ''), audit_action) END,
           TG_ARGV[0], record_data->>'id', label, season_id, campaign_id,
           coalesce(description, format('%s %s %s', actor_label, verb, subject)),
           old_data, new_data,
-          fd_audit_redact(to_jsonb(nullif(current_setting('app.audit_reason', true), ''))) #>> '{}',
-          event_request_id,
-          nullif(current_setting('app.audit_http_method', true), ''),
-          fd_audit_redact(to_jsonb(nullif(current_setting('app.audit_route_path', true), ''))) #>> '{}',
-          event_ip_address
+          CASE WHEN NOT linked_private THEN fd_audit_redact(to_jsonb(nullif(current_setting('app.audit_reason', true), ''))) #>> '{}' END,
+          CASE WHEN NOT linked_private THEN event_request_id END,
+          CASE WHEN NOT linked_private THEN nullif(current_setting('app.audit_http_method', true), '') END,
+          CASE WHEN NOT linked_private THEN fd_audit_redact(to_jsonb(nullif(current_setting('app.audit_route_path', true), ''))) #>> '{}' END,
+          CASE WHEN NOT linked_private THEN event_ip_address END,
+          CASE WHEN linked_private THEN '{"linked_private":true}'::jsonb ELSE '{}'::jsonb END
         );
         IF TG_OP = 'DELETE' THEN
           RETURN OLD;
