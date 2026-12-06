@@ -3,6 +3,8 @@ class TournamentChampion < ApplicationRecord
 
   STATUSES = %w[completed cancelled research_pending upcoming unknown].freeze
   BRACKETS = %w[overall maroon gold platinum unknown].freeze
+  MVP_ENTRY_KEYS = %w[roster_entry_id role].freeze
+  MVP_ENTRY_ROLES = %w[mvp notable].freeze
 
   belongs_to :tournament, optional: true
   belongs_to :recap_article, class_name: "ArticleLink", optional: true
@@ -23,6 +25,7 @@ class TournamentChampion < ApplicationRecord
   validates :bracket, inclusion: { in: BRACKETS }
   validates :champion_label, presence: true, unless: :cancelled?
   validates_https_url :source_url, strict: true
+  validate :mvp_entries_json_shape
 
   scope :for_tournament, ->(tournament) {
     where(tournament_id: tournament.id).or(where(tournament_id: nil, year: tournament.year))
@@ -206,5 +209,25 @@ class TournamentChampion < ApplicationRecord
 
   def cancelled?
     status == "cancelled"
+  end
+
+  def mvp_entries_json_shape
+    unless mvp_entries_json.is_a?(Array)
+      errors.add(:mvp_entries_json, "must be an array")
+      return
+    end
+
+    mvp_entries_json.each do |entry|
+      unless entry.is_a?(Hash) && entry.any? && (entry.keys.map(&:to_s) - MVP_ENTRY_KEYS).empty?
+        errors.add(:mvp_entries_json, "contains unsupported entry keys")
+        return
+      end
+
+      role = entry["role"] || entry[:role]
+      if role.present? && !MVP_ENTRY_ROLES.include?(role.to_s)
+        errors.add(:mvp_entries_json, "contains an unsupported role")
+        return
+      end
+    end
   end
 end

@@ -12,6 +12,7 @@ class Game < ApplicationRecord
   ARCHIVE_GAME_PREFIX = "fd-historical-game-"
   BOX_SCORE_STATUSES = %w[none draft published needs_review].freeze
   BOX_SCORE_COVERAGES = %w[selected_scorers full_box_score].freeze
+  TOP_PERFORMER_ENTRY_KEYS = %w[roster_entry_id metric value].freeze
 
   belongs_to :tournament
   belongs_to :division_record, class_name: "Division", foreign_key: :division_id, optional: true, inverse_of: false
@@ -55,6 +56,7 @@ class Game < ApplicationRecord
   validate :next_game_is_valid
   validate :feeder_games_remain_compatible, on: :update
   validate :tournament_id_immutable, on: :update
+  validate :top_performer_entries_json_shape
 
   def phase=(value)
     @explicit_phase_assigned = true
@@ -423,6 +425,20 @@ class Game < ApplicationRecord
 
     if division_id.present? && feeder_games.where.not(division_id: [ nil, division_id ]).exists?
       errors.add(:division_id, "must match the division of incoming feeder games")
+    end
+  end
+
+  def top_performer_entries_json_shape
+    unless top_performer_entries_json.is_a?(Array)
+      errors.add(:top_performer_entries_json, "must be an array")
+      return
+    end
+
+    top_performer_entries_json.each do |entry|
+      unless entry.is_a?(Hash) && entry.any? && (entry.keys.map(&:to_s) - TOP_PERFORMER_ENTRY_KEYS).empty?
+        errors.add(:top_performer_entries_json, "contains unsupported entry keys")
+        return
+      end
     end
   end
 end

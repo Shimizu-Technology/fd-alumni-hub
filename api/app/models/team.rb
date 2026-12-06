@@ -1,4 +1,6 @@
 class Team < ApplicationRecord
+  SOURCE_STATUSES = %w[active withdrawn].freeze
+
   belongs_to :tournament
   belongs_to :division_record, class_name: "Division", foreign_key: :division_id, optional: true, inverse_of: false
 
@@ -10,11 +12,17 @@ class Team < ApplicationRecord
   has_many :team_class_memberships, dependent: :destroy
   has_many :class_cohorts, through: :team_class_memberships
 
+  before_validation :normalize_mapping_fields
   before_validation :copy_division_name_from_record
   after_commit :sync_class_memberships, if: :class_membership_source_changed?
 
   validates :class_year_label, :display_name, presence: true
-  validates :display_name, uniqueness: { scope: :tournament_id }
+  validates :display_name,
+    uniqueness: { scope: :tournament_id, conditions: -> { where(external_team_id: nil) } },
+    if: -> { external_team_id.nil? }
+  validates :external_team_id, uniqueness: true, allow_nil: true
+  validates :source_status, inclusion: { in: SOURCE_STATUSES }, allow_nil: true
+  validates :mapping_conflict, inclusion: { in: [ true, false ] }
   validate :division_record_exists
   validate :division_record_belongs_to_tournament
 
@@ -117,6 +125,15 @@ class Team < ApplicationRecord
 
   def roster_entries_scope(active_only: false)
     active_only ? roster_entries.active : roster_entries
+  end
+
+  def normalize_mapping_fields
+    self.external_team_id = external_team_id.to_s.strip.presence
+    self.source_status = source_status.to_s.strip.downcase.presence
+    self.source_display_name = source_display_name.to_s.strip.presence
+    self.source_class_year_label = source_class_year_label.to_s.strip.presence
+    self.mapping_conflict_reason = mapping_conflict_reason.to_s.strip.presence
+    self.source_revision = source_revision.to_s.strip.presence
   end
 
   def copy_division_name_from_record
