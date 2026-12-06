@@ -165,6 +165,86 @@ class AdminTournamentChampionsControllerTest < ActionDispatch::IntegrationTest
     refute unreconciled.reload.tournament_inferred_from_year?
   end
 
+  test "confirmation parsing requires exact literal keys, rejects multiparameter, malformed, or conflicting aliases, and retains authorized true values" do
+    champion = TournamentChampion.create!(
+      tournament: @season, tournament_inferred_from_year: true,
+      year: @season.year, champion_label: "Class of 2017", mvp_name: "Synthetic Strict Parsing MVP"
+    )
+
+    rejected_payloads = [
+      { champion: { "confirmTournamentAssociation(1i)" => "true" } },
+      { champion: { "confirm_tournament_association(1i)" => "true" } },
+      { champion: { confirmTournamentAssociation: true, "confirmTournamentAssociation(1i)" => "true" } },
+      { champion: { confirmTournamentAssociation: true, confirm_tournament_association: false } },
+      { champion: { confirmTournamentAssociation: true, confirm_tournament_association: "false" } },
+      { champion: { confirmTournamentAssociation: true, confirm_tournament_association: nil } },
+      { champion: { confirmTournamentAssociation: [ "true" ] } },
+      { champion: { confirmTournamentAssociation: { value: true } } },
+      { champion: { confirmTournamentAssociation: true, confirm_tournament_association: [ "true" ] } },
+      { champion: { confirmTournamentAssociation: true, confirm_tournament_association: { nested: true } } },
+      { champion: { confirmTournamentAssociation: "TRUE" } },
+      { "confirmTournamentAssociation(1i)" => "true" }
+    ]
+
+    rejected_payloads.each do |payload|
+      patch "#{path}/#{champion.id}", params: payload, headers: headers(@editor), as: :json
+      assert_response :ok
+      assert champion.reload.tournament_inferred_from_year?, "Expected payload #{payload.inspect} to fail closed"
+      assert_empty AuditEvent.where(record_type: "TournamentChampion", record_id: champion.id, action: "tournament_confirmed"),
+        "Expected payload #{payload.inspect} not to record tournament_confirmed"
+    end
+
+    # Unauthorized reader still receives forbidden even with valid literal string "true".
+    patch "#{path}/#{champion.id}", params: { champion: { confirmTournamentAssociation: "true" } },
+      headers: headers(@reader), as: :json
+    assert_response :forbidden
+    assert champion.reload.tournament_inferred_from_year?
+
+    # Positive authorized true / "true" across exact camelCase, snake_case, matching aliases, and unwrapped payload all confirm.
+    [
+      { champion: { confirmTournamentAssociation: "true" } },
+      { champion: { confirm_tournament_association: "true" } },
+      { champion: { confirmTournamentAssociation: true, confirm_tournament_association: "true" } },
+      { confirmTournamentAssociation: "true" }
+    ].each do |payload|
+      champion.update_columns(tournament_inferred_from_year: true)
+      patch "#{path}/#{champion.id}", params: payload, headers: headers(@editor), as: :json
+      assert_response :ok
+      refute champion.reload.tournament_inferred_from_year?, "Expected payload #{payload.inspect} to confirm"
+      event = AuditEvent.where(record_type: "TournamentChampion", record_id: champion.id, action: "tournament_confirmed").order(:id).last!
+      assert_equal [ "user", @editor.id ], [ event.actor_type, event.actor_id ]
+      assert_equal({}, event.metadata_json)
+      assert_equal %w[id tournament_id tournament_inferred_from_year year], event.before_json.keys.sort
+      assert_equal %w[id tournament_id tournament_inferred_from_year year], event.after_json.keys.sort
+      %w[actor_name actor_email actor_role reason request_id http_method route_path ip_address].each do |field|
+        assert_nil event.public_send(field), "Expected #{field} to be minimized on explicit confirmation"
+      end
+    end
+  end
+
+  test "ordinary unlinked champion PATCH preserves request and actor audit metadata" do
+    champion = TournamentChampion.create!(
+      tournament: @season, tournament_inferred_from_year: false,
+      year: @season.year, source: "admin_confirmed",
+      champion_label: "Class of 2017", notes: "Initial note"
+    )
+
+    patch "#{path}/#{champion.id}",
+      params: { champion: { notes: "Updated ordinary note" } },
+      headers: headers(@editor).merge("X-Request-Id" => "req-ordinary-champ-1"),
+      as: :json
+    assert_response :ok
+
+    event = AuditEvent.where(record_type: "TournamentChampion", record_id: champion.id, action: "update").order(:id).last!
+    assert_equal({}, event.metadata_json)
+    assert_equal "Updated ordinary note", event.after_json["notes"]
+    assert_equal @editor.role, event.actor_role
+    assert_equal "PATCH", event.http_method
+    assert_equal "#{path}/#{champion.id}", event.route_path
+    assert event.request_id.present?, "Expected ordinary unlinked champion update to retain request_id"
+    assert event.ip_address.present?, "Expected ordinary unlinked champion update to retain ip_address"
+  end
+
   test "duplicate champion confirmation returns the existing conflict response" do
     params = { champion: { bracket: "maroon", championLabel: "Class of 2017" } }
     post path, params: params, headers: headers(@editor), as: :json

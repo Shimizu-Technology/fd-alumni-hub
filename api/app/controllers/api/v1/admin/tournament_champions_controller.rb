@@ -108,9 +108,20 @@ module Api
             .to_h.transform_keys(&:underscore).symbolize_keys
         end
 
+        CONFIRM_ASSOCIATION_KEYS = %w[confirmTournamentAssociation confirm_tournament_association].freeze
+        CONFIRM_ASSOCIATION_MULTIPARAM_PATTERN = /\A(?:#{CONFIRM_ASSOCIATION_KEYS.join("|")})\(/.freeze
+
         def confirm_tournament_association?
-          values = raw_champion_params.permit(:confirmTournamentAssociation, :confirm_tournament_association).to_h.values
-          values.any? && values.all? { |value| value == true || value == "true" }
+          raw = raw_champion_params
+          return false if raw.keys.any? { |key| CONFIRM_ASSOCIATION_MULTIPARAM_PATTERN.match?(key.to_s) }
+
+          provided_keys = CONFIRM_ASSOCIATION_KEYS.select { |key| raw.key?(key) }
+          return false if provided_keys.empty?
+
+          provided_keys.all? do |key|
+            value = raw[key]
+            value == true || value == "true"
+          end
         end
       end
     end

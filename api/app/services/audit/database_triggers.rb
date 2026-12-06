@@ -231,6 +231,7 @@ module Audit
         DROP FUNCTION fd_audit_publication_policy_origin();
         DROP FUNCTION fd_audit_unbound_tournament(bigint);
         DROP FUNCTION fd_audit_lock_related(jsonb, jsonb, text, boolean);
+        DROP FUNCTION fd_audit_lock_champion_archive_years(jsonb, jsonb, boolean, boolean);
         DROP FUNCTION fd_audit_lock_scope(text, bigint, boolean);
         DROP FUNCTION fd_audit_private_history(text, text);
         DROP FUNCTION fd_audit_bound_tournament(text);
@@ -238,7 +239,10 @@ module Audit
         DROP FUNCTION fd_audit_linked_roster(text);
         DROP FUNCTION fd_audit_linked_game(text);
         DROP FUNCTION fd_audit_linked_champion(jsonb);
+        DROP FUNCTION fd_audit_linked_champion_for_provenance(jsonb, boolean);
+        DROP FUNCTION fd_audit_unconfirmed_bundled_champion_new(jsonb, jsonb, text, boolean, boolean);
         DROP FUNCTION fd_audit_unconfirmed_bundled_champion(jsonb);
+        DROP FUNCTION fd_audit_bundled_champion_fingerprint(jsonb);
       SQL
     end
 
@@ -648,16 +652,25 @@ module Audit
         END;
         $$;
 
-        -- Bundled year-only archive rows retain conservative year-wide privacy unless
-        -- positively confirmed by a trusted user in audit_events without a later non-user reassignment.
-        CREATE OR REPLACE FUNCTION fd_audit_unconfirmed_bundled_champion(image jsonb) RETURNS boolean
-        LANGUAGE sql VOLATILE AS $$
+        CREATE OR REPLACE FUNCTION fd_audit_bundled_champion_fingerprint(image jsonb) RETURNS boolean
+        LANGUAGE sql IMMUTABLE AS $$
           SELECT coalesce(
             EXISTS (
               SELECT 1
               FROM (VALUES #{ChampionProvenance.fingerprints_values_sql}) AS archive(slug, source)
               WHERE archive.slug = image->>'slug' AND archive.source = image->>'source'
-            )
+            ),
+            false
+          );
+        $$;
+
+        -- Bundled year-only archive rows retain conservative year-wide privacy unless
+        -- positively confirmed for their current tournament by a trusted user in audit_events
+        -- with no later tournament_id change or inferred-year reset superseding that proof.
+        CREATE OR REPLACE FUNCTION fd_audit_unconfirmed_bundled_champion(image jsonb) RETURNS boolean
+        LANGUAGE sql VOLATILE AS $$
+          SELECT coalesce(
+            fd_audit_bundled_champion_fingerprint(image)
             AND NOT coalesce((image->>'tournament_inferred_from_year')::boolean, false)
             AND coalesce(image->'mvp_entries_json', '[]'::jsonb) = '[]'::jsonb
             AND NOT (
@@ -688,8 +701,9 @@ module Audit
                       AND later.record_id = (image->>'id')
                       AND later.id > a.id
                       AND (
-                        ((later.before_json->>'tournament_id') IS DISTINCT FROM (later.after_json->>'tournament_id')
-                          AND NOT (later.actor_type = 'user' AND later.actor_id IS NOT NULL))
+                        (later.before_json->>'tournament_id') IS DISTINCT FROM (later.after_json->>'tournament_id')
+                        OR (later.action <> 'delete'
+                          AND (later.after_json->>'tournament_id') IS DISTINCT FROM (image->>'tournament_id'))
                         OR later.after_json @> '{"tournament_inferred_from_year":true}'
                       )
                   )
@@ -697,6 +711,48 @@ module Audit
             ),
             false
           );
+        $$;
+
+        -- Classifies the post-mutation bundled champion image before its audit event is appended.
+        CREATE OR REPLACE FUNCTION fd_audit_unconfirmed_bundled_champion_new(
+          old_row jsonb, new_row jsonb, op text, trusted_user boolean, confirmed_override boolean
+        ) RETURNS boolean
+        LANGUAGE sql VOLATILE AS $$
+          SELECT CASE
+            WHEN op = 'DELETE' OR new_row = '{}'::jsonb THEN false
+            WHEN NOT fd_audit_bundled_champion_fingerprint(new_row) THEN false
+            WHEN coalesce((new_row->>'tournament_inferred_from_year')::boolean, false) THEN false
+            WHEN coalesce(new_row->'mvp_entries_json', '[]'::jsonb) <> '[]'::jsonb THEN false
+            WHEN new_row->>'tournament_id' IS NULL THEN true
+            WHEN op = 'INSERT' THEN NOT coalesce(trusted_user, false)
+            WHEN (old_row->>'tournament_id') IS DISTINCT FROM (new_row->>'tournament_id')
+              THEN NOT coalesce(trusted_user, false)
+            WHEN coalesce((old_row->>'tournament_inferred_from_year')::boolean, false)
+              THEN NOT coalesce(trusted_user, false)
+            WHEN coalesce(confirmed_override, false) AND coalesce(trusted_user, false) THEN false
+            ELSE fd_audit_unconfirmed_bundled_champion(new_row)
+          END;
+        $$;
+
+        CREATE OR REPLACE FUNCTION fd_audit_lock_champion_archive_years(
+          old_row jsonb, new_row jsonb, old_unconfirmed boolean, new_unconfirmed boolean
+        ) RETURNS void LANGUAGE plpgsql AS $$
+        DECLARE
+          resource bigint;
+        BEGIN
+          FOR resource IN
+            SELECT DISTINCT (entry.image->>'year')::bigint AS year
+            FROM (VALUES (old_row, coalesce(old_unconfirmed, false)), (new_row, coalesce(new_unconfirmed, false)))
+              AS entry(image, unconfirmed)
+            WHERE entry.image->>'year' IS NOT NULL
+              AND (entry.image->>'tournament_id' IS NULL
+                OR entry.image->>'tournament_inferred_from_year' = 'true'
+                OR entry.unconfirmed)
+            ORDER BY year
+          LOOP
+            PERFORM fd_audit_lock_scope('archive year', resource, false);
+          END LOOP;
+        END;
         $$;
 
         -- Traverse old and new parent paths. Lock each level before reading the
@@ -746,20 +802,6 @@ module Audit
           FOR resource IN SELECT DISTINCT id FROM unnest(tournament_ids) AS id WHERE id IS NOT NULL ORDER BY id LOOP
             PERFORM fd_audit_lock_scope('tournament', resource, false);
           END LOOP;
-
-          IF source = 'tournament_champions' THEN
-            FOR resource IN
-              SELECT DISTINCT (image->>'year')::bigint AS year
-              FROM unnest(ARRAY[old_row, new_row]) AS image
-              WHERE image->>'year' IS NOT NULL
-                AND (image->>'tournament_id' IS NULL
-                  OR image->>'tournament_inferred_from_year' = 'true'
-                  OR fd_audit_unconfirmed_bundled_champion(image))
-              ORDER BY year
-            LOOP
-              PERFORM fd_audit_lock_scope('archive year', resource, false);
-            END LOOP;
-          END IF;
         END;
         $$;
 
@@ -851,16 +893,22 @@ module Audit
           );
         $$;
 
-        CREATE OR REPLACE FUNCTION fd_audit_linked_champion(image jsonb) RETURNS boolean
+        CREATE OR REPLACE FUNCTION fd_audit_linked_champion_for_provenance(image jsonb, unconfirmed boolean) RETURNS boolean
         LANGUAGE sql VOLATILE AS $$
           SELECT fd_audit_bound_tournament(image->>'tournament_id')
-            OR (((image->>'tournament_id') IS NULL
-                 OR (image->>'tournament_inferred_from_year') = 'true'
-                 OR fd_audit_unconfirmed_bundled_champion(image))
+            OR ((image->>'year') IS NOT NULL
+              AND ((image->>'tournament_id') IS NULL
+                OR (image->>'tournament_inferred_from_year') = 'true'
+                OR coalesce(unconfirmed, false))
               AND EXISTS (
                 SELECT 1 FROM hafapass_tournament_bindings b JOIN tournaments t ON t.id = b.tournament_id
                 WHERE t.year = (image->>'year')::integer
               ));
+        $$;
+
+        CREATE OR REPLACE FUNCTION fd_audit_linked_champion(image jsonb) RETURNS boolean
+        LANGUAGE sql VOLATILE AS $$
+          SELECT fd_audit_linked_champion_for_provenance(image, fd_audit_unconfirmed_bundled_champion(image));
         $$;
       SQL
     end
@@ -885,8 +933,10 @@ module Audit
         allowlist text[];
         tx_operation text := 'tx-' || pg_current_xact_id()::text;
         linked_private boolean := false;
-        champion_assignment boolean;
-        protected_context boolean;
+        champion_assignment boolean := false;
+        protected_context boolean := false;
+        champion_old_unconfirmed boolean := false;
+        champion_new_unconfirmed boolean := false;
         operation text := coalesce(nullif(current_setting('app.audit_operation_id', true), ''),
           'tx-' || pg_current_xact_id()::text);
         parent_type text;
@@ -940,7 +990,7 @@ module Audit
         champion_assignment := TG_TABLE_NAME = 'tournament_champions' AND TG_OP = 'UPDATE'
           AND (
             (raw_old->'tournament_inferred_from_year') IS DISTINCT FROM (raw_new->'tournament_inferred_from_year')
-            OR action_override = 'tournament_confirmed'
+            OR action_override IS NOT DISTINCT FROM 'tournament_confirmed'
           );
         IF champion_assignment THEN
           ignored_columns := array_remove(ignored_columns, 'tournament_inferred_from_year');
@@ -955,7 +1005,7 @@ module Audit
             fd_audit_pick_keys(raw_old, binding_diff_columns) = fd_audit_pick_keys(raw_new, binding_diff_columns) THEN
             RETURN NULL;
           END IF;
-        ELSIF TG_OP = 'UPDATE' AND coalesce(action_override <> 'tournament_confirmed', true)
+        ELSIF TG_OP = 'UPDATE' AND action_override IS DISTINCT FROM 'tournament_confirmed'
           AND raw_old - ignored_columns = raw_new - ignored_columns THEN
           RETURN NULL;
         END IF;
@@ -979,6 +1029,13 @@ module Audit
         END;
 
         IF TG_TABLE_NAME IN ('teams', 'roster_entries', 'player_game_stats', 'games', 'tournament_champions') THEN
+          IF TG_TABLE_NAME = 'tournament_champions' THEN
+            champion_old_unconfirmed := (TG_OP <> 'INSERT') AND fd_audit_unconfirmed_bundled_champion(raw_old);
+            champion_new_unconfirmed := fd_audit_unconfirmed_bundled_champion_new(
+              raw_old, raw_new, TG_OP, actor_id IS NOT NULL,
+              action_override IS NOT DISTINCT FROM 'tournament_confirmed'
+            );
+          END IF;
           PERFORM fd_audit_lock_related(raw_old, raw_new, TG_TABLE_NAME, TG_OP = 'DELETE' OR (TG_OP = 'UPDATE' AND CASE TG_TABLE_NAME
             WHEN 'teams' THEN (raw_old->'tournament_id', raw_old->'hafapass_team_id')
               IS DISTINCT FROM (raw_new->'tournament_id', raw_new->'hafapass_team_id')
@@ -990,6 +1047,9 @@ module Audit
                 coalesce(raw_new->'top_performer_entries_json' <> '[]', false))
             ELSE false
           END));
+          IF TG_TABLE_NAME = 'tournament_champions' THEN
+            PERFORM fd_audit_lock_champion_archive_years(raw_old, raw_new, champion_old_unconfirmed, champion_new_unconfirmed);
+          END IF;
         END IF;
 
         IF TG_TABLE_NAME = 'tournaments' THEN
@@ -1061,8 +1121,8 @@ module Audit
                 'official_winner_team_id'];
             WHEN 'tournament_champions' THEN
               linked_private := linked_private
-                OR coalesce(fd_audit_linked_champion(raw_old), false)
-                OR coalesce(fd_audit_linked_champion(raw_new), false)
+                OR coalesce(fd_audit_linked_champion_for_provenance(raw_old, champion_old_unconfirmed), false)
+                OR coalesce(fd_audit_linked_champion_for_provenance(raw_new, champion_new_unconfirmed), false)
                 OR coalesce(raw_old->'mvp_entries_json' <> '[]', false)
                 OR coalesce(raw_new->'mvp_entries_json' <> '[]', false);
               allowlist := ARRAY['id', 'tournament_id', 'year', 'recap_article_id', 'highlight_video_id', 'tournament_inferred_from_year'];
@@ -1081,6 +1141,8 @@ module Audit
           allowlist := ARRAY['id', 'tournament_id', 'year', 'tournament_inferred_from_year'];
         END IF;
 
+        linked_private := coalesce(linked_private, false);
+        champion_assignment := coalesce(champion_assignment, false);
         protected_context := linked_private OR champion_assignment;
         IF protected_context THEN
           old_data := fd_audit_pick_keys(raw_old, allowlist);

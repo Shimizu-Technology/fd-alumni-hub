@@ -220,6 +220,34 @@ class AuditCaptureV9Test < ActiveSupport::TestCase
     assert_champion_highlights_stripped(AuditEvent.last, "Ambiguous Secret")
   end
 
+  test "ordinary unlinked champion updates keep protected_context strictly false, preserving metadata and redacted-change detection" do
+    champion = TournamentChampion.create!(
+      tournament: @unbound_tournament, year: 2025, slug: "2025-ordinary-unlinked",
+      source: "admin_confirmed", champion_label: "Class of 2015",
+      source_url: "https://example.test/archive?signature=old-sig", notes: "Original"
+    )
+
+    Audit::Context.with(
+      actor: @actor, reason: "Routine citation fix", request_id: "req-unlinked-42",
+      http_method: "PATCH", route_path: "/api/v1/admin/tournaments/#{@unbound_tournament.id}/champions/#{champion.id}",
+      ip_address: "127.0.0.1"
+    ) do
+      champion.update!(source_url: "https://example.test/archive?signature=new-sig", notes: "Updated")
+    end
+
+    event = AuditEvent.where(record_type: "TournamentChampion", record_id: champion.id.to_s, action: "update").order(:id).last!
+    assert_equal({}, event.metadata_json)
+    assert_equal "admin", event.actor_role
+    assert_equal "Routine citation fix", event.reason
+    assert_equal "req-unlinked-42", event.request_id
+    assert_equal "PATCH", event.http_method
+    assert_equal "/api/v1/admin/tournaments/#{@unbound_tournament.id}/champions/#{champion.id}", event.route_path
+    assert_equal "127.0.0.1", event.ip_address
+    assert_equal "[Redacted]", event.before_json["source_url"]
+    assert_equal "[Redacted · changed]", event.after_json["source_url"]
+    assert_equal "Updated", event.after_json["notes"]
+  end
+
   test "binding audit allowlists config, ignores future refresh churn and refuses removal or reset" do
     binding_create = AuditEvent.where(record_type: "HafapassTournamentBinding", record_id: @binding.id.to_s, action: "create").last
     assert_equal "schedule", binding_create.area

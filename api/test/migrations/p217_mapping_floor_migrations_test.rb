@@ -292,6 +292,78 @@ class P217MappingFloorMigrationsTest < ActiveSupport::TestCase
     refute_includes rogue_event.api_json.to_json, "Synthetic Rogue Note"
   end
 
+  test "staff A to B reassignment supersedes A proof so system return to A audits privately when sibling in same year is bound" do
+    staff = User.create!(email: "ab-return-staff@example.test", first_name: "Alex", last_name: "Staff", role: "admin")
+    season_a = season("Synthetic 2024 A", year: 2024, start_date: Date.new(2024, 4, 1), end_date: Date.new(2024, 4, 5))
+    season_b = season("Synthetic 2024 B", year: 2024, start_date: Date.new(2024, 6, 1), end_date: Date.new(2024, 6, 5))
+    season_c = season("Synthetic 2024 C Bound", year: 2024, start_date: Date.new(2024, 8, 1), end_date: Date.new(2024, 8, 5))
+
+    # Staff associates bundled champion with unbound tournament A, then moves it to unbound tournament B.
+    champion = Audit::Context.with(actor: staff) do
+      TournamentChampion.create!(
+        tournament: season_a, year: 2024, slug: "2024-gold", source: "Tournament archive",
+        champion_label: "Class of 2020", mvp_name: "Synthetic Return MVP", mvp_note: "Synthetic Return Note",
+        notes: "Initial confirmed note"
+      )
+    end
+    Audit::Context.with(actor: staff) { champion.update!(tournament: season_b) }
+    refute champion.reload.tournament_inferred_from_year?
+    refute Audit::ChampionProvenance.unconfirmed_bundled?(champion)
+
+    # Bind sibling tournament C in the same archive year (succeeds because champion is confirmed on unbound B).
+    HafapassTournamentBinding.create!(tournament: season_c, external_event_id: "synthetic-ab-sibling-2024")
+
+    # Control: ordinary edit to the currently confirmed unbound association (B) stays unlinked and preserves metadata.
+    Audit::Context.with(
+      actor: staff, reason: "Confirmed B edit", request_id: "req-confirmed-b",
+      http_method: "PATCH", route_path: "/api/v1/admin/tournaments/#{season_b.id}/champions/#{champion.id}",
+      ip_address: "127.0.0.1"
+    ) do
+      champion.update!(notes: "Synthetic Confirmed B Note")
+    end
+    control_event = AuditEvent.where(record_type: "TournamentChampion", record_id: champion.id, action: "update").order(:id).last!
+    assert_equal({}, control_event.metadata_json)
+    assert_equal "Synthetic Confirmed B Note", control_event.after_json["notes"]
+    assert_equal "Synthetic Return MVP", control_event.after_json["mvp_name"]
+    assert_equal [ "admin", "Confirmed B edit", "req-confirmed-b", "PATCH", "127.0.0.1" ],
+      [ control_event.actor_role, control_event.reason, control_event.request_id, control_event.http_method, control_event.ip_address ]
+
+    # System reassignment moves the champion from B back to A without changing tournament_inferred_from_year.
+    # Old A proof was superseded by A->B, and the current system write must be classified private BEFORE append.
+    Audit::Context.with(
+      actor: nil, actor_type: "system", reason: "Synthetic System Return Reason", request_id: "req-system-return",
+      http_method: "POST", route_path: "/internal/system-return", ip_address: "127.0.0.1"
+    ) do
+      champion.update!(tournament: season_a)
+    end
+    refute champion.reload.tournament_inferred_from_year?
+    assert_equal season_a.id, champion.tournament_id
+
+    return_event = AuditEvent.where(record_type: "TournamentChampion", record_id: champion.id, action: "update").order(:id).last!
+    assert_equal({ "linked_private" => true }, return_event.metadata_json)
+    assert_equal [ "system", nil ], [ return_event.actor_type, return_event.actor_id ]
+    allowed_keys = %w[highlight_video_id id recap_article_id tournament_id tournament_inferred_from_year year]
+    assert_equal allowed_keys, return_event.before_json.keys.sort
+    assert_equal allowed_keys, return_event.after_json.keys.sort
+    assert_equal [ season_b.id, false ], return_event.before_json.values_at("tournament_id", "tournament_inferred_from_year")
+    assert_equal [ season_a.id, false ], return_event.after_json.values_at("tournament_id", "tournament_inferred_from_year")
+    %w[mvp_name mvp_note notes champion_label].each do |field|
+      refute return_event.before_json.key?(field), "before_json leaked #{field}"
+      refute return_event.after_json.key?(field), "after_json leaked #{field}"
+    end
+    %w[actor_name actor_email actor_role reason request_id http_method route_path ip_address].each do |field|
+      assert_nil return_event.public_send(field), "Expected #{field} to be redacted on system return"
+    end
+    refute_includes return_event.api_json.to_json, "Synthetic Return MVP"
+    refute_includes return_event.api_json.to_json, "Synthetic Return Note"
+    refute_includes return_event.api_json.to_json, "Synthetic Confirmed B Note"
+    refute_includes return_event.api_json.to_json, "Synthetic System Return Reason"
+
+    assert Audit::ChampionProvenance.unconfirmed_bundled?(champion)
+    assert_equal({ reconciled: 1 }, Audit::ChampionProvenance.reconcile!)
+    assert champion.reload.tournament_inferred_from_year?
+  end
+
   test "historical a55da11 and 41c645e bundled pairs fail closed while human-authored records with audit evidence stay confirmed" do
     db = ActiveRecord::Base.connection
     staff = User.create!(email: "historical-staff@example.test", first_name: "Sam", last_name: "Staff", role: "admin")
@@ -578,12 +650,17 @@ class P217MappingFloorRoundTripTest < ActionDispatch::IntegrationTest
       assert index_state(db, first).fetch("indisvalid")
       db.add_index(:teams, %i[tournament_id display_name], name: legacy, unique: true)
 
-      # Guard 3: Activation blocks abort cleanup.
+      # Guard 3: Activation blocks abort cleanup before removing staged indexes or columns.
       tournament = Tournament.create!(name: "Synthetic Guard", year: 2027,
         start_date: Date.new(2027, 7, 1), end_date: Date.new(2027, 7, 15))
       db.transaction(requires_new: true) do
         HafapassTournamentBinding.create!(tournament: tournament, external_event_id: "synthetic-team-abort-guard")
-        assert_raises(StandardError) { ActiveRecord::Migration.suppress_messages { context.run(:down, 20261206002010) } }
+        error = assert_raises(StandardError) { ActiveRecord::Migration.suppress_messages { context.run(:down, 20261206002010) } }
+        assert_instance_of ActiveRecord::IrreversibleMigration, error.cause
+        assert_includes error.message, "Linked privacy data or explicit publication settings require the expanded schema"
+        assert_equal({ "indisvalid" => true, "indisready" => true }, index_state(db, first))
+        assert_equal({ "indisvalid" => false, "indisready" => false }, index_state(db, second))
+        assert db.column_exists?(:teams, :hafapass_team_id)
         raise ActiveRecord::Rollback
       end
       tournament.destroy!
@@ -596,6 +673,152 @@ class P217MappingFloorRoundTripTest < ActionDispatch::IntegrationTest
       assert index_state(db, legacy).fetch("indisvalid")
       refute db.column_exists?(:teams, :hafapass_team_id)
       assert_equal "FD audit capture v8", capture_version(db)
+    end
+  end
+
+  test "stage down checks recorded index migration ledger before empty-catalog early return" do
+    team_first = "index_teams_on_hafapass_team_id"
+    team_second = "index_teams_on_tournament_and_display_name_unlinked"
+    roster_first = "index_roster_entries_on_expected_hafapass_player_id"
+    roster_second = "index_roster_entries_on_team_and_lower_name_unlinked"
+    roster_third = "index_roster_entries_on_published_by_id"
+
+    # Case 1: Recorded index migration with scoped indexes already missing from catalog MUST block stage down.
+    with_migrated_schema(EXPANDED) do |db, context|
+      [ team_first, team_second ].each { |name| db.remove_index(:teams, name: name) }
+      [ roster_first, roster_second, roster_third ].each { |name| db.remove_index(:roster_entries, name: name) }
+      assert_includes db.select_values("SELECT version FROM schema_migrations"), "20261206002110"
+      assert_includes db.select_values("SELECT version FROM schema_migrations"), "20261206002120"
+      assert_nil index_state(db, team_first)
+      assert_nil index_state(db, team_second)
+      assert_nil index_state(db, roster_first)
+
+      team_error = assert_raises(StandardError) { ActiveRecord::Migration.suppress_messages { context.run(:down, 20261206002010) } }
+      assert_instance_of ActiveRecord::MigrationError, team_error.cause
+      assert_includes team_error.message, "Roll back the HafaPass mapping indexes before removing their columns"
+      assert db.column_exists?(:teams, :hafapass_team_id)
+
+      roster_error = assert_raises(StandardError) { ActiveRecord::Migration.suppress_messages { context.run(:down, 20261206002020) } }
+      assert_instance_of ActiveRecord::MigrationError, roster_error.cause
+      assert_includes roster_error.message, "Roll back the HafaPass mapping indexes before removing their columns"
+      assert db.column_exists?(:roster_entries, :expected_hafapass_player_id)
+    end
+
+    # Case 2: Unrecorded index migration with no scoped indexes in catalog is a clean no-op and allows stage down.
+    with_migrated_schema(20261206002100) do |db, context|
+      refute_includes db.select_values("SELECT version FROM schema_migrations"), "20261206002110"
+      assert_nil index_state(db, team_first)
+      assert_nil index_state(db, team_second)
+
+      ActiveRecord::Migration.suppress_messages { context.run(:down, 20261206002010) }
+      refute db.column_exists?(:teams, :hafapass_team_id)
+    end
+
+    # Case 3: Unrecorded index migration with only an invalid matching partial index remains abortable pre-link.
+    with_migrated_schema(20261206002100) do |db, context|
+      interrupt_index_build(db, team_first, "(hafapass_team_id) WHERE hafapass_team_id IS NOT NULL", table: :teams)
+      refute_includes db.select_values("SELECT version FROM schema_migrations"), "20261206002110"
+      assert_equal({ "indisvalid" => false, "indisready" => false }, index_state(db, team_first))
+
+      ActiveRecord::Migration.suppress_messages { context.run(:down, 20261206002010) }
+      assert_nil index_state(db, team_first)
+      refute db.column_exists?(:teams, :hafapass_team_id)
+    end
+  end
+
+  test "db:schema:load guard checks companion test DB in development before any schema writes without creating databases" do
+    require "rake"
+    Rails.application.load_tasks unless Rake::Task.task_defined?("audit:require_unexpanded_schema_load")
+
+    base_config = ActiveRecord::Base.connection.raw_connection.conninfo_hash.slice(:host, :port, :user, :password)
+    pg_admin_config = base_config.merge(dbname: "postgres")
+    suffix = SecureRandom.hex(6)
+    dev_db_name = "fd_alumni_p217_guard_dev_#{suffix}"
+    test_db_name = "fd_alumni_p217_guard_test_#{suffix}"
+
+    original_configs = ActiveRecord::Base.configurations
+    original_task_env = ActiveRecord::Tasks::DatabaseTasks.env
+    original_db_config = ActiveRecord::Base.connection_db_config
+    original_database_url = ENV["DATABASE_URL"]
+    original_skip_test = ENV["SKIP_TEST_DATABASE"]
+
+    admin = PG.connect(pg_admin_config)
+    admin.exec("CREATE DATABASE #{PG::Connection.quote_ident(test_db_name)}")
+    expanded_test = PG.connect(base_config.merge(dbname: test_db_name))
+    expanded_test.exec("CREATE TABLE audit_capture_v9_floor (version integer PRIMARY KEY)")
+    expanded_test.exec("INSERT INTO audit_capture_v9_floor (version) VALUES (9)")
+    expanded_test.exec("CREATE TABLE p217_guard_sentinel (label text NOT NULL)")
+    expanded_test.exec("INSERT INTO p217_guard_sentinel (label) VALUES ('must-survive')")
+    expanded_test.close
+
+    db_base_hash = {
+      "adapter" => "postgresql",
+      "encoding" => "unicode",
+      "host" => base_config[:host],
+      "port" => base_config[:port]&.to_i,
+      "username" => base_config[:user],
+      "password" => base_config[:password]
+    }.compact
+
+    ActiveRecord::Base.configurations = ActiveRecord::DatabaseConfigurations.new(
+      "development" => db_base_hash.merge("database" => dev_db_name),
+      "test" => db_base_hash.merge("database" => test_db_name)
+    )
+    ActiveRecord::Tasks::DatabaseTasks.env = "development"
+    ENV.delete("DATABASE_URL")
+    ENV.delete("SKIP_TEST_DATABASE")
+
+    # 1. Missing development DB + expanded test DB: guard refuses on test DB and NEVER creates development DB.
+    Rake::Task["audit:require_unexpanded_schema_load"].reenable
+    _stdout, stderr = capture_io do
+      assert_raises(SystemExit) { Rake::Task["audit:require_unexpanded_schema_load"].execute }
+    end
+    assert_includes stderr, "Refusing db:schema:load into an expanded database (test:primary)"
+    assert_nil admin.exec_params("SELECT 1 FROM pg_database WHERE datname = $1", [ dev_db_name ]).first
+
+    # 2. Fresh empty development DB + expanded test DB: invoking db:schema:load aborts BEFORE any schema writes to either DB.
+    admin.exec("CREATE DATABASE #{PG::Connection.quote_ident(dev_db_name)}")
+    %w[db:load_config db:check_protected_environments audit:require_unexpanded_schema_load db:schema:load].each do |name|
+      Rake::Task[name].reenable
+    end
+    _stdout, stderr = capture_io do
+      assert_raises(SystemExit) { Rake::Task["db:schema:load"].invoke }
+    end
+    assert_includes stderr, "Refusing db:schema:load into an expanded database (test:primary)"
+
+    dev_check = PG.connect(base_config.merge(dbname: dev_db_name))
+    dev_tables = dev_check.exec("SELECT tablename FROM pg_tables WHERE schemaname = 'public'").column_values(0)
+    dev_check.close
+    assert_empty dev_tables, "Expected fresh development DB to receive zero schema writes when test DB is expanded"
+
+    test_check = PG.connect(base_config.merge(dbname: test_db_name))
+    assert_equal [ "must-survive" ], test_check.exec("SELECT label FROM p217_guard_sentinel").column_values(0)
+    assert_equal [ "9" ], test_check.exec("SELECT version FROM audit_capture_v9_floor").column_values(0)
+    test_check.close
+
+    # 3. SKIP_TEST_DATABASE=1 scopes db:schema:load to development only, so guard passes on fresh dev DB.
+    ENV["SKIP_TEST_DATABASE"] = "1"
+    Rake::Task["audit:require_unexpanded_schema_load"].reenable
+    assert_nothing_raised { Rake::Task["audit:require_unexpanded_schema_load"].execute }
+    ENV.delete("SKIP_TEST_DATABASE")
+
+    # 4. DATABASE_URL set scopes db:schema:load to development only, so guard passes on fresh dev DB.
+    ENV["DATABASE_URL"] = "postgresql://#{base_config[:user]}@#{base_config[:host]}:#{base_config[:port]}/#{dev_db_name}"
+    Rake::Task["audit:require_unexpanded_schema_load"].reenable
+    assert_nothing_raised { Rake::Task["audit:require_unexpanded_schema_load"].execute }
+  ensure
+    ENV["DATABASE_URL"] = original_database_url
+    ENV["SKIP_TEST_DATABASE"] = original_skip_test
+    ActiveRecord::Tasks::DatabaseTasks.env = original_task_env
+    ActiveRecord::Base.configurations = original_configs
+    ActiveRecord::Base.establish_connection(original_db_config) if original_db_config
+    if admin
+      [ dev_db_name, test_db_name ].each do |db_name|
+        next unless db_name
+        admin.exec_params("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1 AND pid <> pg_backend_pid()", [ db_name ])
+        admin.exec("DROP DATABASE IF EXISTS #{PG::Connection.quote_ident(db_name)}")
+      end
+      admin.close
     end
   end
 
@@ -642,6 +865,21 @@ class P217MappingFloorRoundTripTest < ActionDispatch::IntegrationTest
       assert index_state(db, first).fetch("indisvalid")
       db.remove_index(:roster_entries, name: legacy)
       db.add_index(:roster_entries, "team_id, lower(btrim((name)::text))", unique: true, name: legacy)
+
+      # Guard 3: Activation blocks roster abort cleanup before removing staged indexes or columns.
+      tournament = Tournament.create!(name: "Synthetic Roster Guard", year: 2027,
+        start_date: Date.new(2027, 7, 1), end_date: Date.new(2027, 7, 15))
+      db.transaction(requires_new: true) do
+        HafapassTournamentBinding.create!(tournament: tournament, external_event_id: "synthetic-roster-abort-guard")
+        error = assert_raises(StandardError) { ActiveRecord::Migration.suppress_messages { context.run(:down, 20261206002020) } }
+        assert_instance_of ActiveRecord::IrreversibleMigration, error.cause
+        assert_includes error.message, "Linked privacy data or explicit publication settings require the expanded schema"
+        assert_equal({ "indisvalid" => true, "indisready" => true }, index_state(db, first))
+        assert_equal({ "indisvalid" => false, "indisready" => false }, index_state(db, second))
+        assert db.column_exists?(:roster_entries, :expected_hafapass_player_id)
+        raise ActiveRecord::Rollback
+      end
+      tournament.destroy!
 
       # Clean pre-link abort removes valid + invalid matching staged roster indexes and restores PRE_LINK_BASE.
       ActiveRecord::Migration.suppress_messages { context.migrate(PRE_LINK_BASE) }

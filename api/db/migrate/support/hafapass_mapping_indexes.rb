@@ -68,12 +68,12 @@ module HafapassMappingIndexes
 
   def cleanup_partial_mapping_indexes!(table)
     spec = SPECS.fetch(table.to_sym)
-    present = spec.fetch(:indexes).keys.any? { |name| mapping_index(table, name).present? }
-    return unless present
-
     if mapping_index_migration_recorded?(spec.fetch(:index_version))
       raise ActiveRecord::MigrationError, "Roll back the HafaPass mapping indexes before removing their columns"
     end
+
+    present = spec.fetch(:indexes).keys.any? { |name| mapping_index(table, name).present? }
+    return unless present
 
     revert_mapping_indexes(table)
   end

@@ -170,6 +170,47 @@ class P217AuditPrivacyRaceTest < ActiveSupport::TestCase
     end
   end
 
+  test "system A-to-B-to-A return acquires archive year lock before auditing against a concurrent sibling binding" do
+    with_migrated_schema do |db|
+      staff = User.create!(email: "race-ab-staff@example.test", first_name: "Rae", last_name: "Staff", role: "admin")
+      season_a = season("Synthetic Race 2024 A", 2024)
+      season_b = season("Synthetic Race 2024 B", 2024)
+      season_c = season("Synthetic Race 2024 C", 2024)
+
+      champion = Audit::Context.with(actor: staff) do
+        TournamentChampion.create!(
+          tournament: season_a, year: 2024, slug: "2024-gold", source: "Tournament archive",
+          champion_label: "Class of 2020", mvp_name: "Synthetic Race MVP"
+        )
+      end
+      Audit::Context.with(actor: staff) { champion.update!(tournament: season_b) }
+
+      with_pg_session(db) do |binder|
+        binder.exec("BEGIN")
+        binder.exec_params(<<~SQL, [ season_c.id ])
+          INSERT INTO hafapass_tournament_bindings (tournament_id, external_event_id, created_at, updated_at)
+          VALUES ($1, 'synthetic-race-ab-2024', now(), now())
+        SQL
+
+        # Because system B->A return is classified unconfirmed before append, it must take the archive year lock
+        # and fail closed rather than auditing unredacted while season_c's binding is uncommitted.
+        error = assert_raises(ActiveRecord::LockWaitTimeout) do
+          Audit::Context.with(actor: nil) { champion.update!(tournament: season_a) }
+        end
+        assert_includes error.message, "Concurrent audit privacy topology change"
+        binder.exec("COMMIT")
+      end
+
+      # Once the binding commits, retrying the system B->A return audits privately on both images immediately.
+      Audit::Context.with(actor: nil) { champion.reload.update!(tournament: season_a) }
+      event = audit_for("TournamentChampion", champion.id)
+      assert_equal({ "linked_private" => true }, event.metadata_json)
+      refute event.before_json.key?("mvp_name")
+      refute event.after_json.key?("mvp_name")
+      refute_includes event.api_json.to_json, "Synthetic Race MVP"
+    end
+  end
+
   test "a concurrent old writer bounds the first install and can keep writing during backfill and reinstall" do
     with_migrated_schema(PRE_LINK_BASE) do |db, context|
       # The old writer uses only columns it knew before the expand.
