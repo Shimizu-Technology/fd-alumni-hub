@@ -649,7 +649,7 @@ module Audit
         $$;
 
         -- Bundled year-only archive rows retain conservative year-wide privacy unless
-        -- positively confirmed in audit_events without a later non-user reassignment.
+        -- positively confirmed by a trusted user in audit_events without a later non-user reassignment.
         CREATE OR REPLACE FUNCTION fd_audit_unconfirmed_bundled_champion(image jsonb) RETURNS boolean
         LANGUAGE sql VOLATILE AS $$
           SELECT coalesce(
@@ -665,15 +665,22 @@ module Audit
                 SELECT 1 FROM audit_events a
                 WHERE a.record_type = 'TournamentChampion'
                   AND a.record_id = (image->>'id')
-                  AND a.action = 'update'
+                  AND a.actor_type = 'user'
+                  AND a.actor_id IS NOT NULL
                   AND (a.after_json->>'tournament_id') = (image->>'tournament_id')
                   AND (
-                    (a.before_json @> '{"tournament_inferred_from_year":true}'
-                      AND a.after_json @> '{"tournament_inferred_from_year":false}')
-                    OR (
-                      a.actor_type = 'user' AND a.actor_id IS NOT NULL
-                      AND (a.before_json->>'tournament_id') IS DISTINCT FROM (a.after_json->>'tournament_id')
-                    )
+                    (a.action = 'create'
+                      AND NOT coalesce((a.after_json->>'tournament_inferred_from_year')::boolean, false))
+                    OR (a.action = 'tournament_confirmed'
+                      AND NOT coalesce((a.after_json->>'tournament_inferred_from_year')::boolean, false))
+                    OR (a.action = 'update' AND (
+                      (a.before_json @> '{"tournament_inferred_from_year":true}'
+                        AND a.after_json @> '{"tournament_inferred_from_year":false}')
+                      OR (
+                        (a.before_json->>'tournament_id') IS DISTINCT FROM (a.after_json->>'tournament_id')
+                        AND NOT coalesce((a.after_json->>'tournament_inferred_from_year')::boolean, false)
+                      )
+                    ))
                   )
                   AND NOT EXISTS (
                     SELECT 1 FROM audit_events later
@@ -767,11 +774,17 @@ module Audit
         CREATE OR REPLACE FUNCTION fd_audit_binding_guard() RETURNS trigger LANGUAGE plpgsql AS $$
         DECLARE
           bound_year integer;
+          isolation_level text;
         BEGIN
           IF TG_OP IN ('DELETE', 'TRUNCATE') THEN
             RAISE EXCEPTION 'HafaPass binding removal requires a reviewed privacy migration';
           END IF;
           IF TG_OP = 'INSERT' THEN
+            isolation_level := current_setting('transaction_isolation');
+            IF isolation_level <> 'read committed' THEN
+              RAISE EXCEPTION 'Initial HafaPass binding requires read committed transaction isolation (current: %)', isolation_level
+                USING ERRCODE = '25000';
+            END IF;
             PERFORM fd_audit_lock_scope('tournament', NEW.tournament_id, true);
             SELECT year INTO bound_year FROM tournaments WHERE id = NEW.tournament_id;
             PERFORM fd_audit_lock_scope('archive year', bound_year, true);
@@ -903,9 +916,32 @@ module Audit
           raw_new := to_jsonb(NEW);
         END IF;
 
+        IF actor_type = 'user' AND actor_id_text ~ '^[1-9][0-9]{0,18}$' THEN
+          IF actor_id_text::numeric <= 9223372036854775807 THEN
+            actor_id := actor_id_text::bigint;
+          END IF;
+        END IF;
+        actor_type := CASE WHEN actor_id IS NOT NULL THEN 'user'
+                           WHEN actor_type = 'anonymous' THEN 'anonymous' ELSE 'system' END;
+        actor_label := coalesce(actor_name, actor_email, initcap(actor_type));
+
+        action_override := CASE
+          WHEN TG_TABLE_NAME = 'games' AND TG_OP IN ('INSERT', 'UPDATE')
+            AND action_override IN ('score_recorded', 'score_corrected', 'bracket_review_resolved')
+            THEN action_override
+          WHEN TG_TABLE_NAME = 'tournament_champions' AND TG_OP = 'UPDATE'
+            AND action_override = 'tournament_confirmed'
+            AND actor_id IS NOT NULL
+            AND raw_new->>'tournament_id' IS NOT NULL
+            AND NOT coalesce((raw_new->>'tournament_inferred_from_year')::boolean, false)
+            THEN action_override
+        END;
+
         champion_assignment := TG_TABLE_NAME = 'tournament_champions' AND TG_OP = 'UPDATE'
-          AND coalesce(raw_old->>'tournament_inferred_from_year' = 'true'
-            AND raw_new->>'tournament_inferred_from_year' = 'false', false);
+          AND (
+            (raw_old->'tournament_inferred_from_year') IS DISTINCT FROM (raw_new->'tournament_inferred_from_year')
+            OR action_override = 'tournament_confirmed'
+          );
         IF champion_assignment THEN
           ignored_columns := array_remove(ignored_columns, 'tournament_inferred_from_year');
         END IF;
@@ -919,19 +955,12 @@ module Audit
             fd_audit_pick_keys(raw_old, binding_diff_columns) = fd_audit_pick_keys(raw_new, binding_diff_columns) THEN
             RETURN NULL;
           END IF;
-        ELSIF TG_OP = 'UPDATE' AND raw_old - ignored_columns = raw_new - ignored_columns THEN
+        ELSIF TG_OP = 'UPDATE' AND coalesce(action_override <> 'tournament_confirmed', true)
+          AND raw_old - ignored_columns = raw_new - ignored_columns THEN
           RETURN NULL;
         END IF;
 
         record_data := CASE WHEN TG_OP = 'DELETE' THEN raw_old ELSE raw_new END;
-        IF actor_type = 'user' AND actor_id_text ~ '^[1-9][0-9]{0,18}$' THEN
-          IF actor_id_text::numeric <= 9223372036854775807 THEN
-            actor_id := actor_id_text::bigint;
-          END IF;
-        END IF;
-        actor_type := CASE WHEN actor_id IS NOT NULL THEN 'user'
-                           WHEN actor_type = 'anonymous' THEN 'anonymous' ELSE 'system' END;
-        actor_label := coalesce(actor_name, actor_email, initcap(actor_type));
 
         IF TG_TABLE_NAME = 'prediction_votes' AND TG_OP IN ('INSERT', 'UPDATE') AND actor_id IS NULL THEN
           actor_type := 'anonymous';
@@ -942,10 +971,12 @@ module Audit
         campaign_id := (record_data->>'host_campaign_id')::bigint;
         season_id := (record_data->>'tournament_id')::bigint;
         audit_action := CASE TG_OP WHEN 'INSERT' THEN 'create' WHEN 'UPDATE' THEN 'update' ELSE 'delete' END;
-        action_override := CASE WHEN TG_TABLE_NAME = 'games' AND TG_OP IN ('INSERT', 'UPDATE')
-                                AND action_override IN ('score_recorded', 'score_corrected', 'bracket_review_resolved')
-                                THEN action_override END;
-        verb := CASE TG_OP WHEN 'INSERT' THEN 'created' WHEN 'UPDATE' THEN 'updated' ELSE 'deleted' END;
+        verb := CASE
+          WHEN action_override = 'tournament_confirmed' THEN 'confirmed'
+          WHEN TG_OP = 'INSERT' THEN 'created'
+          WHEN TG_OP = 'UPDATE' THEN 'updated'
+          ELSE 'deleted'
+        END;
 
         IF TG_TABLE_NAME IN ('teams', 'roster_entries', 'player_game_stats', 'games', 'tournament_champions') THEN
           PERFORM fd_audit_lock_related(raw_old, raw_new, TG_TABLE_NAME, TG_OP = 'DELETE' OR (TG_OP = 'UPDATE' AND CASE TG_TABLE_NAME
@@ -1034,7 +1065,7 @@ module Audit
                 OR coalesce(fd_audit_linked_champion(raw_new), false)
                 OR coalesce(raw_old->'mvp_entries_json' <> '[]', false)
                 OR coalesce(raw_new->'mvp_entries_json' <> '[]', false);
-              allowlist := ARRAY['id', 'tournament_id', 'year', 'recap_article_id', 'highlight_video_id'];
+              allowlist := ARRAY['id', 'tournament_id', 'year', 'recap_article_id', 'highlight_video_id', 'tournament_inferred_from_year'];
           END CASE;
         ELSIF TG_TABLE_NAME = 'hafapass_tournament_bindings' THEN
           linked_private := true;

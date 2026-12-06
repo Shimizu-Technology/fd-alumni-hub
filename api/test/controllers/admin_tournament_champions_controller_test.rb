@@ -54,22 +54,54 @@ class AdminTournamentChampionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ @season.id ], events.reorder(nil).distinct.pluck(:tournament_id)
   end
 
-  test "confirming a year-inferred champion in the same tournament records private evidence" do
+  test "ordinary empty and notes PATCH do not confirm an inferred champion; only explicit opt-in records private confirmation" do
     HafapassTournamentBinding.create!(tournament: @other, external_event_id: "other-edition")
     champion = TournamentChampion.create!(tournament: @season, tournament_inferred_from_year: true,
       year: @season.year, champion_label: "Class of 2017", mvp_name: "Private legacy MVP")
 
-    patch "#{path}/#{champion.id}", params: { champion: {} }, headers: headers(@editor), as: :json
+    # Ordinary empty PATCH leaves tournament_inferred_from_year true and emits no confirmation audit event.
+    assert_no_difference("AuditEvent.where(record_type: 'TournamentChampion', record_id: champion.id).count") do
+      patch "#{path}/#{champion.id}", params: { champion: {} }, headers: headers(@editor), as: :json
+      assert_response :ok
+    end
+    assert champion.reload.tournament_inferred_from_year?
+
+    # Notes-only PATCH and non-true confirm flags leave inferred provenance intact and retain conservative redaction.
+    patch "#{path}/#{champion.id}", params: { champion: { notes: "Private edit note", confirmTournamentAssociation: false } },
+      headers: headers(@editor), as: :json
+    assert_response :ok
+    assert champion.reload.tournament_inferred_from_year?
+    notes_event = AuditEvent.where(record_type: "TournamentChampion", record_id: champion.id, action: "update").sole
+    assert_equal({ "linked_private" => true }, notes_event.metadata_json)
+    refute_includes notes_event.api_json.to_json, "Private legacy MVP"
+    refute_includes notes_event.api_json.to_json, "Private edit note"
+
+    # Non-boolean / non-true string values fail closed.
+    patch "#{path}/#{champion.id}", params: { champion: { confirm_tournament_association: "1" } },
+      headers: headers(@editor), as: :json
+    assert_response :ok
+    assert champion.reload.tournament_inferred_from_year?
+
+    # View-only user cannot confirm even with the explicit opt-in flag.
+    patch "#{path}/#{champion.id}", params: { champion: { confirmTournamentAssociation: true } },
+      headers: headers(@reader), as: :json
+    assert_response :forbidden
+    assert champion.reload.tournament_inferred_from_year?
+
+    # Deliberate authorized staff opt-in confirms same-season association with trusted user attribution.
+    patch "#{path}/#{champion.id}", params: { champion: { confirmTournamentAssociation: true } },
+      headers: headers(@editor), as: :json
     assert_response :ok
     refute champion.reload.tournament_inferred_from_year?
-    event = AuditEvent.where(record_type: "TournamentChampion", record_id: champion.id, action: "update").sole
+    event = AuditEvent.where(record_type: "TournamentChampion", record_id: champion.id, action: "tournament_confirmed").sole
     assert_equal [ "user", @editor.id, true ], [ event.actor_type, event.actor_id, event.metadata_json["linked_private"] ]
     assert_equal [ @season.id, true ], event.before_json.values_at("tournament_id", "tournament_inferred_from_year")
     assert_equal [ @season.id, false ], event.after_json.values_at("tournament_id", "tournament_inferred_from_year")
     refute_includes event.api_json.to_json, "Private legacy MVP"
+    refute_includes event.api_json.to_json, "Private edit note"
   end
 
-  test "reconciliation preserves staff same-season confirmation of a bundled champion in classified private scope" do
+  test "reconciliation preserves deliberate staff same-season confirmation of a bundled champion in classified private scope" do
     season_2024 = tournament("Synthetic 2024 Open", 2024)
     bound_2024 = tournament("Synthetic 2024 Bound", 2024)
     grant(@editor, season_2024, %w[view confirm_champions])
@@ -80,7 +112,15 @@ class AdminTournamentChampionsControllerTest < ActionDispatch::IntegrationTest
     )
     HafapassTournamentBinding.create!(tournament: bound_2024, external_event_id: "synthetic-2024-bound")
 
-    patch "#{path(season_2024)}/#{champion.id}", params: { champion: {} }, headers: headers(@editor), as: :json
+    # Ordinary notes PATCH does not confirm.
+    patch "#{path(season_2024)}/#{champion.id}", params: { champion: { notes: "Synthetic unconfirmed note" } },
+      headers: headers(@editor), as: :json
+    assert_response :ok
+    assert champion.reload.tournament_inferred_from_year?
+
+    # Deliberate explicit confirmation via snake_case opt-in clears inferred provenance and survives reconciliation.
+    patch "#{path(season_2024)}/#{champion.id}", params: { champion: { confirm_tournament_association: true } },
+      headers: headers(@editor), as: :json
     assert_response :ok
     refute champion.reload.tournament_inferred_from_year?
 
@@ -94,6 +134,35 @@ class AdminTournamentChampionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal({ "linked_private" => true }, follow_up.metadata_json)
     refute_includes follow_up.api_json.to_json, "Synthetic Private MVP"
     refute_includes follow_up.api_json.to_json, "Synthetic follow-up"
+  end
+
+  test "deliberate staff opt-in confirms an unreconciled bundled row while ordinary PATCH does not" do
+    season_2025 = tournament("Synthetic 2025 Open", 2025)
+    grant(@editor, season_2025, %w[view confirm_champions])
+    db = ActiveRecord::Base.connection
+    unreconciled_id = db.select_value(<<~SQL)
+      INSERT INTO tournament_champions (tournament_id, year, slug, champion_label, source, mvp_name, created_at, updated_at)
+      VALUES (#{season_2025.id}, 2025, '2025-maroon', 'Class of 2002/04', 'GuamPDN / WhatsApp confirmation',
+        'Synthetic Unreconciled MVP', now(), now()) RETURNING id
+    SQL
+    unreconciled = TournamentChampion.find(unreconciled_id)
+    assert Audit::ChampionProvenance.unconfirmed_bundled?(unreconciled)
+
+    # Ordinary notes PATCH leaves it unconfirmed.
+    patch "#{path(season_2025)}/#{unreconciled.id}", params: { champion: { notes: "Routine note" } },
+      headers: headers(@editor), as: :json
+    assert_response :ok
+    assert Audit::ChampionProvenance.unconfirmed_bundled?(unreconciled)
+
+    # Explicit opt-in confirms with trusted user audit attribution and survives reconciliation.
+    patch "#{path(season_2025)}/#{unreconciled.id}", params: { champion: { confirmTournamentAssociation: true } },
+      headers: headers(@editor), as: :json
+    assert_response :ok
+    refute Audit::ChampionProvenance.unconfirmed_bundled?(unreconciled)
+    event = AuditEvent.where(record_type: "TournamentChampion", record_id: unreconciled.id, action: "tournament_confirmed").sole
+    assert_equal [ "user", @editor.id ], [ event.actor_type, event.actor_id ]
+    assert_equal({ reconciled: 0 }, Audit::ChampionProvenance.reconcile!)
+    refute unreconciled.reload.tournament_inferred_from_year?
   end
 
   test "duplicate champion confirmation returns the existing conflict response" do

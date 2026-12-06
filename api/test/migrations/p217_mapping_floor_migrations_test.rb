@@ -162,11 +162,77 @@ class P217MappingFloorMigrationsTest < ActiveSupport::TestCase
     assert late.reload.tournament_inferred_from_year?
     assert_equal({ reconciled: 0 }, Audit::ChampionProvenance.reconcile!)
 
-    # Explicitly confirming the same season clears inferred provenance and survives re-reconciliation.
-    Audit::Context.with(actor: staff) { late.update!(tournament_id: earliest.id) }
+    # System, anonymous, and absent-actor-ID true->false transitions are NEVER trusted as confirmations.
+    Audit::Context.with(actor: nil) { late.update!(tournament_inferred_from_year: false) }
+    refute late.reload.tournament_inferred_from_year?
+    assert Audit::ChampionProvenance.unconfirmed_bundled?(late)
+    error = assert_raises(ActiveRecord::StatementInvalid) do
+      db.transaction(requires_new: true) do
+        HafapassTournamentBinding.create!(tournament: later, external_event_id: "synthetic-blocked-system-clear-2024")
+      end
+    end
+    assert_includes error.message, "Unreconciled bundled archive champion for year 2024"
+    assert_equal({ reconciled: 1 }, Audit::ChampionProvenance.reconcile!)
+    assert late.reload.tournament_inferred_from_year?
+
+    Audit::Context.with(actor_type: "anonymous") { late.update!(tournament_inferred_from_year: false) }
+    assert Audit::ChampionProvenance.unconfirmed_bundled?(late)
+    assert_equal({ reconciled: 1 }, Audit::ChampionProvenance.reconcile!)
+    assert late.reload.tournament_inferred_from_year?
+
+    # Spoofed user actor_type without a valid actor_id (and spoofed action_override) fails closed.
+    db.transaction(requires_new: true) do
+      db.execute(<<~SQL)
+        SELECT set_config('app.audit_actor_type', 'user', true),
+               set_config('app.audit_actor_id', '', true),
+               set_config('app.audit_action_override', 'tournament_confirmed', true);
+      SQL
+      db.execute("UPDATE tournament_champions SET tournament_inferred_from_year = false WHERE id = #{late.id}")
+    end
+    spoof_event = AuditEvent.where(record_type: "TournamentChampion", record_id: late.id).order(:id).last!
+    assert_equal [ "system", nil, "update" ], [ spoof_event.actor_type, spoof_event.actor_id, spoof_event.action ]
+    assert Audit::ChampionProvenance.unconfirmed_bundled?(late)
+    assert_equal({ reconciled: 1 }, Audit::ChampionProvenance.reconcile!)
+    assert late.reload.tournament_inferred_from_year?
+
+    # Even a pre-existing historical audit event row with actor_type='user' and NULL actor_id is never trusted.
+    db.execute(<<~SQL)
+      INSERT INTO audit_events (
+        operation_id, actor_type, actor_id, area, action, record_type, record_id, record_label,
+        tournament_id, summary, before_json, after_json, metadata_json
+      ) VALUES (
+        'synthetic-absent-actor-id', 'user', NULL, 'history', 'update', 'TournamentChampion', '#{late.id}',
+        'Tournament champion ##{late.id}', #{earliest.id}, 'User updated Tournament champion ##{late.id}',
+        '{"id":#{late.id},"tournament_id":#{earliest.id},"year":2024,"tournament_inferred_from_year":true}'::jsonb,
+        '{"id":#{late.id},"tournament_id":#{earliest.id},"year":2024,"tournament_inferred_from_year":false}'::jsonb,
+        '{}'::jsonb
+      )
+    SQL
+    late.update_columns(tournament_inferred_from_year: false)
+    assert Audit::ChampionProvenance.unconfirmed_bundled?(late)
+    assert_equal({ reconciled: 1 }, Audit::ChampionProvenance.reconcile!)
+    assert late.reload.tournament_inferred_from_year?
+
+    # Explicitly confirming the same season with trusted staff attribution clears inferred provenance and survives re-reconciliation.
+    Audit::Context.with(actor: staff) do
+      late.confirm_tournament_association
+      late.save!
+    end
     refute late.reload.tournament_inferred_from_year?
     assert_equal({ reconciled: 0 }, Audit::ChampionProvenance.reconcile!)
     refute late.reload.tournament_inferred_from_year?
+
+    # Distinct-season staff reassignment with trusted user attribution is also positively confirmed and survives re-reconciliation.
+    Audit::Context.with(actor: staff) { late.update!(tournament: third) }
+    refute late.reload.tournament_inferred_from_year?
+    assert_equal third.id, late.tournament_id
+    assert_equal({ reconciled: 0 }, Audit::ChampionProvenance.reconcile!)
+    refute Audit::ChampionProvenance.unconfirmed_bundled?(late)
+
+    # Return to earliest via staff reassignment so subsequent checks exercise same-year unbound confirmation.
+    Audit::Context.with(actor: staff) { late.update!(tournament: earliest) }
+    refute late.reload.tournament_inferred_from_year?
+    assert_equal({ reconciled: 0 }, Audit::ChampionProvenance.reconcile!)
 
     # A positively confirmed unbound champion does not block binding another edition of the same year.
     db.transaction(requires_new: true) do
@@ -178,6 +244,20 @@ class P217MappingFloorMigrationsTest < ActiveSupport::TestCase
       raise ActiveRecord::Rollback
     end
     late.reload
+
+    # Re-marking inferred=true followed by a system clear invalidates the earlier confirmation and fails closed.
+    Audit::Context.with(actor: nil) { late.update!(tournament_inferred_from_year: true) }
+    Audit::Context.with(actor: nil) { late.update!(tournament_inferred_from_year: false) }
+    assert Audit::ChampionProvenance.unconfirmed_bundled?(late)
+    assert_equal({ reconciled: 1 }, Audit::ChampionProvenance.reconcile!)
+    assert late.reload.tournament_inferred_from_year?
+
+    # Re-confirm via staff, then verify a late legacy overwrite of tournament_id by system invalidates the confirmation.
+    Audit::Context.with(actor: staff) do
+      late.confirm_tournament_association
+      late.save!
+    end
+    refute Audit::ChampionProvenance.unconfirmed_bundled?(late)
 
     # A late legacy overwrite of tournament_id by system invalidates the old confirmation and fails closed.
     db.execute("UPDATE tournament_champions SET tournament_id = #{third.id} WHERE id = #{late.id}")
@@ -210,6 +290,100 @@ class P217MappingFloorMigrationsTest < ActiveSupport::TestCase
     assert_equal({ "linked_private" => true }, rogue_event.metadata_json)
     refute_includes rogue_event.api_json.to_json, "Synthetic Rogue Legacy MVP"
     refute_includes rogue_event.api_json.to_json, "Synthetic Rogue Note"
+  end
+
+  test "historical a55da11 and 41c645e bundled pairs fail closed while human-authored records with audit evidence stay confirmed" do
+    db = ActiveRecord::Base.connection
+    staff = User.create!(email: "historical-staff@example.test", first_name: "Sam", last_name: "Staff", role: "admin")
+
+    # Verify the finite union covers all 50 current entries plus all 11 historical-only pairs from a55da11/41c645e.
+    pair_count = Audit::ChampionProvenance::INFERRED_ARCHIVE_SLUGS.sum { |_source, slugs| slugs.uniq.size }
+    assert_equal 61, pair_count
+
+    current_pairs = JSON.parse(Rails.root.join("..", "data", "historical", "fd-alumni-champions.json").read).map do |entry|
+      bracket = entry["bracket"].to_s.strip.downcase
+      bracket_slug = bracket.present? && !%w[overall unknown].include?(bracket) ? bracket : nil
+      slug = [ entry.fetch("year"), entry["editionLabel"].presence, bracket_slug ].compact.join("-").parameterize
+      [ slug, entry["source"].to_s.strip ]
+    end
+    covered_pairs = Audit::ChampionProvenance::INFERRED_ARCHIVE_SLUGS.flat_map do |source, slugs|
+      slugs.map { |slug| [ slug, source ] }
+    end
+    assert_empty(current_pairs - covered_pairs)
+
+    # Synthetic historical-old-only fixtures from a55da11 and 41c645e (not present in 6611a44).
+    historical_only_fixtures = [
+      [ 2008, "2008", "FD alumni champions graphic" ],
+      [ 2012, "2012", "FD alumni champions graphic" ],
+      [ 2013, "2013", "FD alumni champions graphic" ],
+      [ 2016, "2016", "FD alumni champions graphic" ],
+      [ 2018, "2018", "FD alumni champions graphic / GSPN" ],
+      [ 2019, "2019", "FD alumni champions graphic / GSPN" ],
+      [ 2022, "2022", "GSPN / WhatsApp confirmation" ],
+      [ 2023, "2023", "WhatsApp confirmation" ],
+      [ 2024, "2024", "WhatsApp confirmation / GSPN" ],
+      [ 2025, "2025", "GuamPDN / WhatsApp confirmation" ]
+    ]
+
+    historical_only_fixtures.each do |year, slug, source|
+      earliest = season("Synthetic #{year} Earliest", year: year, start_date: Date.new(year, 4, 1), end_date: Date.new(year, 4, 5))
+      bound = season("Synthetic #{year} Bound", year: year, start_date: Date.new(year, 7, 1), end_date: Date.new(year, 7, 5))
+      row_id = db.select_value(<<~SQL)
+        INSERT INTO tournament_champions (tournament_id, year, slug, champion_label, source, mvp_name, created_at, updated_at)
+        VALUES (#{earliest.id}, #{year}, #{db.quote(slug)}, 'Class of 2017', #{db.quote(source)},
+          'Synthetic Old Bundle MVP #{year}', now(), now()) RETURNING id
+      SQL
+      row = TournamentChampion.find(row_id)
+      assert Audit::ChampionProvenance.unconfirmed_bundled?(row), "Expected #{slug} / #{source} to be unconfirmed"
+
+      error = assert_raises(ActiveRecord::StatementInvalid) do
+        db.transaction(requires_new: true) do
+          HafapassTournamentBinding.create!(tournament: bound, external_event_id: "synthetic-old-bundle-#{year}")
+        end
+      end
+      assert_includes error.message, "Unreconciled bundled archive champion for year #{year}"
+    end
+
+    # Also test the 41c645e-only 2024 source variant ("GSPN / WhatsApp confirmation" with slug "2024").
+    season_2024_alt = Tournament.where(year: 2024).order(:id).first!
+    TournamentChampion.find_by!(slug: "2024").destroy!
+    v41_2024_id = db.select_value(<<~SQL)
+      INSERT INTO tournament_champions (tournament_id, year, slug, champion_label, source, mvp_name, created_at, updated_at)
+      VALUES (#{season_2024_alt.id}, 2024, '2024', 'Class of 2016/17', 'GSPN / WhatsApp confirmation',
+        'Synthetic 41c645e MVP', now(), now()) RETURNING id
+    SQL
+    assert Audit::ChampionProvenance.unconfirmed_bundled?(TournamentChampion.find(v41_2024_id))
+
+    # Human-authored custom record (non-bundled source) and user-created record with audit evidence
+    # are NOT conflated with unconfirmed bundled records.
+    season_2021 = season("Synthetic 2021 Custom", year: 2021, start_date: Date.new(2021, 4, 1), end_date: Date.new(2021, 4, 5))
+    bound_2021 = season("Synthetic 2021 Bound", year: 2021, start_date: Date.new(2021, 7, 1), end_date: Date.new(2021, 7, 5))
+    custom_admin = Audit::Context.with(actor: staff) do
+      TournamentChampion.create!(
+        tournament: season_2021, year: 2021, slug: "2021-#{season_2021.id}-overall",
+        champion_label: "Class of 2006", source: "admin_confirmed", mvp_name: "Human Custom MVP"
+      )
+    end
+    human_authored_matching_slug = Audit::Context.with(actor: staff) do
+      TournamentChampion.create!(
+        tournament: season_2021, year: 2021, slug: "2021",
+        champion_label: "Class of 2006", source: "FD alumni champions graphic / GSPN", mvp_name: "Human Authored MVP"
+      )
+    end
+    refute Audit::ChampionProvenance.unconfirmed_bundled?(custom_admin)
+    refute Audit::ChampionProvenance.unconfirmed_bundled?(human_authored_matching_slug)
+
+    # Binding another 2021 edition succeeds because both 2021 rows have human/custom provenance.
+    db.transaction(requires_new: true) do
+      HafapassTournamentBinding.create!(tournament: bound_2021, external_event_id: "synthetic-human-2021")
+      raise ActiveRecord::Rollback
+    end
+
+    # Reconcile reconciles only the 10 unconfirmed historical bundled rows, leaving human-authored rows untouched.
+    assert_equal({ reconciled: 10 }, Audit::ChampionProvenance.reconcile!)
+    refute custom_admin.reload.tournament_inferred_from_year?
+    refute human_authored_matching_slug.reload.tournament_inferred_from_year?
+    assert TournamentChampion.find(v41_2024_id).tournament_inferred_from_year?
   end
 
   private

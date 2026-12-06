@@ -15,11 +15,14 @@ module P217MigrationSchema
     db.schema_cache.clear!
     context = db.pool.migration_context
     ActiveRecord::Migration.suppress_messages { context.migrate(version) }
+    db.schema_cache.clear!
+    ActiveRecord::Base.descendants.each(&:reset_column_information)
     yield db, context
   ensure
     if original
       db.schema_search_path = original
       db.schema_cache.clear!
+      ActiveRecord::Base.descendants.each(&:reset_column_information)
       db.execute("DROP SCHEMA IF EXISTS #{schema} CASCADE")
     end
   end

@@ -95,8 +95,15 @@ class FdChampionHistoryImportTest < ActiveSupport::TestCase
       refute_includes event.api_json.to_json, "SYNthetic marker"
       assert_equal({ "linked_private" => true }, event.metadata_json)
 
-      # Confirm the same tournament, then make the year-only resolver prefer a different edition.
+      # Incidental same-season assignment does not clear inferred provenance; deliberate confirmation does and survives re-import.
       inferred.update!(tournament_id: earliest.id)
+      assert inferred.reload.tournament_inferred_from_year?
+
+      staff = User.create!(email: "import-confirmer@example.test", first_name: "Import", last_name: "Staff", role: "admin")
+      Audit::Context.with(actor: staff) do
+        inferred.confirm_tournament_association
+        inferred.save!
+      end
       refute inferred.reload.tournament_inferred_from_year?
       earlier = Tournament.create!(name: "Earlier archived edition", year: 2027,
         start_date: Date.new(2027, 2, 1), end_date: Date.new(2027, 2, 5))

@@ -34,13 +34,18 @@ class TournamentChampion < ApplicationRecord
   scope :with_champion_key, -> { where.not(champion_key: [ nil, "" ]) }
 
   def tournament=(value)
-    self.tournament_inferred_from_year = false
+    self.tournament_inferred_from_year = false if value&.id != tournament_id
     super
   end
 
   def tournament_id=(value)
-    self.tournament_inferred_from_year = false
+    normalized = value.present? ? value.to_i : nil
+    self.tournament_inferred_from_year = false if normalized != tournament_id
     super
+  end
+
+  def confirm_tournament_association
+    self.tournament_inferred_from_year = false if tournament_id.present?
   end
 
   def self.for_team(team)

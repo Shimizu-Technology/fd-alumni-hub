@@ -110,6 +110,66 @@ class P217AuditPrivacyRaceTest < ActiveSupport::TestCase
     end
   end
 
+  test "initial binding fails closed on repeatable read and serializable isolation including same-window late bundled writes" do
+    with_migrated_schema do |db|
+      earliest_2025 = season("Synthetic 2025 Earliest", 2025)
+      bound_2025 = season("Synthetic 2025 Bound", 2025)
+
+      # Both REPEATABLE READ and SERIALIZABLE fail closed before a late bundled row is even inserted,
+      # and cannot bypass a same-window late legacy 2025-maroon write committed after snapshot establishment.
+      [ "REPEATABLE READ", "SERIALIZABLE" ].each_with_index do |isolation, idx|
+        with_pg_session(db) do |binder|
+          with_pg_session(db) do |legacy_writer|
+            binder.exec("BEGIN ISOLATION LEVEL #{isolation}")
+            # Establish the transaction snapshot before the concurrent bundled archive write commits.
+            binder.exec("SELECT count(*) FROM tournament_champions")
+
+            if idx == 0
+              legacy_writer.exec_params(<<~SQL, [ earliest_2025.id ])
+                INSERT INTO tournament_champions (tournament_id, year, slug, champion_label, source, mvp_name, created_at, updated_at)
+                VALUES ($1, 2025, '2025-maroon', 'Class of 2002/04', 'GuamPDN / WhatsApp confirmation',
+                  'Synthetic Late 2025 MVP', now(), now())
+              SQL
+            end
+
+            error = assert_raises(PG::InvalidTransactionState) do
+              binder.exec_params(<<~SQL, [ bound_2025.id, "stale-#{idx}" ])
+                INSERT INTO hafapass_tournament_bindings (tournament_id, external_event_id, created_at, updated_at)
+                VALUES ($1, $2, now(), now())
+              SQL
+            end
+            assert_includes error.message, "Initial HafaPass binding requires read committed transaction isolation"
+            assert_includes error.message, isolation.downcase
+            binder.exec("ROLLBACK")
+          end
+        end
+      end
+
+      assert_equal 0, HafapassTournamentBinding.count
+
+      # Default READ COMMITTED observes the committed legacy 2025-maroon row and refuses binding until reconciled.
+      error = assert_raises(ActiveRecord::StatementInvalid) { bind(bound_2025) }
+      assert_includes error.message, "Unreconciled bundled archive champion for year 2025"
+
+      # Reconciling marks the bundled row inferred; default READ COMMITTED binding then succeeds.
+      assert_equal({ reconciled: 1 }, Audit::ChampionProvenance.reconcile!(db))
+      binding = bind(bound_2025)
+
+      # Later mutable binding updates (sync_enabled / outage_masked_at) remain allowed in stricter isolations.
+      [ "REPEATABLE READ", "SERIALIZABLE" ].each_with_index do |isolation, idx|
+        with_pg_session(db) do |updater|
+          updater.exec("BEGIN ISOLATION LEVEL #{isolation}")
+          updater.exec_params(
+            "UPDATE hafapass_tournament_bindings SET sync_enabled = $1 WHERE id = $2",
+            [ idx.even?, binding.id ]
+          )
+          updater.exec("COMMIT")
+        end
+      end
+      assert_equal false, binding.reload.sync_enabled
+    end
+  end
+
   test "a concurrent old writer bounds the first install and can keep writing during backfill and reinstall" do
     with_migrated_schema(PRE_LINK_BASE) do |db, context|
       # The old writer uses only columns it knew before the expand.
