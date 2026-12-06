@@ -29,6 +29,11 @@ namespace :audit do
     puts JSON.pretty_generate(result)
     abort "Audit checkpoint verification failed" unless result[:valid]
   end
+
+  desc "Reconcile bundled year-only champion provenance after draining pre-p2.17 importers"
+  task reconcile_champion_provenance: :environment do
+    puts JSON.pretty_generate(Audit::ChampionProvenance.reconcile!)
+  end
 end
 
 Rake::Task["db:schema:load"].enhance([ "audit:require_unexpanded_schema_load" ])

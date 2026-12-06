@@ -281,18 +281,45 @@ class AuditCaptureV9Test < ActiveSupport::TestCase
     assert_equal [ "system", nil, "create" ], [ event.actor_type, event.actor_id, event.action ]
 
     db.execute("UPDATE roster_entries SET team_id = #{unlinked.id} WHERE id = #{roster.id}")
-    assert_private(AuditEvent.last, %w[id team_id], "SYnTheTiC ordinary", "Ordinary marker")
+    roster_reparent = AuditEvent.last
+    assert_equal "update", roster_reparent.action
+    assert_equal({ "id" => roster.id, "team_id" => first.id }, roster_reparent.before_json)
+    assert_equal({ "id" => roster.id, "team_id" => unlinked.id }, roster_reparent.after_json)
+    assert_private(roster_reparent, %w[id team_id], "SYnTheTiC ordinary", "Ordinary marker")
+
     db.execute("UPDATE player_game_stats SET game_id = #{unlinked_game.id}, team_id = #{unlinked.id} WHERE id = #{stat_id}")
-    assert_private(AuditEvent.last, %w[id game_id roster_entry_id team_id], "SYnTheTiC ordinary", "Ordinary marker")
+    stat_reparent = AuditEvent.last
+    assert_equal "update", stat_reparent.action
+    assert_equal({ "id" => stat_id, "game_id" => game.id, "team_id" => first.id, "roster_entry_id" => roster.id }, stat_reparent.before_json)
+    assert_equal({ "id" => stat_id, "game_id" => unlinked_game.id, "team_id" => unlinked.id, "roster_entry_id" => roster.id }, stat_reparent.after_json)
+    assert_private(stat_reparent, %w[id game_id roster_entry_id team_id], "SYnTheTiC ordinary", "Ordinary marker")
+
     db.execute("DELETE FROM games WHERE id = #{unlinked_game.id}")
     assert_nil PlayerGameStat.find_by(id: stat_id)
-    assert_private(AuditEvent.last, %w[id game_id roster_entry_id team_id], "SYnTheTiC ordinary", "Ordinary marker")
+    stat_delete = AuditEvent.last
+    assert_equal "delete", stat_delete.action
+    assert_private(stat_delete, %w[id game_id roster_entry_id team_id], "SYnTheTiC ordinary", "Ordinary marker")
   end
 
   private
 
   def assert_private(event, allowed_keys, *forbidden_terms)
-    [ event.before_json, event.after_json ].reject(&:empty?).each do |image|
+    images = case event.action
+    when "create"
+      assert_equal({}, event.before_json)
+      refute_empty event.after_json
+      [ event.after_json ]
+    when "delete"
+      refute_empty event.before_json
+      assert_equal({}, event.after_json)
+      [ event.before_json ]
+    else
+      refute_empty event.before_json
+      refute_empty event.after_json
+      [ event.before_json, event.after_json ]
+    end
+
+    images.each do |image|
       assert_equal allowed_keys.sort, image.keys.sort
       assert image.values.all? { |value| value.is_a?(Integer) || value.nil? }
     end

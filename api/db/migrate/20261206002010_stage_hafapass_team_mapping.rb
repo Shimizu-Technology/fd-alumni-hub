@@ -1,4 +1,8 @@
+require_relative "support/hafapass_mapping_indexes"
+
 class StageHafapassTeamMapping < ActiveRecord::Migration[8.1]
+  include HafapassMappingIndexes
+
   def up
     execute "SET LOCAL lock_timeout = '2s'"
     execute "SET LOCAL statement_timeout = '30s'"
@@ -17,11 +21,7 @@ class StageHafapassTeamMapping < ActiveRecord::Migration[8.1]
 
   def down
     Audit::DatabaseTriggers.require_pre_link!(connection)
-    mapping_indexes = %w[index_teams_on_hafapass_team_id
-      index_teams_on_tournament_and_display_name_unlinked]
-    if mapping_indexes.any? { |name| index_name_exists?(:teams, name) }
-      raise ActiveRecord::MigrationError, "Roll back the HafaPass mapping indexes before removing their columns"
-    end
+    cleanup_partial_mapping_indexes!(:teams)
 
     remove_columns :teams, :hafapass_team_id, :source_status, :source_display_name,
       :source_class_year_label, :mapping_conflict

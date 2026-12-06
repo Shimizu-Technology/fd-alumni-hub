@@ -4,20 +4,14 @@ class IndexHafapassRosterMapping < ActiveRecord::Migration[8.1]
   include HafapassMappingIndexes
   disable_ddl_transaction!
 
-  NAME_COLUMNS = "team_id, lower(btrim((name)::text))"
-  INDEXES = {
-    "index_roster_entries_on_expected_hafapass_player_id" =>
-      [ %i[expected_hafapass_player_id], "expected_hafapass_player_id IS NOT NULL", true ],
-    "index_roster_entries_on_team_and_lower_name_unlinked" =>
-      [ NAME_COLUMNS, "expected_hafapass_player_id IS NULL", true ],
-    "index_roster_entries_on_published_by_id" => [ %i[published_by_id], nil, false ]
-  }.freeze
+  NAME_COLUMNS = HafapassMappingIndexes::ROSTER_NAME_COLUMNS
+  INDEXES = HafapassMappingIndexes::SPECS.fetch(:roster_entries).fetch(:indexes)
 
   def up
-    build_mapping_indexes(:roster_entries, INDEXES)
+    build_mapping_indexes(:roster_entries)
   end
 
   def down
-    revert_mapping_indexes(:roster_entries, INDEXES, "index_roster_entries_on_team_and_lower_name", NAME_COLUMNS)
+    revert_mapping_indexes(:roster_entries)
   end
 end

@@ -129,6 +129,89 @@ class P217MappingFloorMigrationsTest < ActiveSupport::TestCase
     assert_equal({ "id" => player.id, "team_id" => team.id }, event.after_json)
   end
 
+  test "late legacy bundled champion write blocks binding until reconciled, while preserving staff confirmations" do
+    db = ActiveRecord::Base.connection
+    staff = User.create!(email: "provenance-staff@example.test", first_name: "Pat", last_name: "Staff", role: "admin")
+    earliest = season("Synthetic 2024 Earliest", year: 2024, start_date: Date.new(2024, 4, 1), end_date: Date.new(2024, 4, 5))
+    later = season("Synthetic 2024 Bound", year: 2024, start_date: Date.new(2024, 7, 1), end_date: Date.new(2024, 7, 5))
+    third = season("Synthetic 2024 Third", year: 2024, start_date: Date.new(2024, 9, 1), end_date: Date.new(2024, 9, 5))
+
+    # Simulate a pre-p2.17 importer inserting a bundled row after the one-time backfill (column defaults to false).
+    late_id = db.select_value(<<~SQL)
+      INSERT INTO tournament_champions (tournament_id, year, slug, champion_label, source, mvp_name, mvp_note, created_at, updated_at)
+      VALUES (#{earliest.id}, 2024, '2024-maroon', 'Class of 2020', 'GSPN / WhatsApp confirmation',
+        'Synthetic Late MVP', 'Synthetic Late Note', now(), now()) RETURNING id
+    SQL
+    late = TournamentChampion.find(late_id)
+    refute late.tournament_inferred_from_year?
+
+    # Binding another 2024 edition fails closed until the unreconciled bundled row is drained and reconciled.
+    error = assert_raises(ActiveRecord::StatementInvalid) do
+      db.transaction(requires_new: true) do
+        HafapassTournamentBinding.create!(tournament: later, external_event_id: "synthetic-blocked-2024")
+      end
+    end
+    assert_includes error.message, "Unreconciled bundled archive champion for year 2024"
+
+    # Idempotent reconciliation marks the late legacy row inferred without disturbing confirmed rows.
+    require "rake"
+    Rails.application.load_tasks unless Rake::Task.task_defined?("audit:reconcile_champion_provenance")
+    stdout, _stderr = capture_io { Rake::Task["audit:reconcile_champion_provenance"].execute }
+    assert_equal({ "reconciled" => 1 }, JSON.parse(stdout))
+    refute_includes stdout, "Synthetic Late"
+    assert late.reload.tournament_inferred_from_year?
+    assert_equal({ reconciled: 0 }, Audit::ChampionProvenance.reconcile!)
+
+    # Explicitly confirming the same season clears inferred provenance and survives re-reconciliation.
+    Audit::Context.with(actor: staff) { late.update!(tournament_id: earliest.id) }
+    refute late.reload.tournament_inferred_from_year?
+    assert_equal({ reconciled: 0 }, Audit::ChampionProvenance.reconcile!)
+    refute late.reload.tournament_inferred_from_year?
+
+    # A positively confirmed unbound champion does not block binding another edition of the same year.
+    db.transaction(requires_new: true) do
+      HafapassTournamentBinding.create!(tournament: later, external_event_id: "synthetic-confirmed-allows-bind-2024")
+      late.update!(notes: "Synthetic confirmed unbound note")
+      confirmed_event = AuditEvent.where(record_type: "TournamentChampion", record_id: late.id, action: "update").order(:id).last!
+      assert_equal({}, confirmed_event.metadata_json)
+      assert_equal "Synthetic confirmed unbound note", confirmed_event.after_json["notes"]
+      raise ActiveRecord::Rollback
+    end
+    late.reload
+
+    # A late legacy overwrite of tournament_id by system invalidates the old confirmation and fails closed.
+    db.execute("UPDATE tournament_champions SET tournament_id = #{third.id} WHERE id = #{late.id}")
+    error = assert_raises(ActiveRecord::StatementInvalid) do
+      db.transaction(requires_new: true) do
+        HafapassTournamentBinding.create!(tournament: later, external_event_id: "synthetic-blocked-overwrite-2024")
+      end
+    end
+    assert_includes error.message, "Unreconciled bundled archive champion for year 2024"
+
+    assert_equal({ reconciled: 1 }, Audit::ChampionProvenance.reconcile!)
+    assert late.reload.tournament_inferred_from_year?
+
+    # Once reconciled, binding succeeds and subsequent edits audit privately (conservative year-wide privacy).
+    HafapassTournamentBinding.create!(tournament: later, external_event_id: "synthetic-reconciled-2024")
+    late.update!(notes: "Synthetic edit after bind")
+    event = AuditEvent.where(record_type: "TournamentChampion", record_id: late.id, action: "update").order(:id).last!
+    assert_equal({ "linked_private" => true }, event.metadata_json)
+    refute_includes event.api_json.to_json, "Synthetic Late MVP"
+    refute_includes event.api_json.to_json, "Synthetic Late Note"
+    refute_includes event.api_json.to_json, "Synthetic edit after bind"
+
+    # Even if an undrained legacy importer inserts a bundled row after bind, v9 immediately fails closed.
+    post_bind_id = db.select_value(<<~SQL)
+      INSERT INTO tournament_champions (tournament_id, year, slug, champion_label, source, mvp_name, mvp_note, created_at, updated_at)
+      VALUES (#{earliest.id}, 2024, '2024-gold', 'Class of 2021', 'Tournament archive',
+        'Synthetic Rogue Legacy MVP', 'Synthetic Rogue Note', now(), now()) RETURNING id
+    SQL
+    rogue_event = AuditEvent.where(record_type: "TournamentChampion", record_id: post_bind_id, action: "create").last!
+    assert_equal({ "linked_private" => true }, rogue_event.metadata_json)
+    refute_includes rogue_event.api_json.to_json, "Synthetic Rogue Legacy MVP"
+    refute_includes rogue_event.api_json.to_json, "Synthetic Rogue Note"
+  end
+
   private
 
   def season(name, **attributes)
@@ -219,6 +302,41 @@ class P217MappingFloorRoundTripTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "bundled archive champion whose inferred tournament had its year corrected defaults to conservative year-wide privacy" do
+    with_migrated_schema(PRE_LINK_BASE) do |db, context|
+      tournament_id = db.select_value(<<~SQL)
+        INSERT INTO tournaments (name, year, start_date, end_date, status, created_at, updated_at)
+        VALUES ('Synthetic 2024 Corrected', 2024, '2024-07-01', '2024-07-15', 'completed', now(), now()) RETURNING id
+      SQL
+      champion_id = db.select_value(<<~SQL)
+        INSERT INTO tournament_champions (tournament_id, year, slug, champion_label, source, mvp_name, mvp_note, created_at, updated_at)
+        VALUES (#{tournament_id}, 2024, '2024-gold', 'Class of 2020', 'Tournament archive',
+          'Synthetic Year Correction MVP', 'Synthetic Year Correction Note', now(), now()) RETURNING id
+      SQL
+
+      # Staff corrects the tournament's year before p2.17 rolls out; the bundled champion still references that tournament.
+      db.execute("UPDATE tournaments SET year = 2025 WHERE id = #{tournament_id}")
+
+      ActiveRecord::Migration.suppress_messages { context.migrate(EXPANDED) }
+      champion = TournamentChampion.find(champion_id)
+      assert champion.tournament_inferred_from_year?
+
+      # Later, a different 2024 edition is bound. The year-corrected bundled champion fails closed to year-wide privacy.
+      bound_2024 = Tournament.create!(
+        name: "Synthetic Bound 2024", year: 2024,
+        start_date: Date.new(2024, 8, 1), end_date: Date.new(2024, 8, 15), status: "upcoming"
+      )
+      HafapassTournamentBinding.create!(tournament: bound_2024, external_event_id: "synthetic-year-correction-2024")
+
+      champion.update!(notes: "Synthetic edit on year-corrected champion")
+      event = AuditEvent.where(record_type: "TournamentChampion", record_id: champion.id, action: "update").order(:id).last!
+      assert_equal({ "linked_private" => true }, event.metadata_json)
+      refute_includes event.api_json.to_json, "Synthetic Year Correction MVP"
+      refute_includes event.api_json.to_json, "Synthetic Year Correction Note"
+      refute_includes event.api_json.to_json, "Synthetic edit on year-corrected champion"
+    end
+  end
+
   test "a failed concurrent index build is repaired and an invalid legacy index blocks reversal" do
     with_migrated_schema(20261206002100) do |db, context|
       migration = 20261206002110
@@ -247,19 +365,133 @@ class P217MappingFloorRoundTripTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "partial concurrent team index build supports forward recovery and guarded pre-link abort" do
+    first = "index_teams_on_hafapass_team_id"
+    second = "index_teams_on_tournament_and_display_name_unlinked"
+    legacy = "index_teams_on_tournament_and_display_name"
+
+    # Forward recovery after first index commits and second build fails (migration unrecorded).
+    with_migrated_schema(20261206002100) do |db, context|
+      db.add_index(:teams, :hafapass_team_id, name: first, unique: true, where: "hafapass_team_id IS NOT NULL")
+      interrupt_index_build(db, second, "(tournament_id, display_name) WHERE hafapass_team_id IS NULL", table: :teams)
+      refute_includes db.select_values("SELECT version FROM schema_migrations"), "20261206002110"
+      assert_equal({ "indisvalid" => false, "indisready" => false }, index_state(db, second))
+
+      ActiveRecord::Migration.suppress_messages { context.migrate(EXPANDED) }
+      assert_includes db.select_values("SELECT version FROM schema_migrations"), "20261206002110"
+      assert_equal({ "indisvalid" => true, "indisready" => true }, index_state(db, first))
+      assert_equal({ "indisvalid" => true, "indisready" => true }, index_state(db, second))
+    end
+
+    # Pre-link abort after partial build verifies guards and cleans valid + invalid matching staged indexes.
+    with_migrated_schema(20261206002100) do |db, context|
+      db.add_index(:teams, :hafapass_team_id, name: first, unique: true, where: "hafapass_team_id IS NOT NULL")
+      interrupt_index_build(db, second, "(tournament_id, display_name) WHERE hafapass_team_id IS NULL", table: :teams)
+
+      # Guard 1: Mismatched staged index definition is refused and never dropped.
+      db.remove_index(:teams, name: second)
+      db.add_index(:teams, :display_name, name: second)
+      error = assert_raises(StandardError) { ActiveRecord::Migration.suppress_messages { context.run(:down, 20261206002010) } }
+      assert_includes error.message, "Wrong definition or validity for index #{second}"
+      assert index_state(db, second).present?
+      db.remove_index(:teams, name: second)
+      interrupt_index_build(db, second, "(tournament_id, display_name) WHERE hafapass_team_id IS NULL", table: :teams)
+
+      # Guard 2: Unhealthy legacy unique index blocks abort cleanup.
+      db.remove_index(:teams, name: legacy)
+      error = assert_raises(StandardError) { ActiveRecord::Migration.suppress_messages { context.run(:down, 20261206002010) } }
+      assert_includes error.message, "Wrong definition or validity for index #{legacy}"
+      assert index_state(db, first).fetch("indisvalid")
+      db.add_index(:teams, %i[tournament_id display_name], name: legacy, unique: true)
+
+      # Guard 3: Activation blocks abort cleanup.
+      tournament = Tournament.create!(name: "Synthetic Guard", year: 2027,
+        start_date: Date.new(2027, 7, 1), end_date: Date.new(2027, 7, 15))
+      db.transaction(requires_new: true) do
+        HafapassTournamentBinding.create!(tournament: tournament, external_event_id: "synthetic-team-abort-guard")
+        assert_raises(StandardError) { ActiveRecord::Migration.suppress_messages { context.run(:down, 20261206002010) } }
+        raise ActiveRecord::Rollback
+      end
+      tournament.destroy!
+
+      # Clean pre-link abort removes both valid and invalid matching staged indexes and restores PRE_LINK_BASE.
+      ActiveRecord::Migration.suppress_messages { context.migrate(PRE_LINK_BASE) }
+      assert_equal PRE_LINK_BASE, context.current_version
+      assert_nil index_state(db, first)
+      assert_nil index_state(db, second)
+      assert index_state(db, legacy).fetch("indisvalid")
+      refute db.column_exists?(:teams, :hafapass_team_id)
+      assert_equal "FD audit capture v8", capture_version(db)
+    end
+  end
+
+  test "partial concurrent roster index build supports forward recovery and guarded pre-link abort" do
+    first = "index_roster_entries_on_expected_hafapass_player_id"
+    second = "index_roster_entries_on_team_and_lower_name_unlinked"
+    third = "index_roster_entries_on_published_by_id"
+    legacy = "index_roster_entries_on_team_and_lower_name"
+
+    # Forward recovery after first index commits, second build fails invalid, third unbuilt (migration unrecorded).
+    with_migrated_schema(20261206002110) do |db, context|
+      db.add_index(:roster_entries, :expected_hafapass_player_id, name: first, unique: true, where: "expected_hafapass_player_id IS NOT NULL")
+      interrupt_index_build(db, second, "(team_id, lower(btrim((name)::text))) WHERE expected_hafapass_player_id IS NULL", table: :roster_entries)
+      refute_includes db.select_values("SELECT version FROM schema_migrations"), "20261206002120"
+      assert_equal({ "indisvalid" => false, "indisready" => false }, index_state(db, second))
+      assert_nil index_state(db, third)
+
+      ActiveRecord::Migration.suppress_messages { context.migrate(EXPANDED) }
+      assert_includes db.select_values("SELECT version FROM schema_migrations"), "20261206002120"
+      [ first, second, third ].each do |name|
+        assert_equal({ "indisvalid" => true, "indisready" => true }, index_state(db, name))
+      end
+    end
+
+    # Pre-link abort after partial build verifies guards and cleans valid + invalid matching staged indexes.
+    with_migrated_schema(20261206002110) do |db, context|
+      db.add_index(:roster_entries, :expected_hafapass_player_id, name: first, unique: true, where: "expected_hafapass_player_id IS NOT NULL")
+      interrupt_index_build(db, second, "(team_id, lower(btrim((name)::text))) WHERE expected_hafapass_player_id IS NULL", table: :roster_entries)
+
+      # Guard 1: Mismatched staged index definition is refused and preserved.
+      db.remove_index(:roster_entries, name: second)
+      db.add_index(:roster_entries, :name, name: second)
+      error = assert_raises(StandardError) { ActiveRecord::Migration.suppress_messages { context.run(:down, 20261206002020) } }
+      assert_includes error.message, "Wrong definition or validity for index #{second}"
+      assert index_state(db, second).present?
+      db.remove_index(:roster_entries, name: second)
+      interrupt_index_build(db, second, "(team_id, lower(btrim((name)::text))) WHERE expected_hafapass_player_id IS NULL", table: :roster_entries)
+
+      # Guard 2: Missing/wrong legacy unique index blocks abort cleanup.
+      db.remove_index(:roster_entries, name: legacy)
+      db.add_index(:roster_entries, %i[team_id name], unique: true, name: legacy)
+      error = assert_raises(StandardError) { ActiveRecord::Migration.suppress_messages { context.run(:down, 20261206002020) } }
+      assert_includes error.message, "Wrong definition or validity for index #{legacy}"
+      assert index_state(db, first).fetch("indisvalid")
+      db.remove_index(:roster_entries, name: legacy)
+      db.add_index(:roster_entries, "team_id, lower(btrim((name)::text))", unique: true, name: legacy)
+
+      # Clean pre-link abort removes valid + invalid matching staged roster indexes and restores PRE_LINK_BASE.
+      ActiveRecord::Migration.suppress_messages { context.migrate(PRE_LINK_BASE) }
+      assert_equal PRE_LINK_BASE, context.current_version
+      [ first, second, third ].each { |name| assert_nil index_state(db, name) }
+      assert index_state(db, legacy).fetch("indisvalid")
+      refute db.column_exists?(:roster_entries, :expected_hafapass_player_id)
+      assert_equal "FD audit capture v8", capture_version(db)
+    end
+  end
+
   private
 
   def capture_version(db)
     db.select_value("SELECT obj_description('fd_audit_capture()'::regprocedure, 'pg_proc')")
   end
 
-  def interrupt_index_build(db, name, keys)
+  def interrupt_index_build(db, name, keys, table: :teams)
     with_pg_session(db) do |writer|
       writer.exec("BEGIN")
-      writer.exec("LOCK TABLE teams IN ROW EXCLUSIVE MODE")
+      writer.exec("LOCK TABLE #{table} IN ROW EXCLUSIVE MODE")
       assert_raises(ActiveRecord::QueryCanceled) do
         db.execute("SET statement_timeout = '500ms'")
-        db.execute("CREATE UNIQUE INDEX CONCURRENTLY #{name} ON teams #{keys}")
+        db.execute("CREATE UNIQUE INDEX CONCURRENTLY #{name} ON #{table} #{keys}")
       ensure
         db.execute("RESET statement_timeout")
       end

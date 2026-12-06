@@ -4,17 +4,14 @@ class IndexHafapassTeamMapping < ActiveRecord::Migration[8.1]
   include HafapassMappingIndexes
   disable_ddl_transaction!
 
-  NAME_COLUMNS = %i[tournament_id display_name].freeze
-  INDEXES = {
-    "index_teams_on_hafapass_team_id" => [ %i[hafapass_team_id], "hafapass_team_id IS NOT NULL", true ],
-    "index_teams_on_tournament_and_display_name_unlinked" => [ NAME_COLUMNS, "hafapass_team_id IS NULL", true ]
-  }.freeze
+  NAME_COLUMNS = HafapassMappingIndexes::TEAM_NAME_COLUMNS
+  INDEXES = HafapassMappingIndexes::SPECS.fetch(:teams).fetch(:indexes)
 
   def up
-    build_mapping_indexes(:teams, INDEXES)
+    build_mapping_indexes(:teams)
   end
 
   def down
-    revert_mapping_indexes(:teams, INDEXES, "index_teams_on_tournament_and_display_name", NAME_COLUMNS)
+    revert_mapping_indexes(:teams)
   end
 end

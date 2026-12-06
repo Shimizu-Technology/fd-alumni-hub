@@ -144,6 +144,101 @@ class P217AuditPrivacyRaceTest < ActiveSupport::TestCase
     end
   end
 
+  test "ensure_trigger repairs mismatched trigger definitions under bounded locks and keeps legacy and v9 fast paths lock-free" do
+    # Legacy v8 fast path avoids table locks while hot-row writes are active.
+    with_migrated_schema(PRE_LINK_BASE) do |db|
+      tournament_id = db.select_value(<<~SQL)
+        INSERT INTO tournaments (name, year, start_date, end_date, status, created_at, updated_at)
+        VALUES ('Legacy V8 Fast Path', 2027, '2027-07-01', '2027-07-15', 'upcoming', now(), now()) RETURNING id
+      SQL
+      home, away = db.select_values(<<~SQL)
+        INSERT INTO teams (tournament_id, display_name, class_year_label, created_at, updated_at)
+        VALUES (#{tournament_id}, 'V8 Home', '2020', now(), now()),
+               (#{tournament_id}, 'V8 Away', '2021', now(), now()) RETURNING id
+      SQL
+      game_id = db.select_value(<<~SQL)
+        INSERT INTO games (tournament_id, home_team_id, away_team_id, start_time, status, created_at, updated_at)
+        VALUES (#{tournament_id}, #{home}, #{away}, now(), 'live', now(), now()) RETURNING id
+      SQL
+
+      with_pg_session(db) do |other|
+        other.exec("BEGIN")
+        other.exec_params("UPDATE teams SET display_name = 'V8 Contending Team' WHERE id = $1", [ home ])
+        other.exec_params("UPDATE games SET home_score = 12 WHERE id = $1", [ game_id ])
+        Audit::DatabaseTriggers.install!(db)
+        other.exec("COMMIT")
+      end
+    end
+
+    # v9 detects wrong events, wrong columns, wrong args/WHEN, disabled state, and stays lock-free on exact matches.
+    with_migrated_schema do |db|
+      tournament = season("Trigger Verify", 2027)
+      home = team(tournament, "Verify Home")
+      away = team(tournament, "Verify Away")
+      game = tournament.games.create!(home_team: home, away_team: away, start_time: Time.current, status: "live")
+
+      # 1. Correct v9 definitions take the fast path while hot team/game writes are in flight.
+      with_pg_session(db) do |other|
+        other.exec("BEGIN")
+        other.exec_params("UPDATE teams SET display_name = 'Fast Path Team' WHERE id = $1", [ home.id ])
+        other.exec_params("UPDATE games SET home_score = 44 WHERE id = $1", [ game.id ])
+        Audit::DatabaseTriggers.install!(db)
+        other.exec("COMMIT")
+      end
+
+      # 2. Wrong events (AFTER INSERT only instead of AFTER INSERT OR UPDATE) are detected and repaired.
+      db.execute("DROP TRIGGER fd_audit_capture ON teams")
+      db.execute("CREATE TRIGGER fd_audit_capture AFTER INSERT ON teams FOR EACH ROW EXECUTE FUNCTION fd_audit_capture('Team')")
+      before_count = AuditEvent.where(record_type: "Team", record_id: home.id, action: "update").count
+      home.update!(display_name: "Missed Update")
+      assert_equal before_count, AuditEvent.where(record_type: "Team", record_id: home.id, action: "update").count
+
+      # Bounded NOWAIT lock fails closed while another writer holds teams.
+      with_pg_session(db) do |other|
+        other.exec("BEGIN")
+        other.exec_params("UPDATE teams SET display_name = 'Blocking Repair' WHERE id = $1", [ away.id ])
+        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        error = assert_raises(ActiveRecord::LockWaitTimeout) { Audit::DatabaseTriggers.install!(db) }
+        assert_includes error.message, 'could not obtain lock on relation "teams"'
+        assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :<, 4
+        other.exec("COMMIT")
+      end
+
+      # Once unblocked, install! repairs the trigger and restores UPDATE capture.
+      Audit::DatabaseTriggers.install!(db)
+      home.update!(display_name: "Captured After Repair")
+      assert_equal "Captured After Repair", audit_for("Team", home.id).after_json["display_name"]
+
+      # 3. Wrong column-specific trigger (OF status instead of OF roster_publication_policy) is detected and repaired.
+      db.execute("DROP TRIGGER fd_audit_publication_policy_origin ON tournaments")
+      db.execute("CREATE TRIGGER fd_audit_publication_policy_origin BEFORE UPDATE OF status ON tournaments FOR EACH ROW EXECUTE FUNCTION fd_audit_publication_policy_origin()")
+      Audit::DatabaseTriggers.install!(db)
+      db.execute("UPDATE tournaments SET roster_publication_policy = 'legacy_public' WHERE id = #{tournament.id}")
+      assert_equal "explicit", db.select_value("SELECT roster_publication_policy_origin FROM tournaments WHERE id = #{tournament.id}")
+
+      # 4. Unexpected WHEN predicate or wrong trigger argument is detected and repaired.
+      db.execute("DROP TRIGGER fd_audit_capture ON teams")
+      db.execute("CREATE TRIGGER fd_audit_capture AFTER INSERT OR UPDATE ON teams FOR EACH ROW WHEN (false) EXECUTE FUNCTION fd_audit_capture('Team')")
+      Audit::DatabaseTriggers.install!(db)
+      home.update!(display_name: "Captured After WHEN Repair")
+      assert_equal "Captured After WHEN Repair", audit_for("Team", home.id).after_json["display_name"]
+
+      db.execute("DROP TRIGGER fd_audit_capture ON teams")
+      db.execute("CREATE TRIGGER fd_audit_capture AFTER INSERT OR UPDATE ON teams FOR EACH ROW EXECUTE FUNCTION fd_audit_capture('WrongType')")
+      Audit::DatabaseTriggers.install!(db)
+      home.update!(display_name: "Captured After Arg Repair")
+      assert_equal "Team", AuditEvent.order(:id).last!.record_type
+
+      # 5. Disabled trigger fails closed with bounded repair instructions.
+      db.execute("ALTER TABLE teams DISABLE TRIGGER fd_audit_capture")
+      error = assert_raises(ActiveRecord::MigrationError) { Audit::DatabaseTriggers.install!(db) }
+      assert_includes error.message, "Unexpected trigger state"
+      assert_includes error.message, "teams.fd_audit_capture"
+      db.execute("ALTER TABLE teams ENABLE TRIGGER fd_audit_capture")
+      Audit::DatabaseTriggers.install!(db)
+    end
+  end
+
   private
 
   def season(name, year, status: "upcoming")

@@ -44,6 +44,18 @@ module Audit
 
     ORIGINAL_TABLES = %i[users admin_whitelists campaign_memberships campaign_invitations host_campaigns games].freeze
 
+    TRIGGER_TYPE_BITS = {
+      "ROW" => 1,
+      "STATEMENT" => 0,
+      "BEFORE" => 2,
+      "AFTER" => 0,
+      "INSTEAD OF" => 64,
+      "INSERT" => 4,
+      "DELETE" => 8,
+      "UPDATE" => 16,
+      "TRUNCATE" => 32
+    }.freeze
+
     def self.install!(connection = ActiveRecord::Base.connection, version: nil)
       return unless connection.table_exists?(:audit_events)
 
@@ -55,7 +67,7 @@ module Audit
         connection.execute(REDACT_CHANGES_SQL)
         connection.execute(PICK_KEYS_SQL)
         if resolved_version == 9
-          connection.execute(PRIVACY_SQL)
+          connection.execute(privacy_sql)
           connection.execute(<<~SQL)
             INSERT INTO audit_capture_v9_floor (version)
             SELECT 9 WHERE NOT EXISTS (SELECT 1 FROM audit_capture_v9_floor WHERE version = 9)
@@ -83,47 +95,92 @@ module Audit
             next
           end
 
-          ensure_trigger(connection, table, "fd_audit_capture", "AFTER INSERT OR UPDATE",
-            "fd_audit_capture(#{connection.quote(record_type)})")
-          ensure_trigger(connection, table, "fd_audit_capture_delete", "BEFORE DELETE",
-            "fd_audit_capture(#{connection.quote(record_type)})")
+          ensure_trigger(connection, table, "fd_audit_capture",
+            timing: "AFTER", events: %w[INSERT UPDATE], function: "fd_audit_capture", args: [ record_type ])
+          ensure_trigger(connection, table, "fd_audit_capture_delete",
+            timing: "BEFORE", events: %w[DELETE], function: "fd_audit_capture", args: [ record_type ])
         end
 
         if resolved_version == 9
           ensure_trigger(connection, :hafapass_tournament_bindings, "fd_audit_binding_guard",
-            "BEFORE INSERT OR UPDATE OR DELETE", "fd_audit_binding_guard()")
+            timing: "BEFORE", events: %w[INSERT UPDATE DELETE], function: "fd_audit_binding_guard")
           ensure_trigger(connection, :hafapass_tournament_bindings, "fd_audit_binding_no_truncate",
-            "BEFORE TRUNCATE", "fd_audit_binding_guard()", level: "STATEMENT")
+            timing: "BEFORE", events: %w[TRUNCATE], function: "fd_audit_binding_guard", level: "STATEMENT")
           ensure_trigger(connection, :tournaments, "fd_audit_publication_policy_origin",
-            "BEFORE UPDATE OF roster_publication_policy", "fd_audit_publication_policy_origin()")
+            timing: "BEFORE", events: %w[UPDATE], columns: %w[roster_publication_policy],
+            function: "fd_audit_publication_policy_origin")
         end
 
         %i[audit_events audit_checkpoints].each do |table|
           next unless connection.table_exists?(table)
 
-          ensure_trigger(connection, table, "fd_audit_immutable", "BEFORE UPDATE OR DELETE", "fd_audit_immutable()")
-          ensure_trigger(connection, table, "fd_audit_immutable_truncate", "BEFORE TRUNCATE",
-            "fd_audit_immutable()", level: "STATEMENT")
+          ensure_trigger(connection, table, "fd_audit_immutable",
+            timing: "BEFORE", events: %w[UPDATE DELETE], function: "fd_audit_immutable")
+          ensure_trigger(connection, table, "fd_audit_immutable_truncate",
+            timing: "BEFORE", events: %w[TRUNCATE], function: "fd_audit_immutable", level: "STATEMENT")
         end
         if resolved_version == 9
           ensure_trigger(connection, :audit_events, "fd_audit_enforce_capture_floor",
-            "BEFORE INSERT", "fd_audit_enforce_capture_floor()", level: "STATEMENT")
+            timing: "BEFORE", events: %w[INSERT], function: "fd_audit_enforce_capture_floor", level: "STATEMENT")
         end
       end
     end
 
-    def self.ensure_trigger(connection, table, name, timing, function, level: "ROW")
-      state = connection.select_value(<<~SQL)
-        SELECT tgenabled FROM pg_trigger
-        WHERE tgrelid = #{connection.quote(table)}::regclass AND tgname = #{connection.quote(name)}
+    def self.ensure_trigger(connection, table, name, timing:, events:, function:, args: [], level: "ROW", columns: [])
+      expected_type = trigger_type_mask(timing: timing, events: events, level: level)
+      expected_args_hex = args.map { |arg| "#{arg.to_s.encode('UTF-8')}\0".b }.join.unpack1("H*")
+      sorted_columns = columns.map(&:to_s).sort
+      expected_columns_sql = "ARRAY[#{sorted_columns.map { |col| connection.quote(col) }.join(', ')}]::text[]"
+
+      existing = connection.select_one(<<~SQL)
+        SELECT t.tgenabled,
+               (
+                 NOT t.tgisinternal
+                 AND t.tgconstraint = 0
+                 AND t.tgqual IS NULL
+                 AND t.tgoldtable IS NULL
+                 AND t.tgnewtable IS NULL
+                 AND t.tgfoid = to_regprocedure(format('%I.%I()', current_schema(), #{connection.quote(function)}))
+                 AND t.tgtype = #{expected_type}
+                 AND t.tgnargs = #{args.length}
+                 AND encode(t.tgargs, 'hex') = #{connection.quote(expected_args_hex)}
+                 AND coalesce(
+                   (SELECT array_agg(a.attname::text ORDER BY a.attname)
+                    FROM unnest(t.tgattr) AS col(attnum)
+                    JOIN pg_attribute a ON a.attrelid = t.tgrelid AND a.attnum = col.attnum AND NOT a.attisdropped),
+                   ARRAY[]::text[]
+                 ) = #{expected_columns_sql}
+               ) AS matches
+        FROM pg_trigger t
+        WHERE t.tgrelid = #{connection.quote(table)}::regclass
+          AND t.tgname = #{connection.quote(name)}
       SQL
-      return if %w[O A].include?(state)
-      raise ActiveRecord::MigrationError, "Unexpected trigger state for #{table}.#{name}" if state
+
+      if existing
+        state = existing["tgenabled"]
+        unless %w[O A].include?(state)
+          raise ActiveRecord::MigrationError,
+            "Unexpected trigger state #{state.inspect} for #{table}.#{name}; " \
+            "re-enable or drop it under a bounded lock and re-run Audit::DatabaseTriggers.install!"
+        end
+        return if existing["matches"] == true
+      end
+
+      events_sql = events.map do |event|
+        event == "UPDATE" && columns.any? ? "UPDATE OF #{columns.join(', ')}" : event
+      end.join(" OR ")
+      function_sql = "#{function}(#{args.map { |arg| connection.quote(arg) }.join(', ')})"
 
       connection.execute("LOCK TABLE #{table} IN SHARE ROW EXCLUSIVE MODE NOWAIT")
-      connection.execute("CREATE TRIGGER #{name} #{timing} ON #{table} FOR EACH #{level} EXECUTE FUNCTION #{function}")
+      connection.execute("DROP TRIGGER #{name} ON #{table}") if existing
+      connection.execute("CREATE TRIGGER #{name} #{timing} #{events_sql} ON #{table} FOR EACH #{level} EXECUTE FUNCTION #{function_sql}")
     end
     private_class_method :ensure_trigger
+
+    def self.trigger_type_mask(timing:, events:, level:)
+      ([ timing, level ] + events).reduce(0) { |mask, key| mask | TRIGGER_TYPE_BITS.fetch(key) }
+    end
+    private_class_method :trigger_type_mask
 
     def self.resolve_version(connection, requested)
       floor = connection.table_exists?(:audit_capture_v9_floor)
@@ -181,6 +238,7 @@ module Audit
         DROP FUNCTION fd_audit_linked_roster(text);
         DROP FUNCTION fd_audit_linked_game(text);
         DROP FUNCTION fd_audit_linked_champion(jsonb);
+        DROP FUNCTION fd_audit_unconfirmed_bundled_champion(jsonb);
       SQL
     end
 
@@ -537,203 +595,263 @@ module Audit
       $$;
     SQL
 
-    PRIVACY_SQL = <<~'SQL'.freeze
-      -- The old installer only knows its original trigger names. Even if it is
-      -- run by mistake, the independent guard rejects inserts from the v8 body.
-      CREATE OR REPLACE FUNCTION fd_audit_enforce_capture_floor() RETURNS trigger
-      LANGUAGE plpgsql AS $$
-      BEGIN
-        IF NOT EXISTS (
-          SELECT 1 FROM pg_proc WHERE oid = 'fd_audit_capture()'::regprocedure
-          AND strpos(prosrc, 'fd_audit_lock_related(') > 0
-        ) OR NOT EXISTS (
-          SELECT 1 FROM audit_capture_v9_floor WHERE version = 9
-        ) THEN
-          RAISE EXCEPTION 'Database requires audit capture v9';
-        END IF;
-        RETURN NULL;
-      END;
-      $$;
-
-      -- Readers share the relevant scope. Topology writers take it exclusively
-      -- and leave a row version so older snapshots fail closed, including when
-      -- the topology transaction created the first epoch row for that scope.
-      CREATE OR REPLACE FUNCTION fd_audit_lock_scope(scope text, resource bigint, exclusive_access boolean)
-      RETURNS void LANGUAGE plpgsql AS $$
-      DECLARE
-        lock_key bigint := hashtextextended('fd.audit.privacy.' || scope || '.' || resource, 0);
-        locked boolean;
-      BEGIN
-        IF resource IS NULL THEN RETURN; END IF;
-
-        locked := CASE WHEN exclusive_access THEN pg_try_advisory_xact_lock(lock_key)
-                       ELSE pg_try_advisory_xact_lock_shared(lock_key) END;
-        IF NOT locked THEN
-          RAISE EXCEPTION 'Concurrent audit privacy topology change' USING ERRCODE = '55P03';
-        END IF;
-
-        IF exclusive_access THEN
-          INSERT INTO audit_privacy_scopes (scope_kind, scope_id) VALUES (scope, resource)
-          ON CONFLICT (scope_kind, scope_id) DO UPDATE SET scope_id = EXCLUDED.scope_id;
-        ELSIF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
-          PERFORM 1 FROM audit_privacy_scopes
-            WHERE scope_kind = scope AND scope_id = resource FOR SHARE NOWAIT;
-          IF NOT FOUND THEN
-            IF NOT pg_try_advisory_xact_lock(lock_key) THEN
-              RAISE EXCEPTION 'Concurrent audit privacy scope initialization' USING ERRCODE = '55P03';
-            END IF;
-            INSERT INTO audit_privacy_scopes (scope_kind, scope_id) VALUES (scope, resource)
-            ON CONFLICT (scope_kind, scope_id) DO NOTHING;
+    def self.privacy_sql
+      <<~SQL
+        -- The old installer only knows its original trigger names. Even if it is
+        -- run by mistake, the independent guard rejects inserts from the v8 body.
+        CREATE OR REPLACE FUNCTION fd_audit_enforce_capture_floor() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+          IF NOT EXISTS (
+            SELECT 1 FROM pg_proc WHERE oid = 'fd_audit_capture()'::regprocedure
+            AND strpos(prosrc, 'fd_audit_lock_related(') > 0
+          ) OR NOT EXISTS (
+            SELECT 1 FROM audit_capture_v9_floor WHERE version = 9
+          ) THEN
+            RAISE EXCEPTION 'Database requires audit capture v9';
           END IF;
-        END IF;
-      END;
-      $$;
+          RETURN NULL;
+        END;
+        $$;
 
-      -- Traverse old and new parent paths. Lock each level before reading the
-      -- topology needed to find the next, always in ID order within a level.
-      CREATE OR REPLACE FUNCTION fd_audit_lock_related(old_row jsonb, new_row jsonb, source text, topology boolean)
-      RETURNS void LANGUAGE plpgsql AS $$
-      DECLARE
-        game_ids bigint[] := ARRAY[(old_row->>'game_id')::bigint, (new_row->>'game_id')::bigint];
-        roster_ids bigint[] := ARRAY[(old_row->>'roster_entry_id')::bigint, (new_row->>'roster_entry_id')::bigint];
-        team_ids bigint[] := ARRAY[
-          (old_row->>'team_id')::bigint, (new_row->>'team_id')::bigint,
-          (old_row->>'home_team_id')::bigint, (old_row->>'away_team_id')::bigint,
-          (new_row->>'home_team_id')::bigint, (new_row->>'away_team_id')::bigint
-        ];
-        tournament_ids bigint[] := ARRAY[(old_row->>'tournament_id')::bigint, (new_row->>'tournament_id')::bigint];
-        resource bigint;
-        record_id bigint := coalesce(new_row->>'id', old_row->>'id')::bigint;
-      BEGIN
-        IF source = 'player_game_stats' THEN
-          FOR resource IN SELECT DISTINCT id FROM unnest(game_ids) AS id WHERE id IS NOT NULL ORDER BY id LOOP
-            PERFORM fd_audit_lock_scope('game', resource, false);
+        -- Readers share the relevant scope. Topology writers take it exclusively
+        -- and leave a row version so older snapshots fail closed, including when
+        -- the topology transaction created the first epoch row for that scope.
+        CREATE OR REPLACE FUNCTION fd_audit_lock_scope(scope text, resource bigint, exclusive_access boolean)
+        RETURNS void LANGUAGE plpgsql AS $$
+        DECLARE
+          lock_key bigint := hashtextextended('fd.audit.privacy.' || scope || '.' || resource, 0);
+          locked boolean;
+        BEGIN
+          IF resource IS NULL THEN RETURN; END IF;
+
+          locked := CASE WHEN exclusive_access THEN pg_try_advisory_xact_lock(lock_key)
+                         ELSE pg_try_advisory_xact_lock_shared(lock_key) END;
+          IF NOT locked THEN
+            RAISE EXCEPTION 'Concurrent audit privacy topology change' USING ERRCODE = '55P03';
+          END IF;
+
+          IF exclusive_access THEN
+            INSERT INTO audit_privacy_scopes (scope_kind, scope_id) VALUES (scope, resource)
+            ON CONFLICT (scope_kind, scope_id) DO UPDATE SET scope_id = EXCLUDED.scope_id;
+          ELSIF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
+            PERFORM 1 FROM audit_privacy_scopes
+              WHERE scope_kind = scope AND scope_id = resource FOR SHARE NOWAIT;
+            IF NOT FOUND THEN
+              IF NOT pg_try_advisory_xact_lock(lock_key) THEN
+                RAISE EXCEPTION 'Concurrent audit privacy scope initialization' USING ERRCODE = '55P03';
+              END IF;
+              INSERT INTO audit_privacy_scopes (scope_kind, scope_id) VALUES (scope, resource)
+              ON CONFLICT (scope_kind, scope_id) DO NOTHING;
+            END IF;
+          END IF;
+        END;
+        $$;
+
+        -- Bundled year-only archive rows retain conservative year-wide privacy unless
+        -- positively confirmed in audit_events without a later non-user reassignment.
+        CREATE OR REPLACE FUNCTION fd_audit_unconfirmed_bundled_champion(image jsonb) RETURNS boolean
+        LANGUAGE sql VOLATILE AS $$
+          SELECT coalesce(
+            EXISTS (
+              SELECT 1
+              FROM (VALUES #{ChampionProvenance.fingerprints_values_sql}) AS archive(slug, source)
+              WHERE archive.slug = image->>'slug' AND archive.source = image->>'source'
+            )
+            AND NOT coalesce((image->>'tournament_inferred_from_year')::boolean, false)
+            AND coalesce(image->'mvp_entries_json', '[]'::jsonb) = '[]'::jsonb
+            AND NOT (
+              image->>'tournament_id' IS NOT NULL AND EXISTS (
+                SELECT 1 FROM audit_events a
+                WHERE a.record_type = 'TournamentChampion'
+                  AND a.record_id = (image->>'id')
+                  AND a.action = 'update'
+                  AND (a.after_json->>'tournament_id') = (image->>'tournament_id')
+                  AND (
+                    (a.before_json @> '{"tournament_inferred_from_year":true}'
+                      AND a.after_json @> '{"tournament_inferred_from_year":false}')
+                    OR (
+                      a.actor_type = 'user' AND a.actor_id IS NOT NULL
+                      AND (a.before_json->>'tournament_id') IS DISTINCT FROM (a.after_json->>'tournament_id')
+                    )
+                  )
+                  AND NOT EXISTS (
+                    SELECT 1 FROM audit_events later
+                    WHERE later.record_type = 'TournamentChampion'
+                      AND later.record_id = (image->>'id')
+                      AND later.id > a.id
+                      AND (
+                        ((later.before_json->>'tournament_id') IS DISTINCT FROM (later.after_json->>'tournament_id')
+                          AND NOT (later.actor_type = 'user' AND later.actor_id IS NOT NULL))
+                        OR later.after_json @> '{"tournament_inferred_from_year":true}'
+                      )
+                  )
+              )
+            ),
+            false
+          );
+        $$;
+
+        -- Traverse old and new parent paths. Lock each level before reading the
+        -- topology needed to find the next, always in ID order within a level.
+        CREATE OR REPLACE FUNCTION fd_audit_lock_related(old_row jsonb, new_row jsonb, source text, topology boolean)
+        RETURNS void LANGUAGE plpgsql AS $$
+        DECLARE
+          game_ids bigint[] := ARRAY[(old_row->>'game_id')::bigint, (new_row->>'game_id')::bigint];
+          roster_ids bigint[] := ARRAY[(old_row->>'roster_entry_id')::bigint, (new_row->>'roster_entry_id')::bigint];
+          team_ids bigint[] := ARRAY[
+            (old_row->>'team_id')::bigint, (new_row->>'team_id')::bigint,
+            (old_row->>'home_team_id')::bigint, (old_row->>'away_team_id')::bigint,
+            (new_row->>'home_team_id')::bigint, (new_row->>'away_team_id')::bigint
+          ];
+          tournament_ids bigint[] := ARRAY[(old_row->>'tournament_id')::bigint, (new_row->>'tournament_id')::bigint];
+          resource bigint;
+          record_id bigint := coalesce(new_row->>'id', old_row->>'id')::bigint;
+        BEGIN
+          IF source = 'player_game_stats' THEN
+            FOR resource IN SELECT DISTINCT id FROM unnest(game_ids) AS id WHERE id IS NOT NULL ORDER BY id LOOP
+              PERFORM fd_audit_lock_scope('game', resource, false);
+            END LOOP;
+            SELECT team_ids || array_agg(home_team_id) || array_agg(away_team_id),
+                   tournament_ids || array_agg(tournament_id)
+            INTO team_ids, tournament_ids FROM games WHERE id = ANY(game_ids);
+
+            FOR resource IN SELECT DISTINCT id FROM unnest(roster_ids) AS id WHERE id IS NOT NULL ORDER BY id LOOP
+              PERFORM fd_audit_lock_scope('roster', resource, false);
+            END LOOP;
+            team_ids := team_ids || ARRAY(SELECT team_id FROM roster_entries WHERE id = ANY(roster_ids));
+          END IF;
+
+          IF topology THEN
+            CASE source
+              WHEN 'games' THEN PERFORM fd_audit_lock_scope('game', record_id, true);
+              WHEN 'roster_entries' THEN PERFORM fd_audit_lock_scope('roster', record_id, true);
+              WHEN 'teams' THEN PERFORM fd_audit_lock_scope('team', record_id, true);
+              ELSE NULL;
+            END CASE;
+          END IF;
+
+          FOR resource IN SELECT DISTINCT id FROM unnest(team_ids) AS id WHERE id IS NOT NULL ORDER BY id LOOP
+            PERFORM fd_audit_lock_scope('team', resource, false);
+            tournament_ids := array_append(tournament_ids, (SELECT tournament_id FROM teams WHERE id = resource));
           END LOOP;
-          SELECT team_ids || array_agg(home_team_id) || array_agg(away_team_id),
-                 tournament_ids || array_agg(tournament_id)
-          INTO team_ids, tournament_ids FROM games WHERE id = ANY(game_ids);
 
-          FOR resource IN SELECT DISTINCT id FROM unnest(roster_ids) AS id WHERE id IS NOT NULL ORDER BY id LOOP
-            PERFORM fd_audit_lock_scope('roster', resource, false);
+          FOR resource IN SELECT DISTINCT id FROM unnest(tournament_ids) AS id WHERE id IS NOT NULL ORDER BY id LOOP
+            PERFORM fd_audit_lock_scope('tournament', resource, false);
           END LOOP;
-          team_ids := team_ids || ARRAY(SELECT team_id FROM roster_entries WHERE id = ANY(roster_ids));
-        END IF;
 
-        IF topology THEN
-          CASE source
-            WHEN 'games' THEN PERFORM fd_audit_lock_scope('game', record_id, true);
-            WHEN 'roster_entries' THEN PERFORM fd_audit_lock_scope('roster', record_id, true);
-            WHEN 'teams' THEN PERFORM fd_audit_lock_scope('team', record_id, true);
-            ELSE NULL;
-          END CASE;
-        END IF;
+          IF source = 'tournament_champions' THEN
+            FOR resource IN
+              SELECT DISTINCT (image->>'year')::bigint AS year
+              FROM unnest(ARRAY[old_row, new_row]) AS image
+              WHERE image->>'year' IS NOT NULL
+                AND (image->>'tournament_id' IS NULL
+                  OR image->>'tournament_inferred_from_year' = 'true'
+                  OR fd_audit_unconfirmed_bundled_champion(image))
+              ORDER BY year
+            LOOP
+              PERFORM fd_audit_lock_scope('archive year', resource, false);
+            END LOOP;
+          END IF;
+        END;
+        $$;
 
-        FOR resource IN SELECT DISTINCT id FROM unnest(team_ids) AS id WHERE id IS NOT NULL ORDER BY id LOOP
-          PERFORM fd_audit_lock_scope('team', resource, false);
-          tournament_ids := array_append(tournament_ids, (SELECT tournament_id FROM teams WHERE id = resource));
-        END LOOP;
-
-        FOR resource IN SELECT DISTINCT id FROM unnest(tournament_ids) AS id WHERE id IS NOT NULL ORDER BY id LOOP
+        CREATE OR REPLACE FUNCTION fd_audit_unbound_tournament(resource bigint) RETURNS boolean
+        LANGUAGE plpgsql AS $$
+        BEGIN
           PERFORM fd_audit_lock_scope('tournament', resource, false);
-        END LOOP;
+          RETURN NOT EXISTS (SELECT 1 FROM hafapass_tournament_bindings WHERE tournament_id = resource);
+        END;
+        $$;
 
-        IF source = 'tournament_champions' THEN
-          FOR resource IN
-            SELECT DISTINCT (image->>'year')::bigint AS year
-            FROM unnest(ARRAY[old_row, new_row]) AS image
-            WHERE image->>'year' IS NOT NULL
-              AND (image->>'tournament_id' IS NULL OR image->>'tournament_inferred_from_year' = 'true')
-            ORDER BY year
-          LOOP
-            PERFORM fd_audit_lock_scope('archive year', resource, false);
-          END LOOP;
-        END IF;
-      END;
-      $$;
+        CREATE OR REPLACE FUNCTION fd_audit_binding_guard() RETURNS trigger LANGUAGE plpgsql AS $$
+        DECLARE
+          bound_year integer;
+        BEGIN
+          IF TG_OP IN ('DELETE', 'TRUNCATE') THEN
+            RAISE EXCEPTION 'HafaPass binding removal requires a reviewed privacy migration';
+          END IF;
+          IF TG_OP = 'INSERT' THEN
+            PERFORM fd_audit_lock_scope('tournament', NEW.tournament_id, true);
+            SELECT year INTO bound_year FROM tournaments WHERE id = NEW.tournament_id;
+            PERFORM fd_audit_lock_scope('archive year', bound_year, true);
+            IF bound_year IS NOT NULL AND EXISTS (
+              SELECT 1 FROM tournament_champions c
+              WHERE c.year = bound_year AND fd_audit_unconfirmed_bundled_champion(to_jsonb(c))
+            ) THEN
+              RAISE EXCEPTION 'Unreconciled bundled archive champion for year %; drain pre-p2.17 importers and run audit:reconcile_champion_provenance before binding', bound_year;
+            END IF;
+          ELSIF (OLD.id, OLD.tournament_id, OLD.external_event_id) IS DISTINCT FROM
+              (NEW.id, NEW.tournament_id, NEW.external_event_id) THEN
+            RAISE EXCEPTION 'HafaPass binding identity is immutable';
+          END IF;
+          RETURN NEW;
+        END;
+        $$;
 
-      CREATE OR REPLACE FUNCTION fd_audit_unbound_tournament(resource bigint) RETURNS boolean
-      LANGUAGE plpgsql AS $$
-      BEGIN
-        PERFORM fd_audit_lock_scope('tournament', resource, false);
-        RETURN NOT EXISTS (SELECT 1 FROM hafapass_tournament_bindings WHERE tournament_id = resource);
-      END;
-      $$;
+        CREATE OR REPLACE FUNCTION fd_audit_publication_policy_origin() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          IF OLD.roster_publication_policy_origin = NEW.roster_publication_policy_origin THEN
+            NEW.roster_publication_policy_origin := 'explicit';
+          END IF;
+          RETURN NEW;
+        END;
+        $$;
 
-      CREATE OR REPLACE FUNCTION fd_audit_binding_guard() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN
-        IF TG_OP IN ('DELETE', 'TRUNCATE') THEN
-          RAISE EXCEPTION 'HafaPass binding removal requires a reviewed privacy migration';
-        END IF;
-        IF TG_OP = 'INSERT' THEN
-          PERFORM fd_audit_lock_scope('tournament', NEW.tournament_id, true);
-          PERFORM fd_audit_lock_scope('archive year', (SELECT year FROM tournaments WHERE id = NEW.tournament_id), true);
-        ELSIF (OLD.id, OLD.tournament_id, OLD.external_event_id) IS DISTINCT FROM
-            (NEW.id, NEW.tournament_id, NEW.external_event_id) THEN
-          RAISE EXCEPTION 'HafaPass binding identity is immutable';
-        END IF;
-        RETURN NEW;
-      END;
-      $$;
+        CREATE OR REPLACE FUNCTION fd_audit_private_history(kind text, resource_id text) RETURNS boolean
+        LANGUAGE sql VOLATILE AS $$
+          SELECT EXISTS (
+            SELECT 1 FROM audit_events
+            WHERE record_type = kind AND record_id = resource_id AND metadata_json @> '{"linked_private":true}'
+          );
+        $$;
 
-      CREATE OR REPLACE FUNCTION fd_audit_publication_policy_origin() RETURNS trigger LANGUAGE plpgsql AS $$
-      BEGIN
-        IF OLD.roster_publication_policy_origin = NEW.roster_publication_policy_origin THEN
-          NEW.roster_publication_policy_origin := 'explicit';
-        END IF;
-        RETURN NEW;
-      END;
-      $$;
+        CREATE OR REPLACE FUNCTION fd_audit_bound_tournament(resource_id text) RETURNS boolean
+        LANGUAGE sql VOLATILE AS $$
+          SELECT EXISTS (SELECT 1 FROM hafapass_tournament_bindings WHERE tournament_id = resource_id::bigint);
+        $$;
 
-      CREATE OR REPLACE FUNCTION fd_audit_private_history(kind text, resource_id text) RETURNS boolean
-      LANGUAGE sql VOLATILE AS $$
-        SELECT EXISTS (
-          SELECT 1 FROM audit_events
-          WHERE record_type = kind AND record_id = resource_id AND metadata_json @> '{"linked_private":true}'
-        );
-      $$;
+        -- JSON access keeps the v9 functions usable at every intermediate expand
+        -- version as the new columns arrive in independent transactions.
+        CREATE OR REPLACE FUNCTION fd_audit_linked_team(resource_id text) RETURNS boolean
+        LANGUAGE sql VOLATILE AS $$
+          SELECT fd_audit_private_history('Team', resource_id) OR EXISTS (
+            SELECT 1 FROM teams t WHERE t.id = resource_id::bigint
+            AND (to_jsonb(t)->>'hafapass_team_id' IS NOT NULL OR fd_audit_bound_tournament(t.tournament_id::text))
+          );
+        $$;
 
-      CREATE OR REPLACE FUNCTION fd_audit_bound_tournament(resource_id text) RETURNS boolean
-      LANGUAGE sql VOLATILE AS $$
-        SELECT EXISTS (SELECT 1 FROM hafapass_tournament_bindings WHERE tournament_id = resource_id::bigint);
-      $$;
+        CREATE OR REPLACE FUNCTION fd_audit_linked_roster(resource_id text) RETURNS boolean
+        LANGUAGE sql VOLATILE AS $$
+          SELECT fd_audit_private_history('RosterEntry', resource_id) OR EXISTS (
+            SELECT 1 FROM roster_entries r WHERE r.id = resource_id::bigint
+            AND (to_jsonb(r)->>'expected_hafapass_player_id' IS NOT NULL OR fd_audit_linked_team(r.team_id::text))
+          );
+        $$;
 
-      -- JSON access keeps the v9 functions usable at every intermediate expand
-      -- version as the new columns arrive in independent transactions.
-      CREATE OR REPLACE FUNCTION fd_audit_linked_team(resource_id text) RETURNS boolean
-      LANGUAGE sql VOLATILE AS $$
-        SELECT fd_audit_private_history('Team', resource_id) OR EXISTS (
-          SELECT 1 FROM teams t WHERE t.id = resource_id::bigint
-          AND (to_jsonb(t)->>'hafapass_team_id' IS NOT NULL OR fd_audit_bound_tournament(t.tournament_id::text))
-        );
-      $$;
+        CREATE OR REPLACE FUNCTION fd_audit_linked_game(resource_id text) RETURNS boolean
+        LANGUAGE sql VOLATILE AS $$
+          SELECT fd_audit_private_history('Game', resource_id) OR EXISTS (
+            SELECT 1 FROM games g WHERE g.id = resource_id::bigint
+            AND (fd_audit_bound_tournament(g.tournament_id::text)
+              OR fd_audit_linked_team(g.home_team_id::text) OR fd_audit_linked_team(g.away_team_id::text))
+          );
+        $$;
 
-      CREATE OR REPLACE FUNCTION fd_audit_linked_roster(resource_id text) RETURNS boolean
-      LANGUAGE sql VOLATILE AS $$
-        SELECT fd_audit_private_history('RosterEntry', resource_id) OR EXISTS (
-          SELECT 1 FROM roster_entries r WHERE r.id = resource_id::bigint
-          AND (to_jsonb(r)->>'expected_hafapass_player_id' IS NOT NULL OR fd_audit_linked_team(r.team_id::text))
-        );
-      $$;
-
-      CREATE OR REPLACE FUNCTION fd_audit_linked_game(resource_id text) RETURNS boolean
-      LANGUAGE sql VOLATILE AS $$
-        SELECT fd_audit_private_history('Game', resource_id) OR EXISTS (
-          SELECT 1 FROM games g WHERE g.id = resource_id::bigint
-          AND (fd_audit_bound_tournament(g.tournament_id::text)
-            OR fd_audit_linked_team(g.home_team_id::text) OR fd_audit_linked_team(g.away_team_id::text))
-        );
-      $$;
-
-      CREATE OR REPLACE FUNCTION fd_audit_linked_champion(image jsonb) RETURNS boolean
-      LANGUAGE sql VOLATILE AS $$
-        SELECT fd_audit_bound_tournament(image->>'tournament_id')
-          OR (((image->>'tournament_id') IS NULL OR (image->>'tournament_inferred_from_year') = 'true')
-            AND EXISTS (
-              SELECT 1 FROM hafapass_tournament_bindings b JOIN tournaments t ON t.id = b.tournament_id
-              WHERE t.year = (image->>'year')::integer
-            ));
-      $$;
-    SQL
+        CREATE OR REPLACE FUNCTION fd_audit_linked_champion(image jsonb) RETURNS boolean
+        LANGUAGE sql VOLATILE AS $$
+          SELECT fd_audit_bound_tournament(image->>'tournament_id')
+            OR (((image->>'tournament_id') IS NULL
+                 OR (image->>'tournament_inferred_from_year') = 'true'
+                 OR fd_audit_unconfirmed_bundled_champion(image))
+              AND EXISTS (
+                SELECT 1 FROM hafapass_tournament_bindings b JOIN tournaments t ON t.id = b.tournament_id
+                WHERE t.year = (image->>'year')::integer
+              ));
+        $$;
+      SQL
+    end
+    private_class_method :privacy_sql
 
     CAPTURE_SQL = <<~SQL.freeze
       CREATE OR REPLACE FUNCTION fd_audit_capture() RETURNS trigger LANGUAGE plpgsql AS $$

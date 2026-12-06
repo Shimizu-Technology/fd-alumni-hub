@@ -69,6 +69,33 @@ class AdminTournamentChampionsControllerTest < ActionDispatch::IntegrationTest
     refute_includes event.api_json.to_json, "Private legacy MVP"
   end
 
+  test "reconciliation preserves staff same-season confirmation of a bundled champion in classified private scope" do
+    season_2024 = tournament("Synthetic 2024 Open", 2024)
+    bound_2024 = tournament("Synthetic 2024 Bound", 2024)
+    grant(@editor, season_2024, %w[view confirm_champions])
+    champion = TournamentChampion.create!(
+      tournament: season_2024, tournament_inferred_from_year: true,
+      year: 2024, slug: "2024-gold", source: "Tournament archive",
+      champion_label: "Class of 2017", mvp_name: "Synthetic Private MVP", mvp_note: "Synthetic Private Note"
+    )
+    HafapassTournamentBinding.create!(tournament: bound_2024, external_event_id: "synthetic-2024-bound")
+
+    patch "#{path(season_2024)}/#{champion.id}", params: { champion: {} }, headers: headers(@editor), as: :json
+    assert_response :ok
+    refute champion.reload.tournament_inferred_from_year?
+
+    assert_equal({ reconciled: 0 }, Audit::ChampionProvenance.reconcile!)
+    refute champion.reload.tournament_inferred_from_year?
+
+    patch "#{path(season_2024)}/#{champion.id}", params: { champion: { notes: "Synthetic follow-up" } },
+      headers: headers(@editor), as: :json
+    assert_response :ok
+    follow_up = AuditEvent.where(record_type: "TournamentChampion", record_id: champion.id, action: "update").order(:id).last!
+    assert_equal({ "linked_private" => true }, follow_up.metadata_json)
+    refute_includes follow_up.api_json.to_json, "Synthetic Private MVP"
+    refute_includes follow_up.api_json.to_json, "Synthetic follow-up"
+  end
+
   test "duplicate champion confirmation returns the existing conflict response" do
     params = { champion: { bracket: "maroon", championLabel: "Class of 2017" } }
     post path, params: params, headers: headers(@editor), as: :json
