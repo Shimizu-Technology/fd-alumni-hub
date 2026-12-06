@@ -50,7 +50,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_002200) do
   end
 
   create_table "audit_capture_v9_floor", primary_key: "version", id: :serial, force: :cascade do |t|
-    t.bigint "privacy_epoch", default: 0, null: false
     t.check_constraint "version = 9", name: "chk_audit_capture_v9_floor_version"
   end
 
@@ -99,6 +98,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_06_002200) do
     t.index ["record_type", "record_id"], name: "index_audit_events_on_record_type_and_record_id"
     t.index ["tournament_id", "occurred_at"], name: "index_audit_events_on_tournament_id_and_occurred_at"
     t.check_constraint "actor_type::text = ANY (ARRAY['user'::character varying, 'system'::character varying, 'anonymous'::character varying]::text[])", name: "chk_audit_events_actor_type"
+  end
+
+  create_table "audit_privacy_scopes", primary_key: ["scope_kind", "scope_id"], force: :cascade do |t|
+    t.string "scope_kind", null: false
+    t.bigint "scope_id", null: false
   end
 
   create_table "budget_lines", force: :cascade do |t|

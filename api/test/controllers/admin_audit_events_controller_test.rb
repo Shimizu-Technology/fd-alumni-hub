@@ -138,6 +138,35 @@ class AdminAuditEventsControllerTest < ActionDispatch::IntegrationTest
     assert_nil AuditEvent.last.request_id
   end
 
+  test "private score audits keep the staff and action filters with safe images and context" do
+    home = @tournament.teams.create!(class_year_label: "2020", display_name: "Home")
+    away = @tournament.teams.create!(class_year_label: "2021", display_name: "Away")
+    game = @tournament.games.create!(home_team: home, away_team: away, start_time: Time.current)
+    HafapassTournamentBinding.create!(tournament: @tournament, external_event_id: "audit-filter-event")
+
+    Audit::Context.with(actor: @staff, action_override: "score_recorded", reason: "Sensitive edit request",
+      operation_id: "Sensitive operation", route_path: "/Sensitive route") do
+      game.update!(home_score: 70, away_score: 62, status: "final", notes: "Sensitive game note")
+    end
+    newly_scored = @tournament.games.build(home_team: home, away_team: away, start_time: 1.day.from_now)
+    result = Games::RecordResult.call(newly_scored, { home_score: 50, away_score: 48, status: "final" },
+      actor: @staff, interactive: false)
+    assert result.ok?
+    assert AuditEvent.exists?(record_type: "Game", record_id: newly_scored.id, actor_id: @staff.id, action: "score_recorded")
+
+    get PATH, headers: auth_headers(@admin), params: {
+      actor_id: @staff.id, action: "score_recorded", record_type: "Game", record_id: game.id, tournament_id: @tournament.id
+    }
+    assert_response :ok
+    payload = response.parsed_body
+    event = payload.fetch("auditEvents").sole
+    assert_equal [ @staff.id.to_s, "user", "score_recorded" ], event.values_at("actorId", "actorType", "action")
+    assert_equal [ nil, 70 ], [ event.dig("before", "home_score"), event.dig("after", "home_score") ]
+    assert_nil event.fetch("actorEmail")
+    refute_includes event.to_json, "Sensitive"
+    assert_includes payload.dig("filterOptions", "actors").pluck("id"), @staff.id.to_s
+  end
+
   test "clerk profile sync attributes updates to the existing user and ignores unchanged claims" do
     claims = {
       "sub" => @admin.clerk_id,

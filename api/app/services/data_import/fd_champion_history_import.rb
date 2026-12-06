@@ -28,7 +28,11 @@ module DataImport
         self.class.lock_archive!
         records.each_with_index do |source, index|
           champion = champion_for(source)
-          champion.assign_attributes(attributes_for(source, index, champion))
+          if champion.new_record? || champion.tournament_id.nil? || champion.tournament_inferred_from_year?
+            champion.tournament = tournament_for(Integer(source.fetch("year")))
+            champion.tournament_inferred_from_year = true
+          end
+          champion.assign_attributes(attributes_for(source, index))
           champion.save!
           imported += 1
         end
@@ -51,25 +55,23 @@ module DataImport
 
     def champion_for(source)
       slug = slug_for(source)
-      existing = TournamentChampion.find_by(slug: slug)
+      existing = TournamentChampion.lock.find_by(slug: slug)
       return existing if existing
 
       if source["bracket"] == "maroon" && source["primary"] && source["editionLabel"].blank?
-        legacy = TournamentChampion.primary_titles.find_by(slug: source.fetch("year").to_s, year: source.fetch("year"), bracket: "overall")
+        legacy = TournamentChampion.primary_titles.lock.find_by(slug: source.fetch("year").to_s, year: source.fetch("year"), bracket: "overall")
         return legacy if legacy
       end
 
       TournamentChampion.new(slug: slug)
     end
 
-    def attributes_for(source, index, champion)
+    def attributes_for(source, index)
       year = Integer(source.fetch("year"))
       champion_label = source["champion"].to_s.strip
       runner_up_label = source["runnerUp"].to_s.strip.presence
 
       {
-        tournament: inferred_tournament?(champion) ? tournament_for(year) : champion.tournament,
-        tournament_inferred_from_year: inferred_tournament?(champion),
         year: year,
         edition_label: source["editionLabel"].to_s.strip,
         slug: slug_for(source),
@@ -96,10 +98,6 @@ module DataImport
       bracket = source["bracket"].to_s.strip.downcase
       bracket_slug = bracket.present? && !%w[overall unknown].include?(bracket) ? bracket : nil
       [ source.fetch("year"), source["editionLabel"].presence, bracket_slug ].compact.join("-").parameterize
-    end
-
-    def inferred_tournament?(champion)
-      champion.new_record? || champion.tournament_id.nil? || champion.tournament_inferred_from_year?
     end
 
     def tournament_for(year)

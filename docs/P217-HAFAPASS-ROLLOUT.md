@@ -6,7 +6,9 @@ Run Rails' ordinary migrations with mapping, refresh and linked publication off.
 
 The backfill grants `legacy_public` only to existing unbound seasons with a published schedule or completed status. Roster entries still default to private and held. Data rollback reverses qualifying unbound rows still marked as backfilled. An explicit policy assignment clears that provenance, even when the value stays the same. Archive provenance remains through a data-only rollback. Existing champions that match the bundled archive slug, source and season year are treated as inferred. Unbundled historical imports with unknown provenance need review before linking an overlapping year.
 
-Audit v9 uses local IDs for both linked roster and stat images. Private game and champion captures omit highlights, notes and free-form context. A private capture marks the record for future audit classification, and parent changes carry that protection forward. Binding identity, deletion and truncation are guarded. Preserve the binding when archiving or masking a season. Privacy topology changes and audit captures may receive a PostgreSQL lock or serialization error during contention. Retry the enclosing transaction.
+Audit v9 uses local IDs for both linked roster and stat images. Private game and champion captures omit highlights, notes and free-form context. A private capture marks the record for future audit classification, and parent changes carry that protection forward. The audit retains the trusted staff ID and uses closed actor and action values. Explicit champion confirmation clears inferred-year provenance, including confirmation in the same season. The audit records that transition using local IDs and the provenance flag, and subsequent archive imports preserve the assignment. Binding identity, deletion and truncation are guarded. Preserve the binding when archiving or masking a season.
+
+Audit captures and topology changes coordinate on the affected game, roster, team, tournament and archive year. Ordinary scoring and bracket advancement can proceed alongside unrelated writes. Competing topology changes and stale snapshots can raise a PostgreSQL lock or serialization error. Retry the enclosing transaction. The initial audit guard install takes a short DDL lock on the audit table and can fail while an old writer is active. Retry the migration after the writer commits. Backfill checks each qualifying tournament against binding creation.
 
 ## Before the first link
 
@@ -22,7 +24,7 @@ Audit v9 uses local IDs for both linked roster and stat images. Private game and
    | `roster_entries` | `index_roster_entries_on_team_and_lower_name_unlinked` | `team_id, lower(btrim(name::text))` | `expected_hafapass_player_id IS NULL` |
 
    Only that separate contract may drop `index_teams_on_tournament_and_display_name` and `index_roster_entries_on_team_and_lower_name`. The p2.17 index downs check those full indexes against the corresponding name keys and an absent predicate before removing any scoped protection.
-4. Enable the first linked writer only after the contract and designated writer release pass their acceptance checks. p2.19 owns snapshot revision, digest, timing, encrypted candidates, leases and sanitized refresh errors. p2.22 owns acceptance of individual highlight entries.
+4. Enable the first linked writer only after the contract and designated writer release pass their acceptance checks. p2.19 owns snapshot revision, digest, timing, encrypted candidates, leases and sanitized refresh errors. It also owns team and roster source revisions and a guarded reconfiguration operation for a provably unused binding. The current binding identity, deletion and truncation guards stay in force until that operation is reviewed. p2.22 owns acceptance of individual highlight entries.
 
 ## Rollback
 

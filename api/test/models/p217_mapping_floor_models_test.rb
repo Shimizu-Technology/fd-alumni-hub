@@ -158,6 +158,14 @@ class P217MappingFloorModelsTest < ActiveSupport::TestCase
     # Globally unique expected_hafapass_player_id across teams and tournaments.
     dup_global = @other_team.roster_entries.build(name: "Different Name", expected_hafapass_player_id: "hp-player-global")
     refute dup_global.valid?
+    assert_raises(ActiveRecord::RecordNotUnique) do
+      RosterEntry.transaction(requires_new: true) do
+        db.execute(<<~SQL)
+          INSERT INTO roster_entries (team_id, name, expected_hafapass_player_id, created_at, updated_at)
+          VALUES (#{@other_team.id}, 'Different Name', 'hp-player-global', NOW(), NOW())
+        SQL
+      end
+    end
 
     # Explicit staff actor nullifies cleanly if user is removed.
     staff.destroy!

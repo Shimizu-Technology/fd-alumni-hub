@@ -39,7 +39,8 @@ class AuditCaptureV9Test < ActiveSupport::TestCase
     end
     link_event = AuditEvent.where(record_type: "RosterEntry", record_id: roster.id.to_s, action: "update").order(:id).last
     assert_equal "Roster entry ##{roster.id}", link_event.record_label
-    assert_equal "System updated Roster entry ##{roster.id}", link_event.summary
+    assert_equal "User updated Roster entry ##{roster.id}", link_event.summary
+    assert_equal [ "user", @actor.id, "update" ], [ link_event.actor_type, link_event.actor_id, link_event.action ]
     assert_no_identifying_roster_fields(link_event, "Juan Prelink", "JP", "J11X")
     assert_private(link_event, %w[id team_id], "sYnThEtIc TeXt", "p217-identity-101", "cleared")
 
@@ -99,7 +100,7 @@ class AuditCaptureV9Test < ActiveSupport::TestCase
     end
     update_event = AuditEvent.where(record_type: "PlayerGameStat", record_id: stat.id.to_s, action: "update").last
     assert_equal "Player stat ##{stat.id} (Game ##{game.id})", update_event.record_label
-    assert_equal "System updated Player stat ##{stat.id} (Game ##{game.id})", update_event.summary
+    assert_equal "User updated Player stat ##{stat.id} (Game ##{game.id})", update_event.summary
     assert_private(update_event, %w[id game_id roster_entry_id team_id], "Elena scored 20")
     refute update_event.before_json.key?("player_name_snapshot")
     refute update_event.after_json.key?("player_name_snapshot")
@@ -265,6 +266,8 @@ class AuditCaptureV9Test < ActiveSupport::TestCase
              set_config('app.audit_route_path', '/Ordinary marker', true),
              set_config('app.audit_operation_id', 'Ordinary marker', true),
              set_config('app.audit_actor_name', 'Ordinary marker', true),
+             set_config('app.audit_actor_type', 'Ordinary marker', true),
+             set_config('app.audit_actor_id', 'Ordinary marker', true),
              set_config('app.audit_action_override', 'Ordinary marker', true);
     SQL
     stat_id = db.select_value(<<~SQL)
@@ -273,7 +276,9 @@ class AuditCaptureV9Test < ActiveSupport::TestCase
       VALUES (#{game.id}, #{first.id}, #{roster.id}, ' SYnTheTiC ordinary ', 'Ordinary marker',
         'Ordinary marker', 47, now(), now()) RETURNING id
     SQL
-    assert_private(AuditEvent.last, %w[id game_id roster_entry_id team_id], "SYnTheTiC ordinary", "Ordinary marker")
+    event = AuditEvent.last
+    assert_private(event, %w[id game_id roster_entry_id team_id], "SYnTheTiC ordinary", "Ordinary marker")
+    assert_equal [ "system", nil, "create" ], [ event.actor_type, event.actor_id, event.action ]
 
     db.execute("UPDATE roster_entries SET team_id = #{unlinked.id} WHERE id = #{roster.id}")
     assert_private(AuditEvent.last, %w[id team_id], "SYnTheTiC ordinary", "Ordinary marker")

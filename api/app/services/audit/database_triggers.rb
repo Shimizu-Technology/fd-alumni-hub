@@ -127,6 +127,7 @@ module Audit
 
     def self.resolve_version(connection, requested)
       floor = connection.table_exists?(:audit_capture_v9_floor)
+      scopes = connection.table_exists?(:audit_privacy_scopes)
       bindings = connection.table_exists?(:hafapass_tournament_bindings)
       legacy_bindings = connection.table_exists?(:tournament_hafapass_bindings)
       expanded = connection.column_exists?(:teams, :hafapass_team_id) ||
@@ -136,7 +137,7 @@ module Audit
       checkpoints = connection.table_exists?(:audit_checkpoints)
 
       version = floor ? TRIGGER_VERSION : (checkpoints ? 8 : 2)
-      if legacy_bindings || floor != bindings || (expanded && !floor) || (floor && !checkpoints) || (requested && requested != version)
+      if legacy_bindings || floor != scopes || floor != bindings || (expanded && !floor) || (floor && !checkpoints) || (requested && requested != version)
         raise ActiveRecord::MigrationError, "Audit version request or schema does not match the database capture floor"
       end
 
@@ -147,7 +148,12 @@ module Audit
     def self.require_pre_link!(connection, dropping_policy: false)
       connection.execute("SET LOCAL lock_timeout = '2s'")
       connection.execute("SET LOCAL statement_timeout = '30s'")
-      connection.execute("SELECT fd_audit_privacy_barrier(true)")
+      # A destructive reversal is offline. Exclude every source of private
+      # captures until the guarded migration commits.
+      connection.execute(<<~SQL)
+        LOCK TABLE games, hafapass_tournament_bindings, player_game_stats, roster_entries,
+          teams, tournament_champions, tournaments IN SHARE ROW EXCLUSIVE MODE NOWAIT
+      SQL
       linked = connection.select_value(<<~SQL)
         SELECT EXISTS (SELECT 1 FROM hafapass_tournament_bindings)
           OR EXISTS (SELECT 1 FROM audit_events WHERE metadata_json @> '{"linked_private":true}')
@@ -166,7 +172,9 @@ module Audit
         DROP FUNCTION fd_audit_enforce_capture_floor();
         DROP FUNCTION fd_audit_binding_guard();
         DROP FUNCTION fd_audit_publication_policy_origin();
-        DROP FUNCTION fd_audit_privacy_barrier(boolean);
+        DROP FUNCTION fd_audit_unbound_tournament(bigint);
+        DROP FUNCTION fd_audit_lock_related(jsonb, jsonb, text, boolean);
+        DROP FUNCTION fd_audit_lock_scope(text, bigint, boolean);
         DROP FUNCTION fd_audit_private_history(text, text);
         DROP FUNCTION fd_audit_bound_tournament(text);
         DROP FUNCTION fd_audit_linked_team(text);
@@ -537,7 +545,9 @@ module Audit
       BEGIN
         IF NOT EXISTS (
           SELECT 1 FROM pg_proc WHERE oid = 'fd_audit_capture()'::regprocedure
-          AND strpos(prosrc, 'fd_audit_privacy_barrier(') > 0
+          AND strpos(prosrc, 'fd_audit_lock_related(') > 0
+        ) OR NOT EXISTS (
+          SELECT 1 FROM audit_capture_v9_floor WHERE version = 9
         ) THEN
           RAISE EXCEPTION 'Database requires audit capture v9';
         END IF;
@@ -545,19 +555,107 @@ module Audit
       END;
       $$;
 
-      -- Coordinate privacy topology changes with capture. A stale repeatable-read
-      -- snapshot fails on the changed row instead of logging a stale classification.
-      CREATE OR REPLACE FUNCTION fd_audit_privacy_barrier(exclusive_access boolean) RETURNS void
+      -- Readers share the relevant scope. Topology writers take it exclusively
+      -- and leave a row version so older snapshots fail closed, including when
+      -- the topology transaction created the first epoch row for that scope.
+      CREATE OR REPLACE FUNCTION fd_audit_lock_scope(scope text, resource bigint, exclusive_access boolean)
+      RETURNS void LANGUAGE plpgsql AS $$
+      DECLARE
+        lock_key bigint := hashtextextended('fd.audit.privacy.' || scope || '.' || resource, 0);
+        locked boolean;
+      BEGIN
+        IF resource IS NULL THEN RETURN; END IF;
+
+        locked := CASE WHEN exclusive_access THEN pg_try_advisory_xact_lock(lock_key)
+                       ELSE pg_try_advisory_xact_lock_shared(lock_key) END;
+        IF NOT locked THEN
+          RAISE EXCEPTION 'Concurrent audit privacy topology change' USING ERRCODE = '55P03';
+        END IF;
+
+        IF exclusive_access THEN
+          INSERT INTO audit_privacy_scopes (scope_kind, scope_id) VALUES (scope, resource)
+          ON CONFLICT (scope_kind, scope_id) DO UPDATE SET scope_id = EXCLUDED.scope_id;
+        ELSIF current_setting('transaction_isolation') IN ('repeatable read', 'serializable') THEN
+          PERFORM 1 FROM audit_privacy_scopes
+            WHERE scope_kind = scope AND scope_id = resource FOR SHARE NOWAIT;
+          IF NOT FOUND THEN
+            IF NOT pg_try_advisory_xact_lock(lock_key) THEN
+              RAISE EXCEPTION 'Concurrent audit privacy scope initialization' USING ERRCODE = '55P03';
+            END IF;
+            INSERT INTO audit_privacy_scopes (scope_kind, scope_id) VALUES (scope, resource)
+            ON CONFLICT (scope_kind, scope_id) DO NOTHING;
+          END IF;
+        END IF;
+      END;
+      $$;
+
+      -- Traverse old and new parent paths. Lock each level before reading the
+      -- topology needed to find the next, always in ID order within a level.
+      CREATE OR REPLACE FUNCTION fd_audit_lock_related(old_row jsonb, new_row jsonb, source text, topology boolean)
+      RETURNS void LANGUAGE plpgsql AS $$
+      DECLARE
+        game_ids bigint[] := ARRAY[(old_row->>'game_id')::bigint, (new_row->>'game_id')::bigint];
+        roster_ids bigint[] := ARRAY[(old_row->>'roster_entry_id')::bigint, (new_row->>'roster_entry_id')::bigint];
+        team_ids bigint[] := ARRAY[
+          (old_row->>'team_id')::bigint, (new_row->>'team_id')::bigint,
+          (old_row->>'home_team_id')::bigint, (old_row->>'away_team_id')::bigint,
+          (new_row->>'home_team_id')::bigint, (new_row->>'away_team_id')::bigint
+        ];
+        tournament_ids bigint[] := ARRAY[(old_row->>'tournament_id')::bigint, (new_row->>'tournament_id')::bigint];
+        resource bigint;
+        record_id bigint := coalesce(new_row->>'id', old_row->>'id')::bigint;
+      BEGIN
+        IF source = 'player_game_stats' THEN
+          FOR resource IN SELECT DISTINCT id FROM unnest(game_ids) AS id WHERE id IS NOT NULL ORDER BY id LOOP
+            PERFORM fd_audit_lock_scope('game', resource, false);
+          END LOOP;
+          SELECT team_ids || array_agg(home_team_id) || array_agg(away_team_id),
+                 tournament_ids || array_agg(tournament_id)
+          INTO team_ids, tournament_ids FROM games WHERE id = ANY(game_ids);
+
+          FOR resource IN SELECT DISTINCT id FROM unnest(roster_ids) AS id WHERE id IS NOT NULL ORDER BY id LOOP
+            PERFORM fd_audit_lock_scope('roster', resource, false);
+          END LOOP;
+          team_ids := team_ids || ARRAY(SELECT team_id FROM roster_entries WHERE id = ANY(roster_ids));
+        END IF;
+
+        IF topology THEN
+          CASE source
+            WHEN 'games' THEN PERFORM fd_audit_lock_scope('game', record_id, true);
+            WHEN 'roster_entries' THEN PERFORM fd_audit_lock_scope('roster', record_id, true);
+            WHEN 'teams' THEN PERFORM fd_audit_lock_scope('team', record_id, true);
+            ELSE NULL;
+          END CASE;
+        END IF;
+
+        FOR resource IN SELECT DISTINCT id FROM unnest(team_ids) AS id WHERE id IS NOT NULL ORDER BY id LOOP
+          PERFORM fd_audit_lock_scope('team', resource, false);
+          tournament_ids := array_append(tournament_ids, (SELECT tournament_id FROM teams WHERE id = resource));
+        END LOOP;
+
+        FOR resource IN SELECT DISTINCT id FROM unnest(tournament_ids) AS id WHERE id IS NOT NULL ORDER BY id LOOP
+          PERFORM fd_audit_lock_scope('tournament', resource, false);
+        END LOOP;
+
+        IF source = 'tournament_champions' THEN
+          FOR resource IN
+            SELECT DISTINCT (image->>'year')::bigint AS year
+            FROM unnest(ARRAY[old_row, new_row]) AS image
+            WHERE image->>'year' IS NOT NULL
+              AND (image->>'tournament_id' IS NULL OR image->>'tournament_inferred_from_year' = 'true')
+            ORDER BY year
+          LOOP
+            PERFORM fd_audit_lock_scope('archive year', resource, false);
+          END LOOP;
+        END IF;
+      END;
+      $$;
+
+      CREATE OR REPLACE FUNCTION fd_audit_unbound_tournament(resource bigint) RETURNS boolean
       LANGUAGE plpgsql AS $$
       BEGIN
-        IF exclusive_access THEN
-          PERFORM version FROM audit_capture_v9_floor WHERE version = 9 FOR UPDATE NOWAIT;
-          IF NOT FOUND THEN RAISE EXCEPTION 'Audit capture v9 floor is missing'; END IF;
-          UPDATE audit_capture_v9_floor SET privacy_epoch = privacy_epoch + 1 WHERE version = 9;
-        ELSE
-          PERFORM version FROM audit_capture_v9_floor WHERE version = 9 FOR SHARE NOWAIT;
-          IF NOT FOUND THEN RAISE EXCEPTION 'Audit capture v9 floor is missing'; END IF;
-        END IF;
+        PERFORM fd_audit_lock_scope('tournament', resource, false);
+        RETURN NOT EXISTS (SELECT 1 FROM hafapass_tournament_bindings WHERE tournament_id = resource);
       END;
       $$;
 
@@ -567,7 +665,8 @@ module Audit
           RAISE EXCEPTION 'HafaPass binding removal requires a reviewed privacy migration';
         END IF;
         IF TG_OP = 'INSERT' THEN
-          PERFORM fd_audit_privacy_barrier(true);
+          PERFORM fd_audit_lock_scope('tournament', NEW.tournament_id, true);
+          PERFORM fd_audit_lock_scope('archive year', (SELECT year FROM tournaments WHERE id = NEW.tournament_id), true);
         ELSIF (OLD.id, OLD.tournament_id, OLD.external_event_id) IS DISTINCT FROM
             (NEW.id, NEW.tournament_id, NEW.external_event_id) THEN
           RAISE EXCEPTION 'HafaPass binding identity is immutable';
@@ -655,6 +754,8 @@ module Audit
         allowlist text[];
         tx_operation text := 'tx-' || pg_current_xact_id()::text;
         linked_private boolean := false;
+        champion_assignment boolean;
+        protected_context boolean;
         operation text := coalesce(nullif(current_setting('app.audit_operation_id', true), ''),
           'tx-' || pg_current_xact_id()::text);
         parent_type text;
@@ -666,8 +767,11 @@ module Audit
         season_id bigint;
         actor_name text := nullif(current_setting('app.audit_actor_name', true), '');
         actor_email text := nullif(current_setting('app.audit_actor_email', true), '');
-        actor_type text := coalesce(nullif(current_setting('app.audit_actor_type', true), ''), 'system');
-        actor_label text := coalesce(actor_name, actor_email, initcap(actor_type));
+        actor_type text := current_setting('app.audit_actor_type', true);
+        actor_id_text text := current_setting('app.audit_actor_id', true);
+        actor_id bigint;
+        actor_label text;
+        action_override text := current_setting('app.audit_action_override', true);
         event_request_id text := nullif(current_setting('app.audit_request_id', true), '');
         event_ip_address text := nullif(current_setting('app.audit_ip_address', true), '');
         audit_action text;
@@ -679,6 +783,13 @@ module Audit
         END IF;
         IF TG_OP <> 'DELETE' THEN
           raw_new := to_jsonb(NEW);
+        END IF;
+
+        champion_assignment := TG_TABLE_NAME = 'tournament_champions' AND TG_OP = 'UPDATE'
+          AND coalesce(raw_old->>'tournament_inferred_from_year' = 'true'
+            AND raw_new->>'tournament_inferred_from_year' = 'false', false);
+        IF champion_assignment THEN
+          ignored_columns := array_remove(ignored_columns, 'tournament_inferred_from_year');
         END IF;
 
         IF TG_TABLE_NAME = 'hafapass_event_snapshots' THEN
@@ -695,8 +806,16 @@ module Audit
         END IF;
 
         record_data := CASE WHEN TG_OP = 'DELETE' THEN raw_old ELSE raw_new END;
-        IF TG_TABLE_NAME = 'prediction_votes' AND TG_OP IN ('INSERT', 'UPDATE') AND
-          nullif(current_setting('app.audit_actor_id', true), '') IS NULL THEN
+        IF actor_type = 'user' AND actor_id_text ~ '^[1-9][0-9]{0,18}$' THEN
+          IF actor_id_text::numeric <= 9223372036854775807 THEN
+            actor_id := actor_id_text::bigint;
+          END IF;
+        END IF;
+        actor_type := CASE WHEN actor_id IS NOT NULL THEN 'user'
+                           WHEN actor_type = 'anonymous' THEN 'anonymous' ELSE 'system' END;
+        actor_label := coalesce(actor_name, actor_email, initcap(actor_type));
+
+        IF TG_TABLE_NAME = 'prediction_votes' AND TG_OP IN ('INSERT', 'UPDATE') AND actor_id IS NULL THEN
           actor_type := 'anonymous';
           actor_label := 'Anonymous';
           event_request_id := NULL;
@@ -705,7 +824,24 @@ module Audit
         campaign_id := (record_data->>'host_campaign_id')::bigint;
         season_id := (record_data->>'tournament_id')::bigint;
         audit_action := CASE TG_OP WHEN 'INSERT' THEN 'create' WHEN 'UPDATE' THEN 'update' ELSE 'delete' END;
+        action_override := CASE WHEN TG_TABLE_NAME = 'games' AND TG_OP IN ('INSERT', 'UPDATE')
+                                AND action_override IN ('score_recorded', 'score_corrected', 'bracket_review_resolved')
+                                THEN action_override END;
         verb := CASE TG_OP WHEN 'INSERT' THEN 'created' WHEN 'UPDATE' THEN 'updated' ELSE 'deleted' END;
+
+        IF TG_TABLE_NAME IN ('teams', 'roster_entries', 'player_game_stats', 'games', 'tournament_champions') THEN
+          PERFORM fd_audit_lock_related(raw_old, raw_new, TG_TABLE_NAME, TG_OP = 'DELETE' OR (TG_OP = 'UPDATE' AND CASE TG_TABLE_NAME
+            WHEN 'teams' THEN (raw_old->'tournament_id', raw_old->'hafapass_team_id')
+              IS DISTINCT FROM (raw_new->'tournament_id', raw_new->'hafapass_team_id')
+            WHEN 'roster_entries' THEN (raw_old->'team_id', raw_old->'expected_hafapass_player_id')
+              IS DISTINCT FROM (raw_new->'team_id', raw_new->'expected_hafapass_player_id')
+            WHEN 'games' THEN (raw_old->'tournament_id', raw_old->'home_team_id', raw_old->'away_team_id',
+                coalesce(raw_old->'top_performer_entries_json' <> '[]', false))
+              IS DISTINCT FROM (raw_new->'tournament_id', raw_new->'home_team_id', raw_new->'away_team_id',
+                coalesce(raw_new->'top_performer_entries_json' <> '[]', false))
+            ELSE false
+          END));
+        END IF;
 
         IF TG_TABLE_NAME = 'tournaments' THEN
           season_id := (record_data->>'id')::bigint;
@@ -743,16 +879,6 @@ module Audit
         END IF;
 
         IF TG_TABLE_NAME IN ('teams', 'roster_entries', 'player_game_stats', 'games', 'tournament_champions') THEN
-          -- Parent updates can change the classification of existing descendants.
-          PERFORM fd_audit_privacy_barrier(TG_OP = 'UPDATE' AND CASE TG_TABLE_NAME
-            WHEN 'teams' THEN (raw_old->'tournament_id', raw_old->'hafapass_team_id')
-              IS DISTINCT FROM (raw_new->'tournament_id', raw_new->'hafapass_team_id')
-            WHEN 'roster_entries' THEN (raw_old->'team_id', raw_old->'expected_hafapass_player_id')
-              IS DISTINCT FROM (raw_new->'team_id', raw_new->'expected_hafapass_player_id')
-            WHEN 'games' THEN (raw_old->'tournament_id', raw_old->'home_team_id', raw_old->'away_team_id')
-              IS DISTINCT FROM (raw_new->'tournament_id', raw_new->'home_team_id', raw_new->'away_team_id')
-            ELSE false
-          END);
           linked_private := fd_audit_private_history(TG_ARGV[0], record_data->>'id');
 
           CASE TG_TABLE_NAME
@@ -796,19 +922,23 @@ module Audit
           linked_private := true;
           allowlist := binding_allowlist;
         ELSIF TG_TABLE_NAME = 'tournaments' AND TG_OP = 'UPDATE' AND raw_old->'year' IS DISTINCT FROM raw_new->'year' THEN
-          PERFORM fd_audit_privacy_barrier(true);
+          PERFORM fd_audit_lock_scope('tournament', season_id, true);
           IF fd_audit_bound_tournament(record_data->>'id') THEN
             RAISE EXCEPTION 'Cannot change the archive year of a bound tournament';
           END IF;
         END IF;
 
-        IF linked_private THEN
+        IF champion_assignment THEN
+          allowlist := ARRAY['id', 'tournament_id', 'year', 'tournament_inferred_from_year'];
+        END IF;
+
+        protected_context := linked_private OR champion_assignment;
+        IF protected_context THEN
           old_data := fd_audit_pick_keys(raw_old, allowlist);
           new_data := fd_audit_pick_keys(raw_new, allowlist);
-          actor_type := 'system';
           actor_name := NULL;
           actor_email := NULL;
-          actor_label := 'System';
+          actor_label := initcap(actor_type);
           operation := tx_operation;
         ELSE
           old_data := fd_audit_redact(raw_old);
@@ -833,9 +963,9 @@ module Audit
             audit_area := 'results';
             label := 'Game #' || coalesce(record_data->>'game_number', record_data->>'id');
             subject := label;
-            IF NOT linked_private AND current_setting('app.audit_action_override', true) IN ('score_recorded', 'score_corrected') THEN
+            IF action_override IN ('score_recorded', 'score_corrected') THEN
               description := format('%s %s the result for %s', actor_label,
-                CASE current_setting('app.audit_action_override', true) WHEN 'score_corrected' THEN 'corrected' ELSE 'recorded' END, label);
+                CASE action_override WHEN 'score_corrected' THEN 'corrected' ELSE 'recorded' END, label);
             ELSIF TG_OP = 'UPDATE' AND (old_data->'home_score', old_data->'away_score')
                 IS DISTINCT FROM (new_data->'home_score', new_data->'away_score') THEN
               audit_action := 'score_updated';
@@ -856,7 +986,8 @@ module Audit
           WHEN 'score_correction_requests' THEN
             audit_area := 'results';
             label := format('Correction request #%s (Game #%s)', record_data->>'id', record_data->>'game_id');
-            IF TG_OP = 'UPDATE' AND old_data->>'status' IS DISTINCT FROM new_data->>'status' THEN
+            IF TG_OP = 'UPDATE' AND old_data->>'status' IS DISTINCT FROM new_data->>'status'
+              AND new_data->>'status' IN ('pending', 'approved', 'rejected') THEN
               verb := new_data->>'status';
               audit_action := 'correction_' || verb;
             END IF;
@@ -967,7 +1098,7 @@ module Audit
           SELECT tournament_id INTO season_id FROM host_campaigns WHERE id = campaign_id;
         END IF;
 
-        IF TG_OP = 'UPDATE' AND NOT linked_private THEN
+        IF TG_OP = 'UPDATE' AND NOT protected_context THEN
           new_data := fd_audit_redact_changes(raw_old, raw_new, old_data, new_data);
         END IF;
 
@@ -977,18 +1108,17 @@ module Audit
           summary, before_json, after_json, reason, request_id, http_method, route_path, ip_address, metadata_json
         ) VALUES (
           operation,
-          actor_type, CASE WHEN NOT linked_private THEN nullif(current_setting('app.audit_actor_id', true), '')::bigint END,
-          actor_name, actor_email, CASE WHEN NOT linked_private THEN nullif(current_setting('app.audit_actor_role', true), '') END,
-          audit_area, CASE WHEN linked_private THEN audit_action
-                           ELSE coalesce(nullif(current_setting('app.audit_action_override', true), ''), audit_action) END,
+          actor_type, actor_id, actor_name, actor_email,
+          CASE WHEN NOT protected_context THEN nullif(current_setting('app.audit_actor_role', true), '') END,
+          audit_area, coalesce(action_override, audit_action),
           TG_ARGV[0], record_data->>'id', label, season_id, campaign_id,
           coalesce(description, format('%s %s %s', actor_label, verb, subject)),
           old_data, new_data,
-          CASE WHEN NOT linked_private THEN fd_audit_redact(to_jsonb(nullif(current_setting('app.audit_reason', true), ''))) #>> '{}' END,
-          CASE WHEN NOT linked_private THEN event_request_id END,
-          CASE WHEN NOT linked_private THEN nullif(current_setting('app.audit_http_method', true), '') END,
-          CASE WHEN NOT linked_private THEN fd_audit_redact(to_jsonb(nullif(current_setting('app.audit_route_path', true), ''))) #>> '{}' END,
-          CASE WHEN NOT linked_private THEN event_ip_address END,
+          CASE WHEN NOT protected_context THEN fd_audit_redact(to_jsonb(nullif(current_setting('app.audit_reason', true), ''))) #>> '{}' END,
+          CASE WHEN NOT protected_context THEN event_request_id END,
+          CASE WHEN NOT protected_context THEN nullif(current_setting('app.audit_http_method', true), '') END,
+          CASE WHEN NOT protected_context THEN fd_audit_redact(to_jsonb(nullif(current_setting('app.audit_route_path', true), ''))) #>> '{}' END,
+          CASE WHEN NOT protected_context THEN event_ip_address END,
           CASE WHEN linked_private THEN '{"linked_private":true}'::jsonb ELSE '{}'::jsonb END
         );
         IF TG_OP = 'DELETE' THEN

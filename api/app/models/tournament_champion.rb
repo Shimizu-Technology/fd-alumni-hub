@@ -33,6 +33,16 @@ class TournamentChampion < ApplicationRecord
   scope :primary_titles, -> { where(primary: true) }
   scope :with_champion_key, -> { where.not(champion_key: [ nil, "" ]) }
 
+  def tournament=(value)
+    self.tournament_inferred_from_year = false
+    super
+  end
+
+  def tournament_id=(value)
+    self.tournament_inferred_from_year = false
+    super
+  end
+
   def self.for_team(team)
     class_ids = class_cohort_ids_for_team(team)
     if class_ids.any?

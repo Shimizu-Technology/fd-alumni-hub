@@ -39,14 +39,18 @@ module Api
         end
 
         def update
-          record = champions.find(params[:id])
-          record.assign_attributes(champion_params)
-          record.champion_key = nil if record.will_save_change_to_champion_label?
-          record.runner_up_key = nil if record.will_save_change_to_runner_up_label?
-          if record.will_save_change_to_bracket? || record.will_save_change_to_edition_label?
-            record.slug = champion_slug(record)
+          record = TournamentChampion.transaction do
+            record = champions.lock.find(params[:id])
+            record.tournament = @tournament
+            record.assign_attributes(champion_params)
+            record.champion_key = nil if record.will_save_change_to_champion_label?
+            record.runner_up_key = nil if record.will_save_change_to_runner_up_label?
+            if record.will_save_change_to_bracket? || record.will_save_change_to_edition_label?
+              record.slug = champion_slug(record)
+            end
+            record.save!
+            record
           end
-          record.save!
           render_record(record.reload, key: :champion)
         end
 

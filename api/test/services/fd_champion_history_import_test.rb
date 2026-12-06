@@ -75,16 +75,36 @@ class FdChampionHistoryImportTest < ActiveSupport::TestCase
       file.write(JSON.generate([ {
         year: 2027, slug: "inferred-champion", champion: "Class of 2020", source: "Synthetic archive",
         mvpName: "  SYNthetic marker  ", mvpNote: "SYNthetic marker", notes: "SYNthetic marker"
+      }, {
+        year: 2060, slug: "no-match", champion: "Class of 2020", source: "Synthetic archive",
+        mvpName: "Unmatched legacy MVP"
       } ]))
       file.flush
       DataImport::FdChampionHistoryImport.call(path: file.path)
+
+      unmatched = TournamentChampion.find_by!(slug: "no-match")
+      assert_nil unmatched.tournament_id
+      assert unmatched.tournament_inferred_from_year?
+      event = AuditEvent.find_by!(record_type: "TournamentChampion", record_id: unmatched.id, action: "create")
+      assert_equal "Unmatched legacy MVP", event.after_json["mvp_name"]
+
+      inferred = TournamentChampion.find_by!(slug: "inferred-champion")
+      assert_equal earliest.id, inferred.tournament_id
+      assert inferred.tournament_inferred_from_year?
+      event = AuditEvent.find_by!(record_type: "TournamentChampion", record_id: inferred.id, action: "create")
+      refute_includes event.api_json.to_json, "SYNthetic marker"
+      assert_equal({ "linked_private" => true }, event.metadata_json)
+
+      # Confirm the same tournament, then make the year-only resolver prefer a different edition.
+      inferred.update!(tournament_id: earliest.id)
+      refute inferred.reload.tournament_inferred_from_year?
+      earlier = Tournament.create!(name: "Earlier archived edition", year: 2027,
+        start_date: Date.new(2027, 2, 1), end_date: Date.new(2027, 2, 5))
+      DataImport::FdChampionHistoryImport.call(path: file.path)
+      assert_equal earlier.id, Tournament.where(year: 2027).order(:start_date, :id).first.id
+      assert_equal earliest.id, inferred.reload.tournament_id
+      refute inferred.tournament_inferred_from_year?
     end
-    inferred = TournamentChampion.find_by!(slug: "inferred-champion")
-    assert_equal earliest.id, inferred.tournament_id
-    assert inferred.tournament_inferred_from_year?
-    event = AuditEvent.find_by!(record_type: "TournamentChampion", record_id: inferred.id, action: "create")
-    refute_includes event.api_json.to_json, "SYNthetic marker"
-    assert_equal({ "linked_private" => true }, event.metadata_json)
 
     explicit = TournamentChampion.create!(tournament: earliest, year: 2027, slug: "explicit-champion",
       champion_label: "Class of 2020", mvp_name: "Synthetic explicit archive name")

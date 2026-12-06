@@ -54,6 +54,32 @@ class AdminTournamentChampionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ @season.id ], events.reorder(nil).distinct.pluck(:tournament_id)
   end
 
+  test "confirming a year-inferred champion in the same tournament records private evidence" do
+    HafapassTournamentBinding.create!(tournament: @other, external_event_id: "other-edition")
+    champion = TournamentChampion.create!(tournament: @season, tournament_inferred_from_year: true,
+      year: @season.year, champion_label: "Class of 2017", mvp_name: "Private legacy MVP")
+
+    patch "#{path}/#{champion.id}", params: { champion: {} }, headers: headers(@editor), as: :json
+    assert_response :ok
+    refute champion.reload.tournament_inferred_from_year?
+    event = AuditEvent.where(record_type: "TournamentChampion", record_id: champion.id, action: "update").sole
+    assert_equal [ "user", @editor.id, true ], [ event.actor_type, event.actor_id, event.metadata_json["linked_private"] ]
+    assert_equal [ @season.id, true ], event.before_json.values_at("tournament_id", "tournament_inferred_from_year")
+    assert_equal [ @season.id, false ], event.after_json.values_at("tournament_id", "tournament_inferred_from_year")
+    refute_includes event.api_json.to_json, "Private legacy MVP"
+  end
+
+  test "duplicate champion confirmation returns the existing conflict response" do
+    params = { champion: { bracket: "maroon", championLabel: "Class of 2017" } }
+    post path, params: params, headers: headers(@editor), as: :json
+    assert_response :created
+    assert_no_difference("TournamentChampion.count") do
+      post path, params: params, headers: headers(@editor), as: :json
+      assert_response :unprocessable_entity
+    end
+    assert_equal [ "Slug has already been taken" ], response.parsed_body.fetch("errors")
+  end
+
   test "view alone cannot confirm and record mutations enforce the tournament path" do
     foreign = TournamentChampion.create!(tournament: @other, year: @other.year, champion_label: @second_class.display_name)
     get path, headers: headers(@reader)

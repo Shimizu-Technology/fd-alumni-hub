@@ -33,16 +33,14 @@ class BackfillUnboundTournamentPublicationPolicy < ActiveRecord::Migration[8.1]
   def up
     execute "SET LOCAL lock_timeout = '2s'"
     execute "SET LOCAL statement_timeout = '30s'"
-    # Serialize the eligibility scan with binding creation.
-    execute "SELECT fd_audit_privacy_barrier(true)"
     mark_inferred_champions
     execute <<~SQL
       UPDATE tournaments t
       SET roster_publication_policy = 'legacy_public', roster_publication_policy_origin = 'backfill'
-      WHERE t.roster_publication_policy_origin = 'default'
+      WHERE CASE WHEN t.roster_publication_policy_origin = 'default'
         AND t.roster_publication_policy = 'private'
         AND (t.schedule_published_at IS NOT NULL OR t.status = 'completed')
-        AND NOT EXISTS (SELECT 1 FROM hafapass_tournament_bindings b WHERE b.tournament_id = t.id)
+        THEN fd_audit_unbound_tournament(t.id) ELSE false END
     SQL
   end
 
@@ -50,26 +48,32 @@ class BackfillUnboundTournamentPublicationPolicy < ActiveRecord::Migration[8.1]
     # Keep archive provenance on a data-only rollback so the audit guard stays active.
     execute "SET LOCAL lock_timeout = '2s'"
     execute "SET LOCAL statement_timeout = '30s'"
-    execute "SELECT fd_audit_privacy_barrier(true)"
     execute <<~SQL
       UPDATE tournaments t
       SET roster_publication_policy = 'private', roster_publication_policy_origin = 'default'
-      WHERE t.roster_publication_policy_origin = 'backfill'
-        AND NOT EXISTS (SELECT 1 FROM hafapass_tournament_bindings b WHERE b.tournament_id = t.id)
+      WHERE CASE WHEN t.roster_publication_policy_origin = 'backfill'
+        THEN fd_audit_unbound_tournament(t.id) ELSE false END
     SQL
   end
 
   private
 
   def mark_inferred_champions
-    INFERRED_ARCHIVE_SLUGS.each do |source, slugs|
-      execute <<~SQL
-        UPDATE tournament_champions c
-        SET tournament_inferred_from_year = true
-        WHERE c.source = #{connection.quote(source)}
-          AND c.slug IN (#{slugs.map { |slug| connection.quote(slug) }.join(", ")})
-          AND EXISTS (SELECT 1 FROM tournaments t WHERE t.id = c.tournament_id AND t.year = c.year)
-      SQL
+    fingerprints = INFERRED_ARCHIVE_SLUGS.flat_map do |source, slugs|
+      slugs.map { |slug| "(#{connection.quote(slug)}, #{connection.quote(source)})" }
     end
+    execute <<~SQL
+      UPDATE tournament_champions c
+      SET tournament_inferred_from_year = true
+      FROM (VALUES #{fingerprints.join(", ")}) AS archive(slug, source)
+      WHERE c.slug = archive.slug AND c.source = archive.source
+        AND NOT c.tournament_inferred_from_year
+        AND EXISTS (SELECT 1 FROM tournaments t WHERE t.id = c.tournament_id AND t.year = c.year)
+        AND NOT EXISTS (
+          SELECT 1 FROM audit_events a WHERE a.record_type = 'TournamentChampion' AND a.record_id = c.id::text
+            AND a.before_json @> '{"tournament_inferred_from_year":true}'
+            AND a.after_json @> '{"tournament_inferred_from_year":false}'
+        )
+    SQL
   end
 end
