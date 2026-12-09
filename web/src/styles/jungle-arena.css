@@ -2149,13 +2149,6 @@ textarea:focus-visible {
     padding: 0.25rem 0.15rem;
   }
 
-  .site-footer .site-credit {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.2rem 0.3rem;
-  }
-
   .site-footer .site-credit a {
     min-height: 44px;
     display: inline-flex;

@@ -61,7 +61,7 @@ describe('HostYearShowcase tentative vs confirmed countdown dates', () => {
     expect(container.querySelector('.host-countdown-grid')).toBeNull()
   })
 
-  it('renders the Days / Hours / Min countdown when dates are confirmed', () => {
+  it('renders the Days / Hours / Min countdown when dates are confirmed even if the tournament name contains Basketball', () => {
     const { container } = render(
       <MemoryRouter>
         <HostYearShowcase
@@ -71,6 +71,10 @@ describe('HostYearShowcase tentative vs confirmed countdown dates', () => {
               ...hostYear.campaign,
               countdownLabel: 'Countdown to tip-off',
               countdownTargetAt: '2090-07-01T18:00:00+10:00',
+              tournament: {
+                ...tournament,
+                name: 'FD Alumni Basketball Tournament',
+              },
             },
           }}
         />
@@ -115,14 +119,15 @@ describe('SeasonHero tentative vs confirmed dates and clean headings', () => {
     expect(container.querySelectorAll('.eyebrow')).toHaveLength(0)
   })
 
-  it('shows the day countdown when dates are confirmed', () => {
+  it('shows the day countdown when dates are confirmed even for FD Alumni Basketball Tournament', () => {
+    const basketballTournament = { ...tournament, name: 'FD Alumni Basketball Tournament' }
     render(
       <MemoryRouter>
         <SeasonHero
           siteMode={{
             ...offlineSiteMode,
             mode: 'schedule_ready',
-            tournament,
+            tournament: basketballTournament,
             hostCampaign: {
               ...hostYear.campaign,
               countdownLabel: 'Countdown to tip-off',
@@ -134,7 +139,7 @@ describe('SeasonHero tentative vs confirmed dates and clean headings', () => {
               schedule: true,
             },
           }}
-          tournament={tournament}
+          tournament={basketballTournament}
         />
       </MemoryRouter>,
     )
