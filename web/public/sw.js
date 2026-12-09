@@ -1,30 +1,227 @@
-const CACHE_NAME = 'fd-alumni-hub-v2';
+const SHELL_CACHE = 'fd-alumni-hub-shell-v3';
+const API_CACHE = 'fd-alumni-hub-api-v1';
+const ALLOWED_CACHES = new Set([SHELL_CACHE, API_CACHE]);
 const OFFLINE_URL = '/offline.html';
-const CORE_ASSETS = [OFFLINE_URL, '/manifest.json', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
+const CORE_STATIC_ASSETS = [OFFLINE_URL, '/manifest.json', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
+const NETWORK_TIMEOUT_MS = 5000;
+const MAX_API_ENTRIES = 30;
+
+const PUBLIC_API_PATTERN = /^\/api\/v1\/public\/(site-mode|home|today|schedule|standings|tournaments)(?:\/|$)/;
+const STATIC_ASSET_EXTENSIONS = /\.(?:js|mjs|css|woff2?|ttf|otf|svg|png|jpe?g|webp|ico|json)$/i;
+const STATIC_DESTINATIONS = new Set(['script', 'style', 'font', 'image']);
+const SHELL_ASSET_TAG_PATTERN = /<(?:script|link)\b[^>]+(?:src|href)=["'](\/assets\/[^"'?#\s]+(?:\?[^"'\s]*)?)["'][^>]*>/gi;
+
+function hasAuthorizationHeader(request) {
+  return Boolean(request.headers && request.headers.has('authorization'));
+}
+
+function isAllowlistedPublicApi(url) {
+  return PUBLIC_API_PATTERN.test(url.pathname);
+}
+
+function isSameOriginStaticAsset(request, url) {
+  if (url.origin !== self.location.origin) return false;
+  if (url.pathname.startsWith('/api/')) return false;
+  if (url.pathname.startsWith('/assets/')) return true;
+  if (request.destination && STATIC_DESTINATIONS.has(request.destination)) return true;
+  return STATIC_ASSET_EXTENSIONS.test(url.pathname);
+}
+
+function extractShellAssetUrls(html) {
+  const urls = new Set();
+  if (typeof html !== 'string' || !html) return [];
+  SHELL_ASSET_TAG_PATTERN.lastIndex = 0;
+  let match = SHELL_ASSET_TAG_PATTERN.exec(html);
+  while (match) {
+    urls.add(match[1]);
+    match = SHELL_ASSET_TAG_PATTERN.exec(html);
+  }
+  return Array.from(urls);
+}
+
+async function fetchWithTimeout(input, timeoutMs = NETWORK_TIMEOUT_MS) {
+  if (typeof AbortController === 'undefined') {
+    return fetch(input);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function pruneOldShellAssets(cache, activeAssetPaths) {
+  if (!activeAssetPaths.length || typeof cache.keys !== 'function') return;
+  const activeSet = new Set(activeAssetPaths.map((path) => new URL(path, self.location.origin).href));
+  const keys = await cache.keys();
+  await Promise.all(
+    keys
+      .filter((req) => {
+        try {
+          const url = new URL(req.url);
+          return url.origin === self.location.origin && url.pathname.startsWith('/assets/') && !activeSet.has(url.href);
+        } catch {
+          return false;
+        }
+      })
+      .map((req) => cache.delete(req))
+  );
+}
+
+async function cacheShellWithAssets(cache, htmlResponse) {
+  const html = await htmlResponse.clone().text();
+  const assetPaths = extractShellAssetUrls(html);
+  await Promise.all(
+    assetPaths.map(async (assetPath) => {
+      try {
+        const existing = await cache.match(assetPath);
+        if (existing) return;
+        const assetResponse = await fetchWithTimeout(assetPath, NETWORK_TIMEOUT_MS);
+        if (assetResponse && assetResponse.ok && assetResponse.type !== 'opaque') {
+          await cache.put(assetPath, assetResponse.clone());
+        }
+      } catch {
+        // Leave missing assets uncached; offline navigation verifies completeness before serving '/'.
+      }
+    })
+  );
+  await cache.put('/', htmlResponse.clone());
+  await pruneOldShellAssets(cache, assetPaths);
+}
+
+async function hasCompleteShell(cache, shellResponse) {
+  try {
+    const html = await shellResponse.clone().text();
+    const requiredAssets = extractShellAssetUrls(html);
+    for (const assetPath of requiredAssets) {
+      const cachedAsset = await cache.match(assetPath);
+      if (!cachedAsset) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function pruneApiCache(cache) {
+  if (typeof cache.keys !== 'function') return;
+  const keys = await cache.keys();
+  if (keys.length <= MAX_API_ENTRIES) return;
+  const excess = keys.slice(0, keys.length - MAX_API_ENTRIES);
+  await Promise.all(excess.map((req) => cache.delete(req)));
+}
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(CORE_ASSETS))
-      .then(() => self.skipWaiting())
-  );
+  event.waitUntil((async () => {
+    const cache = await caches.open(SHELL_CACHE);
+    try {
+      const shellResponse = await fetchWithTimeout('/', NETWORK_TIMEOUT_MS);
+      if (shellResponse && shellResponse.ok && shellResponse.type !== 'opaque') {
+        await cacheShellWithAssets(cache, shellResponse);
+      }
+    } catch {
+      // Fall through so static offline fallback assets are still cached when possible.
+    }
+    await Promise.all(CORE_STATIC_ASSETS.map((asset) => cache.add(asset).catch(() => undefined)));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key)))
-    )
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => !ALLOWED_CACHES.has(key)).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.mode === 'navigate') {
-    event.respondWith(
-      fetch(event.request).catch(() =>
-        caches.match(OFFLINE_URL).then((response) => response || new Response('Offline', { status: 503 }))
-      )
-    );
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  if (hasAuthorizationHeader(request)) return;
+
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
+
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+
+  // Never cache admin, authenticated, or non-allowlisted API paths.
+  if (url.pathname.startsWith('/api/')) {
+    if (!isAllowlistedPublicApi(url)) return;
+
+    event.respondWith((async () => {
+      const cache = await caches.open(API_CACHE);
+      try {
+        const response = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
+        if (response && response.ok && response.type !== 'opaque') {
+          await cache.put(request, response.clone());
+          await pruneApiCache(cache);
+        }
+        return response;
+      } catch {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        return new Response(JSON.stringify({ error: 'Offline' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+    })());
+    return;
+  }
+
+  if (request.mode === 'navigate') {
+    event.respondWith((async () => {
+      const cache = await caches.open(SHELL_CACHE);
+      try {
+        const response = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
+        if (response && response.ok && url.origin === self.location.origin && url.pathname !== OFFLINE_URL) {
+          const contentType = response.headers?.get?.('content-type') || '';
+          if (!contentType || contentType.includes('text/html')) {
+            event.waitUntil(cacheShellWithAssets(cache, response.clone()).catch(() => undefined));
+          }
+        }
+        return response;
+      } catch {
+        const shell = await cache.match('/');
+        if (shell && (await hasCompleteShell(cache, shell))) {
+          return shell;
+        }
+        const offline = await cache.match(OFFLINE_URL);
+        if (offline) return offline;
+        return new Response('Offline', { status: 503 });
+      }
+    })());
+    return;
+  }
+
+  if (isSameOriginStaticAsset(request, url)) {
+    event.respondWith((async () => {
+      const cache = await caches.open(SHELL_CACHE);
+      const cached = await cache.match(request);
+      const networkPromise = fetch(request).then(async (response) => {
+        if (response && response.ok && response.type !== 'opaque') {
+          await cache.put(request, response.clone());
+        }
+        return response;
+      });
+
+      if (cached) {
+        event.waitUntil(networkPromise.catch(() => undefined));
+        return cached;
+      }
+
+      try {
+        return await networkPromise;
+      } catch {
+        return new Response('Offline', { status: 503 });
+      }
+    })());
   }
 });

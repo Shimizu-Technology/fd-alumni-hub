@@ -8,8 +8,9 @@ import { formatGuamDate, formatGuamTime, toLocalDateTimeInputValue } from '../..
 import { gameMatchupLabel } from '../../lib/games'
 import { useAsync } from '../../lib/hooks'
 import {
-  ACTIVE_GAME_STATUSES, OUTCOME_LABELS, draftFromGame, draftPayload, needsOfficialWinnerPicker, readResultDrafts, writeResultDrafts,
-  type ResultDraft, type ResultDrafts,
+  ACTIVE_GAME_STATUSES, FINAL_RESULT_TYPES, FINAL_RESULT_TYPE_OPTIONS, GAME_STATUS_OPTIONS, OUTCOME_LABELS,
+  compareScorekeeperGames, draftFromGame, draftPayload, needsOfficialWinnerPicker, readResultDrafts, writeResultDrafts,
+  type FinalResultType, type ResultDraft, type ResultDrafts,
 } from '../../lib/resultDrafts'
 import {
   dismissQueueItem, enqueueScoreMutation, flushScoreQueue, readScoreQueue, rebaseScoreConflict,
@@ -275,7 +276,7 @@ function ResultWorkspace({ user, tournament, tournamentId, date, focusedGameId, 
   const games = [...gamesById.values()].map((game) => {
     const override = overrides[game.id]
     return (override?.lockVersion ?? -1) >= (game.lockVersion ?? 0) ? override : game
-  }).sort((a, b) => a.startTime.localeCompare(b.startTime))
+  }).sort(compareScorekeeperGames)
   const resolvedGamesById = new Map(games.map((game) => [game.id, game]))
   const queued = new Map(queue.map((item) => [item.gameId, item]))
   const waiting = (id: string) => ['pending', 'paused_auth'].includes(queued.get(id)?.state ?? '')
@@ -496,9 +497,9 @@ function ResultCard({ game, draft, item, canEdit, canCorrect, canRequest, canRes
     waiting ? 'Saved on this device · waiting to sync' : draft ? 'Unsaved draft' :
       game.scoreUpdatedAt || !ACTIVE_GAME_STATUSES.includes(game.status) ? 'Saved and published' : null
   const editing = (!isFinal && canEdit) || (editorOpen && (canCorrect || canPropose))
-  const stopped = draftValue.outcome === 'postponed' || draftValue.outcome === 'cancelled'
+  const stopped = draftValue.status === 'postponed' || draftValue.status === 'cancelled'
   const parseDraftInt = (value: string) => value.trim() !== '' && /^\d+$/.test(value.trim()) ? Number(value) : null
-  const showWinnerPicker = !stopped && needsOfficialWinnerPicker(game, draftValue.outcome, parseDraftInt(draftValue.homeScore), parseDraftInt(draftValue.awayScore))
+  const showWinnerPicker = draftValue.status === 'final' && needsOfficialWinnerPicker(game, draftValue.outcome, parseDraftInt(draftValue.homeScore), parseDraftInt(draftValue.awayScore))
   const targetId = bracket?.nextGameId ?? game.id
   const nextGame = bracket?.affectedNextGame
 
@@ -507,10 +508,23 @@ function ResultCard({ game, draft, item, canEdit, canCorrect, canRequest, canRes
     onChange({ ...draftValue, ...values })
   }
 
-  function changeOutcome(outcome: GameOutcome) {
-    const status = outcome === 'postponed' || outcome === 'cancelled' ? outcome :
-      outcome === 'forfeit' || outcome === 'overtime' || outcome === 'shootout' || stopped ? 'final' : draftValue.status
-    change({ status, outcome, winner: '', start: '' })
+  function changeStatus(status: GameStatus) {
+    if (status === 'postponed' || status === 'cancelled') {
+      change({ status, outcome: status, winner: '', start: status === 'postponed' ? draftValue.start : '' })
+      return
+    }
+    if (status === 'final') {
+      const outcome: GameOutcome = draftValue.status === 'final' && FINAL_RESULT_TYPES.includes(draftValue.outcome)
+        ? draftValue.outcome
+        : 'regulation'
+      change({ status: 'final', outcome, winner: '', start: '' })
+      return
+    }
+    change({ status, outcome: 'regulation', winner: '', start: '' })
+  }
+
+  function changeResultType(outcome: FinalResultType) {
+    change({ status: 'final', outcome, winner: '', start: '' })
   }
 
   async function submit(event: FormEvent) {
@@ -619,25 +633,21 @@ function ResultCard({ game, draft, item, canEdit, canCorrect, canRequest, canRes
           {editing && !game.placeholder && (
             <>
               <div className="scorekeeper-toolbar">
-                <label className="scorekeeper-toggle">
-                  <input type="checkbox" checked={draftValue.status === 'final'} disabled={stopped || draftValue.outcome === 'forfeit'}
-                    onChange={(event) => change({
-                      status: event.target.checked ? 'final' : ACTIVE_GAME_STATUSES.includes(currentGame.status) ? currentGame.status : 'scheduled',
-                    })} />
-                  Final
-                </label>
-                {!stopped && draftValue.status !== 'final' && <Field label="Game status">
-                  <select value={draftValue.status} onChange={(event) => change({ status: event.target.value as GameStatus })}>
-                    <option value="scheduled">Scheduled</option>
-                    <option value="live">Live</option>
-                    <option value="delayed">Delayed</option>
-                  </select>
-                </Field>}
-                <Field label="Game outcome">
-                  <select value={draftValue.outcome} onChange={(event) => changeOutcome(event.target.value as GameOutcome)}>
-                    {Object.entries(OUTCOME_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                <Field label="Game status">
+                  <select value={draftValue.status} onChange={(event) => changeStatus(event.target.value as GameStatus)}>
+                    {GAME_STATUS_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </Field>
+                {draftValue.status === 'final' && (
+                  <Field label="Result type">
+                    <select
+                      value={FINAL_RESULT_TYPES.includes(draftValue.outcome) ? draftValue.outcome : 'regulation'}
+                      onChange={(event) => changeResultType(event.target.value as FinalResultType)}
+                    >
+                      {FINAL_RESULT_TYPE_OPTIONS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                    </select>
+                  </Field>
+                )}
               </div>
               {showWinnerPicker && (
                 <Field label="Official winner">
@@ -649,7 +659,7 @@ function ResultCard({ game, draft, item, canEdit, canCorrect, canRequest, canRes
                 </Field>
               )}
               <Field label="Public note"><input maxLength={240} value={draftValue.note} onChange={(event) => change({ note: event.target.value })} /></Field>
-              {draftValue.outcome === 'postponed' && !canPropose && <Field label="Rescheduled time (Guam)">
+              {draftValue.status === 'postponed' && !canPropose && <Field label="Rescheduled time (Guam)">
                 <input type="datetime-local" value={draftValue.start} onChange={(event) => change({ start: event.target.value })} />
               </Field>}
               {isFinal && <Field label="Reason"><textarea maxLength={500} value={draftValue.reason} onChange={(event) => change({ reason: event.target.value })} /></Field>}

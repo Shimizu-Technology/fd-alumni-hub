@@ -37,7 +37,7 @@ function online(value: boolean) {
 function enter(card: HTMLElement, home: string, away: string) {
   fireEvent.change(within(card).getByRole('textbox', { name: /^Home score/ }), { target: { value: home } })
   fireEvent.change(within(card).getByRole('textbox', { name: /^Away score/ }), { target: { value: away } })
-  fireEvent.click(within(card).getByRole('checkbox', { name: 'Final' }))
+  fireEvent.change(within(card).getByLabelText('Game status'), { target: { value: 'final' } })
 }
 
 beforeEach(() => {
@@ -308,4 +308,118 @@ it('allows publishing and unpublishing with publish_stats and shows the publicat
   fireEvent.click(screen.getByRole('button', { name: 'Unpublish' }))
   expect(await screen.findByText('Box score unpublished and saved as a draft.')).toBeVisible()
   expect(saveBox.mock.calls[1][1].status).toBe('draft')
+})
+
+it('sorts live games first, unscored active games next, and completed/stopped games last with startTime and gameNumber tie-breakers', async () => {
+  const finalEarly: Game = {
+    ...game, id: '1', gameNumber: 'P1', status: 'final', homeScore: 70, awayScore: 60,
+    startTime: `${date}T17:00:00+10:00`,
+    homeTeam: { ...game.homeTeam!, displayName: 'Final Early Home' },
+    awayTeam: { ...game.awayTeam!, displayName: 'Final Early Away' },
+  }
+  const postponedEarly: Game = {
+    ...game, id: '2', gameNumber: 'P2', status: 'postponed',
+    startTime: `${date}T17:30:00+10:00`,
+    homeTeam: { ...game.homeTeam!, displayName: 'Postponed Home' },
+    awayTeam: { ...game.awayTeam!, displayName: 'Postponed Away' },
+  }
+  const scheduledLater: Game = {
+    ...game, id: '3', gameNumber: 'P5', status: 'scheduled',
+    startTime: `${date}T20:00:00+10:00`,
+    homeTeam: { ...game.homeTeam!, displayName: 'Scheduled Late Home' },
+    awayTeam: { ...game.awayTeam!, displayName: 'Scheduled Late Away' },
+  }
+  const delayedTieB: Game = {
+    ...game, id: '4', gameNumber: 'P4', status: 'delayed',
+    startTime: `${date}T19:00:00+10:00`,
+    homeTeam: { ...game.homeTeam!, displayName: 'Delayed P4 Home' },
+    awayTeam: { ...game.awayTeam!, displayName: 'Delayed P4 Away' },
+  }
+  const scheduledTieA: Game = {
+    ...game, id: '5', gameNumber: 'P3', status: 'scheduled',
+    startTime: `${date}T19:00:00+10:00`,
+    homeTeam: { ...game.homeTeam!, displayName: 'Scheduled P3 Home' },
+    awayTeam: { ...game.awayTeam!, displayName: 'Scheduled P3 Away' },
+  }
+  const liveLate: Game = {
+    ...game, id: '6', gameNumber: 'P6', status: 'live', homeScore: 34, awayScore: 31,
+    startTime: `${date}T21:00:00+10:00`,
+    homeTeam: { ...game.homeTeam!, displayName: 'Live Late Home' },
+    awayTeam: { ...game.awayTeam!, displayName: 'Live Late Away' },
+  }
+  vi.mocked(api.adminGames).mockResolvedValue(fixtures([
+    finalEarly, postponedEarly, scheduledLater, delayedTieB, scheduledTieA, liveLate,
+  ]))
+
+  open()
+  const cards = await screen.findAllByRole('article')
+  expect(cards.map((card) => card.getAttribute('aria-label'))).toEqual([
+    'Live Late Away at Live Late Home',
+    'Scheduled P3 Away at Scheduled P3 Home',
+    'Delayed P4 Away at Delayed P4 Home',
+    'Scheduled Late Away at Scheduled Late Home',
+    'Final Early Away at Final Early Home',
+    'Postponed Away at Postponed Home',
+  ])
+})
+
+it('uses one unified Game status select with conditional Result type for final, forfeit, and postponed flows', async () => {
+  const send = vi.spyOn(api, 'adminScoreGame').mockImplementation(async (_, payload) => ({
+    game: {
+      ...game,
+      status: payload.status ?? game.status,
+      resultOutcome: payload.resultOutcome ?? undefined,
+      homeScore: payload.homeScore ?? null,
+      awayScore: payload.awayScore ?? null,
+      officialWinnerTeamId: payload.officialWinnerTeamId ?? null,
+      lockVersion: 2,
+    },
+  }))
+
+  open()
+  const card = await screen.findByRole('article')
+
+  // No duplicate Final checkbox or Game outcome dropdown
+  expect(within(card).queryByRole('checkbox', { name: 'Final' })).not.toBeInTheDocument()
+  expect(within(card).queryByLabelText('Game outcome')).not.toBeInTheDocument()
+  expect(within(card).queryByLabelText('Result type')).not.toBeInTheDocument()
+
+  const statusSelect = within(card).getByLabelText('Game status')
+  expect(Array.from(statusSelect.querySelectorAll('option')).map((o) => o.value)).toEqual([
+    'scheduled', 'live', 'delayed', 'final', 'postponed', 'cancelled',
+  ])
+
+  // Switching to Final reveals Result type defaulting to Regulation
+  fireEvent.change(statusSelect, { target: { value: 'final' } })
+  const resultTypeSelect = within(card).getByLabelText('Result type')
+  expect(resultTypeSelect).toHaveValue('regulation')
+  expect(Array.from(resultTypeSelect.querySelectorAll('option')).map((o) => o.value)).toEqual([
+    'regulation', 'overtime', 'shootout', 'forfeit',
+  ])
+
+  // Forfeit requires official winner and allows blank scores
+  fireEvent.change(resultTypeSelect, { target: { value: 'forfeit' } })
+  fireEvent.change(within(card).getByLabelText('Official winner'), { target: { value: '10' } })
+  fireEvent.click(within(card).getByRole('button', { name: 'Save result' }))
+  await waitFor(() => expect(send).toHaveBeenCalledWith('42', expect.objectContaining({
+    status: 'final', resultOutcome: 'forfeit', officialWinnerTeamId: '10', homeScore: null, awayScore: null,
+  })))
+
+  // Switching to Postponed disables score inputs, hides Result type, and reveals Rescheduled time (Guam)
+  send.mockClear()
+  vi.mocked(api.adminGames).mockResolvedValue(fixtures([game]))
+  cleanup()
+  localStorage.clear()
+  open()
+  const card2 = await screen.findByRole('article')
+  fireEvent.change(within(card2).getByLabelText('Game status'), { target: { value: 'postponed' } })
+  expect(within(card2).queryByLabelText('Result type')).not.toBeInTheDocument()
+  expect(within(card2).getByRole('textbox', { name: /^Home score/ })).toBeDisabled()
+  expect(within(card2).getByRole('textbox', { name: /^Away score/ })).toBeDisabled()
+  fireEvent.change(within(card2).getByLabelText('Rescheduled time (Guam)'), { target: { value: '2031-07-08T19:00' } })
+  fireEvent.click(within(card2).getByRole('button', { name: 'Save result' }))
+  await waitFor(() => expect(send).toHaveBeenCalledWith('42', expect.objectContaining({
+    status: 'postponed', resultOutcome: 'postponed', homeScore: null, awayScore: null,
+    startTime: expect.stringContaining('2031-07-08'),
+  })))
 })

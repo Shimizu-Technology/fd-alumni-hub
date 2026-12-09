@@ -77,3 +77,81 @@ it('shows the rest-day empty state when a published note has no populated fields
   expect(await screen.findByRole('heading', { name: 'Rest day at The Jungle' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Next scheduled night/ })).toBeInTheDocument()
 })
+
+it('renders per-row away/home scores with winner emphasis and hides pending ticket/stream chips', async () => {
+  const finalGame = {
+    id: 'g-final',
+    tournamentId: '1',
+    homeTeamId: 't-home',
+    awayTeamId: 't-away',
+    startTime: `${date}T19:00:00+10:00`,
+    status: 'final' as const,
+    homeScore: 54,
+    awayScore: 51,
+    division: 'Maroon',
+    gameNumber: 'G1',
+    streamUrl: null,
+    ticketUrl: null,
+    venue: 'The Jungle',
+    notes: null,
+    bracketCode: null,
+    homeTeam: { id: 't-home', displayName: 'Class of 2017', division: 'Maroon', classYearLabel: '2017', classCohorts: [] },
+    awayTeam: { id: 't-away', displayName: 'Class of 2016', division: 'Maroon', classYearLabel: '2016', classCohorts: [] },
+  }
+  const linkedGame = {
+    ...finalGame,
+    id: 'g-live',
+    status: 'live' as const,
+    homeScore: 30,
+    awayScore: 28,
+    ticketUrl: 'https://hafapass.com/e/fd-game',
+    streamUrl: 'https://youtube.com/watch?v=live123',
+  }
+
+  vi.spyOn(api, 'publicToday').mockResolvedValue({
+    ...payload,
+    isRestDay: false,
+    games: [finalGame, linkedGame],
+  })
+
+  const { container } = render(<MemoryRouter initialEntries={[`/today?date=${date}`]}><TodayPage /></MemoryRouter>)
+  await screen.findByRole('heading', { name: 'Tip-offs & Live Scores' })
+
+  const cards = container.querySelectorAll('.today-game-card')
+  expect(cards).toHaveLength(2)
+
+  // First card: final game with per-row scores, winner emphasis on home row, no combined score strip, no pending chips or empty actions
+  const finalRows = cards[0].querySelectorAll('.today-scoreboard-row')
+  expect(finalRows).toHaveLength(2)
+  expect(finalRows[0]).toHaveTextContent('Class of 2016')
+  expect(finalRows[0]).toHaveTextContent('51')
+  expect(finalRows[0]).not.toHaveClass('today-scoreboard-row--winner')
+  expect(finalRows[1]).toHaveTextContent('Class of 2017')
+  expect(finalRows[1]).toHaveTextContent('54')
+  expect(finalRows[1]).toHaveClass('today-scoreboard-row--winner')
+  expect(cards[0].textContent).not.toContain('51 – 54')
+  expect(cards[0].querySelector('.today-score-strip')).toBeNull()
+  expect(cards[0].querySelector('.game-actions')).toBeNull()
+  expect(screen.queryByText(/Tickets pending/i)).not.toBeInTheDocument()
+  expect(screen.queryByText(/Stream pending/i)).not.toBeInTheDocument()
+
+  // Second card: live game with real ticket and stream links renders those actions
+  expect(cards[1].querySelector('.game-actions')).not.toBeNull()
+  expect(cards[1].querySelector('a[href="https://hafapass.com/e/fd-game"]')).not.toBeNull()
+  expect(cards[1].querySelector('a[href="https://youtube.com/watch?v=live123"]')).not.toBeNull()
+})
+
+it('shows an offline saved-scores notice with timestamp when the browser goes offline', async () => {
+  vi.spyOn(api, 'publicToday').mockResolvedValue({
+    ...payload,
+    lastUpdatedAt: `${date}T19:42:00+10:00`,
+  })
+  render(<MemoryRouter initialEntries={[`/today?date=${date}`]}><TodayPage /></MemoryRouter>)
+  await screen.findByText('Chicken plate')
+
+  fireEvent(window, new Event('offline'))
+  expect(await screen.findByRole('status')).toHaveTextContent(/Offline · showing saved scores as of .* Guam time\./)
+
+  fireEvent(window, new Event('online'))
+  await waitFor(() => expect(screen.queryByText(/Offline · showing saved scores/)).not.toBeInTheDocument())
+})

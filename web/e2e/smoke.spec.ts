@@ -44,7 +44,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
     { name: 'mobile', width: 390, height: 844 },
   ]) {
     test(`offline routes and admin finance degrade cleanly (${viewport.name})`, async ({ browser }) => {
-      const context = await browser.newContext({ viewport })
+      const context = await browser.newContext({ viewport, serviceWorkers: 'block' })
       const page = await context.newPage()
       const { pageErrors, consoleErrors } = attachErrorCollectors(page, { ignoreOfflineNetwork: true })
 
@@ -71,7 +71,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
   }
 
   test('mobile bottom navigation meets touch targets, focus restoration, and footer clearance', async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
     const page = await context.newPage()
     const { pageErrors, consoleErrors } = attachErrorCollectors(page, { ignoreOfflineNetwork: true })
 
@@ -119,7 +119,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
   })
 
   test('online mocked /host-year renders campaign meter and admin enforces auth gate', async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } })
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })
     const page = await context.newPage()
     const { pageErrors, consoleErrors } = attachErrorCollectors(page)
 
@@ -187,7 +187,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
   })
 
   test('online mocked /tickets renders stale badge fallback and switches mobile navigation to Tonight when live', async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
     const page = await context.newPage()
     const { pageErrors, consoleErrors } = attachErrorCollectors(page)
 
@@ -266,7 +266,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
   })
 
   test('Tonight and Bracket keep game-night controls and matchups usable from phone to desktop', async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
     const page = await context.newPage()
     const { pageErrors, consoleErrors } = attachErrorCollectors(page)
 
@@ -441,7 +441,11 @@ test.describe('FD Alumni Hub smoke suite', () => {
     }
 
     await page.goto('/today', { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('main')).toContainText('39 – 42')
+    const scoreRows = page.locator('.today-scoreboard-row')
+    await expect(scoreRows).toHaveCount(2)
+    await expect(scoreRows.nth(0)).toContainText('39')
+    await expect(scoreRows.nth(1)).toContainText('42')
+    await expect(page.locator('main')).not.toContainText('39 – 42')
     await expect(page.locator('main')).toContainText('Delayed 60 minutes due to power flicker')
     await expect(page.locator('main')).toContainText('Tournament tickets')
     await expect(page.getByRole('button', { name: 'Mon, Jul 12' })).toHaveAttribute('aria-pressed', 'true')
