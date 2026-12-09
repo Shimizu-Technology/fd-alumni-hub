@@ -78,10 +78,11 @@ export function PublicLayout() {
 
 function PublicShell() {
   const [open, setOpen] = useState(false)
-  const { siteMode, siteModeResolved, alerts, homeAlertsInline } = useSiteMode()
+  const { siteMode, siteModeResolved, siteModeReady, alerts, homeAlertsInline } = useSiteMode()
   const location = useLocation()
   const backend = useBackendAvailabilityContext()
-  const showLayoutAlerts = location.pathname !== '/' ? true : (siteModeResolved && !homeAlertsInline)
+  const showLayoutAlerts = location.pathname !== '/' ? siteModeReady : (siteModeResolved && !homeAlertsInline)
+  const waitingForInnerSiteMode = location.pathname !== '/' && !siteModeReady
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
   const menuPanelRef = useRef<HTMLDivElement | null>(null)
   const hideInSeason = isFundraisingUnpublished(siteMode)
@@ -198,24 +199,37 @@ function PublicShell() {
             </button>
           </div>
         )}
-        {showLayoutAlerts && alerts.length > 0 && (
-          <section className="tournament-alert-stack" aria-label="Tournament alerts">
-            {alerts.map((alert) => (
-              <div
-                key={alert.id}
-                className={`tournament-alert-banner tournament-alert-banner--${alert.severity}`}
-                role={alert.severity === 'urgent' ? 'alert' : 'status'}
-              >
-                <span className="tournament-alert-pill">{alert.severity}</span>
-                <div className="tournament-alert-copy">
-                  <strong>{alert.title}</strong>
-                  <p>{alert.message}</p>
-                </div>
-              </div>
-            ))}
-          </section>
+        {waitingForInnerSiteMode ? (
+          <div key="shell-skeleton" className="page-stack page-shell-skeleton" role="status" aria-busy="true" aria-label="Loading page">
+            <span className="sr-only">Loading page</span>
+            <div className="home-skeleton-hero" aria-hidden="true">
+              <span className="home-skeleton-bar home-skeleton-bar--eyebrow" />
+              <span className="home-skeleton-bar home-skeleton-bar--title" />
+              <span className="home-skeleton-bar home-skeleton-bar--line" />
+            </div>
+          </div>
+        ) : (
+          <div key="shell-content" className="site-main-body">
+            {showLayoutAlerts && alerts.length > 0 && (
+              <section className="tournament-alert-stack" aria-label="Tournament alerts">
+                {alerts.map((alert) => (
+                  <div
+                    key={alert.id}
+                    className={`tournament-alert-banner tournament-alert-banner--${alert.severity}`}
+                    role={alert.severity === 'urgent' ? 'alert' : 'status'}
+                  >
+                    <span className="tournament-alert-pill">{alert.severity}</span>
+                    <div className="tournament-alert-copy">
+                      <strong>{alert.title}</strong>
+                      <p>{alert.message}</p>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
+            <Outlet />
+          </div>
         )}
-        <Outlet />
       </main>
 
       <footer className="site-footer">

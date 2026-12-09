@@ -83,27 +83,33 @@ export function StandingsPage() {
               <button type="button" className="btn secondary small" onClick={() => void reload()}>Retry</button>
             </Panel>
           )}
-          <div className="stats-grid three">
-            <StatCard label="Scored pool games" value={scoredPoolGames} tone="maroon" />
-            <StatCard label="Pool games" value={totalPoolGames} />
-            <StatCard label="Pool score coverage" value={`${data?.scoreCoverage.percent || 0}%`} tone="gold" />
-          </div>
+          {totalPoolGames > 0 && (
+            <div className="stats-grid three">
+              <StatCard label="Scored pool games" value={scoredPoolGames} tone="maroon" />
+              <StatCard label="Pool games" value={totalPoolGames} />
+              <StatCard label="Pool games final" value={`${data?.scoreCoverage.percent || 0}%`} tone="gold" />
+            </div>
+          )}
 
           {!data?.standings.length ? (
             <EmptyState title="No standings yet" description="Standings update after pool games go final." />
           ) : !filteredStandings.length ? (
-            <EmptyState title="No standings match this filter" description="Clear filters to see more classes." />
+            <EmptyState title="No standings match this filter" description="Try another team or division." />
           ) : divisionGroups.length > 0 ? (
             divisionGroups.map((group) => {
               const headingId = `public-standings-division-${group.division.id}`
+              const groupTotalPoolGames = group.scoreCoverage.totalPoolGames ?? group.scoreCoverage.totalGames
+              const groupScoredPoolGames = group.scoreCoverage.scoredPoolGames ?? group.scoreCoverage.scoredGames
               return (
                 <Panel className="standings-panel" key={group.division.id}>
                   <div className="section-heading">
                     <div>
                       <h2 id={headingId}>{group.division.name} Division</h2>
-                      <p className="muted">
-                        Pool score coverage: {group.scoreCoverage.scoredPoolGames ?? group.scoreCoverage.scoredGames} of {group.scoreCoverage.totalPoolGames ?? group.scoreCoverage.totalGames} ({group.scoreCoverage.percent}%)
-                      </p>
+                      {groupTotalPoolGames > 0 && (
+                        <p className="muted">
+                          Pool games final: {groupScoredPoolGames} of {groupTotalPoolGames} ({group.scoreCoverage.percent}%)
+                        </p>
+                      )}
                     </div>
                     <span>{group.standings.length} {group.standings.length === 1 ? 'team' : 'teams'}</span>
                   </div>

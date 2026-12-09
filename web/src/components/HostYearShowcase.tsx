@@ -208,7 +208,7 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
       </div>
 
       {pastEvents.length > 0 && (
-        <section id="upcoming-fundraisers" className="host-section">
+        <section className="host-section">
           <div className="section-heading">
             <h2>Completed &amp; past fundraisers</h2>
           </div>
@@ -253,7 +253,7 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
       )}
 
       {hafapass.events.length > 0 && (
-        <section id="upcoming-fundraisers" className="host-section">
+        <section className="host-section">
           <div className="section-heading">
             <h2>More tickets on HåfaPass</h2>
             {hafapass.stale && <span className="muted-note">Check availability on HåfaPass</span>}
@@ -267,7 +267,7 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
       )}
 
       {posts.length > 0 && (
-        <section id="upcoming-fundraisers" className="host-section">
+        <section className="host-section">
           <div className="section-heading">
             <h2>Class updates &amp; recaps</h2>
             <span>{posts.length === 1 ? '1 post' : `${posts.length} posts`}</span>

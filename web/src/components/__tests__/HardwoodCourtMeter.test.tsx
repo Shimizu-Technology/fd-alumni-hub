@@ -68,6 +68,34 @@ it('keeps the dollar headline visible and triggers the fill when scrolled into v
   expect(container.querySelector('.host-meter-court-fill')).toHaveStyle({ clipPath: 'inset(0 58% 0 0)' })
 })
 
+it('falls back to filled after 1.5s if IntersectionObserver never fires', () => {
+  vi.useFakeTimers()
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  const disconnect = vi.fn()
+  class SilentIntersectionObserver {
+    observe() {}
+    unobserve() {}
+    disconnect() { disconnect() }
+  }
+  vi.stubGlobal('IntersectionObserver', SilentIntersectionObserver)
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    cb(0)
+    return 1
+  })
+  vi.stubGlobal('cancelAnimationFrame', vi.fn())
+
+  const { container } = render(<HardwoodCourtMeter meter={meter} />)
+  expect(container.querySelector('.host-meter--filled')).toBeNull()
+
+  act(() => {
+    vi.advanceTimersByTime(1500)
+  })
+
+  expect(disconnect).toHaveBeenCalledTimes(1)
+  expect(container.querySelector('.host-meter--filled')).not.toBeNull()
+  vi.useRealTimers()
+})
+
 it('clamps an over-goal fill and keeps the actual total visible', () => {
   render(<HardwoodCourtMeter meter={{ ...meter, raisedCents: 1_200_000, percent: 120, goalReached: true }} />)
   expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100')

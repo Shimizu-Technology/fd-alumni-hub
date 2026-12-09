@@ -10,6 +10,7 @@ type Payload = { siteMode: SiteMode; alerts?: TournamentAlert[] }
 const SiteModeContext = createContext({
   siteMode: offlineSiteMode,
   siteModeResolved: false,
+  siteModeReady: true,
   alerts: [] as TournamentAlert[],
   acceptSiteMode: (_payload: Payload) => {},
   homeAlertsInline: false,
@@ -20,21 +21,27 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const { status } = useBackendAvailabilityContext()
   const [resolved, setResolved] = useState<SiteMode | null>(null)
+  const [settled, setSettled] = useState(false)
   const [alerts, setAlerts] = useState<TournamentAlert[]>([])
   const [homeAlertsInline, setHomeAlertsInline] = useState(false)
   const acceptSiteMode = useCallback(({ siteMode, alerts }: Payload) => {
     if (siteMode) setResolved(siteMode)
     if (alerts) setAlerts(alerts)
+    setSettled(true)
   }, [])
 
   const needsSiteMode = pathname !== '/' && !resolved
   useEffect(() => {
-    if (status !== 'available' || !needsSiteMode) return
+    if (status === 'unavailable' || !needsSiteMode) return
 
     let active = true
-    api.publicSiteMode().then((payload) => {
-      if (active) acceptSiteMode(payload)
-    }).catch(() => {})
+    api.publicSiteMode()
+      .then((payload) => {
+        if (active) acceptSiteMode(payload)
+      })
+      .catch(() => {
+        if (active) setSettled(true)
+      })
     return () => { active = false }
   }, [acceptSiteMode, needsSiteMode, status])
 
@@ -57,8 +64,10 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
     }
   }, [acceptSiteMode, status])
 
+  const siteModeReady = pathname === '/' || status === 'unavailable' || settled || Boolean(resolved)
+
   return (
-    <SiteModeContext.Provider value={{ siteMode: resolved || offlineSiteMode, siteModeResolved: Boolean(resolved), alerts, acceptSiteMode, homeAlertsInline, setHomeAlertsInline }}>
+    <SiteModeContext.Provider value={{ siteMode: resolved || offlineSiteMode, siteModeResolved: Boolean(resolved), siteModeReady, alerts, acceptSiteMode, homeAlertsInline, setHomeAlertsInline }}>
       {children}
     </SiteModeContext.Provider>
   )

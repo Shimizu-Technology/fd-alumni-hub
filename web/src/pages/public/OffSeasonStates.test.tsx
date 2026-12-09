@@ -259,6 +259,27 @@ describe('HostYearShowcase hero CTA hierarchy and pluralization', () => {
     const primaryButtons = hero.querySelectorAll('.btn.primary')
     expect(primaryButtons).toHaveLength(1)
     expect(primaryButtons[0]).toHaveAttribute('href', '#upcoming-fundraisers')
-    expect(container.querySelector('#upcoming-fundraisers')).not.toBeNull()
+    const anchors = container.querySelectorAll('#upcoming-fundraisers')
+    expect(anchors).toHaveLength(1)
+    expect(within(anchors[0] as HTMLElement).getByRole('heading', { name: /Upcoming fundraisers/i })).toBeInTheDocument()
+  })
+
+  it('hides 0% pool stats and uses plain filter wording on StandingsPage', async () => {
+    vi.spyOn(api, 'publicStandings').mockResolvedValue({
+      tournament: {
+        id: '10', year: 2027, name: '2027 FD Alumni', startDate: '2027-06-25', endDate: '2027-07-15',
+        status: 'upcoming', enablePlayerStats: false,
+      },
+      standings: [],
+      divisions: ['Maroon'],
+      divisionStandings: [],
+      scoreCoverage: { scoredGames: 0, totalGames: 0, percent: 0 },
+    })
+
+    render(<MemoryRouter><StandingsPage /></MemoryRouter>)
+
+    expect(await screen.findByText('Standings update after pool games go final.')).toBeInTheDocument()
+    expect(screen.queryByText(/Pool score coverage/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Clear filters/i)).not.toBeInTheDocument()
   })
 })

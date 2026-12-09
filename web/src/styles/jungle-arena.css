@@ -6,8 +6,8 @@
 
 @font-face {
   font-family: 'Barlow Condensed Fallback';
-  src: local('Arial Narrow'), local('Helvetica Neue'), local('Arial'), local('DejaVu Sans');
-  size-adjust: 76%;
+  src: local('Arial'), local('Roboto'), local('DejaVu Sans'), local('Helvetica Neue');
+  size-adjust: 80%;
   ascent-override: 112%;
   descent-override: 24%;
   line-gap-override: 0%;

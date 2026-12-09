@@ -321,6 +321,34 @@ async function mockApiForMode(page: Page, mode: SiteModeName, delayMs = 0) {
       json: { tournament: null, divisions: [] },
     }),
   )
+  await page.route('**/api/v1/public/teams*', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      json: { tournament: payload.tournament, teams: [], divisions: ['Maroon'], schedulePublished: mode !== 'fundraising' },
+    }),
+  )
+  await page.route('**/api/v1/public/info*', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      json: {
+        tournament: payload.tournament,
+        infoGuide: {
+          venueName: 'The Jungle (FD Gym)',
+          venueAddress: 'Mangilao, Guam',
+          ticketSourceName: 'HåfaPass',
+          ticketSourceUrl: '/tickets',
+          ticketSummary: 'Official tickets post on HåfaPass.',
+          doorInfo: 'Doors open 30 minutes before tip-off.',
+          eligibilityHighlights: ['FD alumni only.'],
+          gameRuleHighlights: ['Two 20-minute halves.'],
+          conductHighlights: ['Respect officials and fans.'],
+          bylawDisclaimer: 'Follow official tournament bylaws.',
+        },
+      },
+    }),
+  )
 }
 
 const ALL_MODES: SiteModeName[] = ['fundraising', 'schedule_ready', 'tournament_live', 'tournament_recap']
@@ -426,4 +454,85 @@ test.describe('Phone home layout, overflow, CLS, and off-season states (390x844)
     expect(consoleErrors).toEqual([])
     await context.close()
   })
+
+  for (const mode of ['schedule_ready', 'tournament_live', 'tournament_recap'] as SiteModeName[]) {
+    test(`inner pages keep CLS < 0.1 with an active delayed alert banner in ${mode} mode`, async ({ browser }) => {
+      const routes = ['/schedule', '/standings', '/teams', '/info']
+
+      for (const path of routes) {
+        const context = await browser.newContext({ viewport: MOBILE_VIEWPORT })
+        const page = await context.newPage()
+        const { pageErrors, consoleErrors } = attachErrorCollectors(page)
+
+        await page.addInitScript(() => {
+          const w = window as Window & { __cls?: number; __clsEntries?: Array<{ value: number; sources: string[] }> }
+          w.__cls = 0
+          w.__clsEntries = []
+          try {
+            new PerformanceObserver((list) => {
+              for (const entry of list.getEntries()) {
+                const shift = entry as PerformanceEntry & {
+                  hadRecentInput?: boolean
+                  value?: number
+                  sources?: Array<{ node?: Element | null }>
+                }
+                if (!shift.hadRecentInput && typeof shift.value === 'number') {
+                  w.__cls = (w.__cls || 0) + shift.value
+                  w.__clsEntries?.push({
+                    value: shift.value,
+                    sources: (shift.sources || []).map((s) => {
+                      const n = s.node
+                      return n ? `${String(n.nodeName || '').toLowerCase()}.${String((n as Element).className || '').trim()}` : 'null'
+                    }),
+                  })
+                }
+              }
+            }).observe({ type: 'layout-shift', buffered: true })
+          } catch {
+            // Layout shift API unsupported
+          }
+        })
+
+        await mockApiForMode(page, mode, 250)
+        const modePayload = buildHomePayload(mode)
+        const alertList = modePayload.alerts.length > 0
+          ? modePayload.alerts
+          : [{
+              id: 'alert-recap',
+              tournamentId: '2027',
+              severity: 'warning',
+              title: 'Schedule advisory',
+              message: 'Check the latest venue update.',
+              active: true,
+              startsAt: null,
+              expiresAt: null,
+            }]
+        await page.route('**/api/v1/public/site-mode*', async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, 250))
+          await route.fulfill({
+            status: 200,
+            headers: { 'access-control-allow-origin': '*' },
+            json: { siteMode: modePayload.siteMode, alerts: alertList },
+          })
+        })
+
+        await page.goto(path, { waitUntil: 'domcontentloaded' })
+        await expect(page.locator('.tournament-alert-banner').first()).toBeVisible()
+        await expect(page.locator('h1').first()).toBeVisible()
+        await page.waitForTimeout(200)
+
+        const metrics = await page.evaluate(() => ({
+          overflow: document.documentElement.scrollWidth - window.innerWidth,
+          cls: (window as Window & { __cls?: number }).__cls ?? 0,
+          entries: (window as Window & { __clsEntries?: unknown[] }).__clsEntries ?? [],
+        }))
+
+        expect(metrics.overflow, `horizontal overflow on ${path} (${mode})`).toBeLessThanOrEqual(1)
+        expect(metrics.cls, `CLS on ${path} (${mode}) (${JSON.stringify(metrics.entries)})`).toBeLessThan(0.1)
+        expect(pageErrors, `page errors on ${path} (${mode})`).toEqual([])
+        expect(consoleErrors, `console errors on ${path} (${mode})`).toEqual([])
+        await context.close()
+      }
+    })
+  }
 })
