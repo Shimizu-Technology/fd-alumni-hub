@@ -60,8 +60,10 @@ export function BracketPage() {
     }
   }, [rounds, selectedRound])
 
-  const isOffSeason = (!year && siteModeResolved && siteMode.mode === 'fundraising' && !siteMode.schedulePublished && divisions.length === 0)
+  const isOffSeason = !(error && !data) && (
+    (!year && siteModeResolved && siteMode.mode === 'fundraising' && !siteMode.schedulePublished && divisions.length === 0)
     || Boolean(data && !data.tournament && divisions.length === 0)
+  )
 
   return (
     <div className="page-stack bracket-page">
@@ -79,20 +81,20 @@ export function BracketPage() {
         }
       />
 
-      {isOffSeason ? (
-        <OffSeasonEmptyState
-          title="Playoff bracket isn’t published yet"
-          description="Playoff matchups and division brackets will appear here once the tournament schedule is published and pool play concludes."
-        />
-      ) : loading && !data ? (
-        <LoadingState label="Loading playoff bracket" />
-      ) : error && !data ? (
+      {error && !data ? (
         <SectionUnavailable
           title="Playoff bracket is temporarily unavailable"
           description="Could not load bracket matchups right now. Try again or browse tournament history."
           onRetry={reload}
           action={<Link className="btn secondary" to="/history">Browse history</Link>}
         />
+      ) : isOffSeason ? (
+        <OffSeasonEmptyState
+          title="Playoff bracket isn’t published yet"
+          description="Playoff matchups and division brackets will appear here once the tournament schedule is published and pool play concludes."
+        />
+      ) : loading && !data ? (
+        <LoadingState label="Loading playoff bracket" />
       ) : divisions.length === 0 ? (
         <EmptyState
           title="Playoff bracket not posted yet"

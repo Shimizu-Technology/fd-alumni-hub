@@ -1,0 +1,99 @@
+# Render Blueprint describing the current FD Alumni Hub Rails API service.
+# Migrations run in preDeployCommand (never in buildCommand).
+# Confirm service name and region match the live Render service before syncing.
+services:
+  - type: web
+    name: fd-alumni-hub
+    runtime: ruby
+    rootDir: api
+    plan: starter
+    buildCommand: bundle install
+    preDeployCommand: bundle exec rails db:migrate
+    startCommand: bundle exec puma -C config/puma.rb
+    healthCheckPath: /health
+    envVars:
+      # Core Rails runtime (non-secret)
+      - key: RAILS_ENV
+        value: production
+      - key: RAILS_LOG_LEVEL
+        value: info
+      - key: SOLID_QUEUE_IN_PUMA
+        value: "false"
+      - key: RAILS_MAX_THREADS
+        value: "3"
+      - key: WEB_CONCURRENCY
+        value: "0"
+
+      # Database & Rails secrets
+      - key: DATABASE_URL
+        sync: false
+      - key: RAILS_MASTER_KEY
+        sync: false
+      - key: SECRET_KEY_BASE
+        sync: false
+      - key: AUDIT_CHECKPOINT_SIGNING_KEY
+        sync: false
+
+      # CORS & public site origins
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: PUBLIC_SITE_URL
+        sync: false
+      - key: SITE_URL
+        sync: false
+      - key: DONATION_URL_ALLOWED_HOSTS
+        sync: false
+
+      # Clerk authentication (admin API)
+      - key: CLERK_SECRET_KEY
+        sync: false
+      - key: CLERK_PUBLISHABLE_KEY
+        sync: false
+      - key: CLERK_JWKS_URL
+        sync: false
+      - key: CLERK_ISSUER
+        sync: false
+      - key: CLERK_AUDIENCE
+        sync: false
+      - key: CLERK_AUTHORIZED_PARTIES
+        sync: false
+
+      # S3 / object storage (public media & fail-closed private receipts)
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_PUBLIC_BASE_URL
+        sync: false
+      - key: S3_PRIVATE_BUCKET
+        sync: false
+      - key: S3_PRIVATE_REGION
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_IMAGE_UPLOAD_MAX_BYTES
+        sync: false
+      - key: S3_RECEIPT_UPLOAD_MAX_BYTES
+        sync: false
+
+      # HåfaPass ticketing integration
+      - key: HAFAPASS_API_BASE_URL
+        sync: false
+      - key: HAFAPASS_WEB_BASE_URL
+        sync: false
+      - key: HAFAPASS_EVENTS_CACHE_TTL_SECONDS
+        sync: false
+      - key: HAFAPASS_ERROR_BACKOFF_SECONDS
+        sync: false
+
+      # Sentry error monitoring (strict no-op when SENTRY_DSN is unset)
+      - key: SENTRY_DSN
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        sync: false
+      - key: SENTRY_ENABLED_ENVIRONMENTS
+        sync: false
+      - key: SENTRY_TRACES_SAMPLE_RATE
+        sync: false

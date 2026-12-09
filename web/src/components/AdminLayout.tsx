@@ -501,6 +501,7 @@ export function AdminLayout() {
 
   return (
     <div className="admin-shell">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <header className="admin-mobile-topbar" inert={mobileOpen}>
         <button
           ref={mobileMenuButtonRef}
@@ -529,14 +530,14 @@ export function AdminLayout() {
         <SidebarContent collapsed={desktopCollapsed} tournamentId={tournamentId} user={auth.user} onNavigate={() => undefined} onToggleCollapse={() => setDesktopCollapsed((value) => !value)} />
       </aside>
 
-      <section className={`admin-content ${desktopCollapsed ? 'sidebar-collapsed' : ''}`} inert={mobileOpen}>
+      <main id="main-content" tabIndex={-1} className={`admin-content ${desktopCollapsed ? 'sidebar-collapsed' : ''}`} inert={mobileOpen}>
         <div className="admin-topbar">
           <strong>{currentSection}</strong>
           <span className="admin-user-badge">{userName} · {userRole}</span>
         </div>
         <AdminModuleTabs path={location.pathname} user={auth.user} tournamentId={tournamentId} />
         <Outlet />
-      </section>
+      </main>
     </div>
   )
 }

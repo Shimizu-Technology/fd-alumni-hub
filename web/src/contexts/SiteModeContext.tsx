@@ -32,6 +32,11 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
 
   const backendUnavailable = status === 'unavailable'
   const needsSiteMode = pathname !== '/' && !resolved
+
+  useEffect(() => {
+    if (backendUnavailable) setSettled(true)
+  }, [backendUnavailable])
+
   useEffect(() => {
     if (backendUnavailable || !needsSiteMode) return
 

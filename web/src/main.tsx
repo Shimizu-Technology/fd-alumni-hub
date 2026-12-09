@@ -4,8 +4,11 @@ import { BrowserRouter } from 'react-router-dom'
 import { App } from './App'
 import { SeoManager } from './components/SeoManager'
 import { PostHogPageView, PostHogProvider } from './providers/PostHogProvider'
+import { initializeMonitoring } from './lib/monitoring'
 import './styles.css'
 import './styles/jungle-arena.css'
+
+initializeMonitoring()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

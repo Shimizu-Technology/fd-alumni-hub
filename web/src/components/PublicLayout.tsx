@@ -157,6 +157,7 @@ function PublicShell() {
 
   return (
     <div className="site-shell">
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <header className="site-header">
         <NavLink to="/" className="brand public-brand" onClick={() => setOpen(false)}>
           <span className="brand-crest" aria-hidden="true"><img src="/brand/fd-crest.png" alt="" /></span>
@@ -187,7 +188,7 @@ function PublicShell() {
         </div>
       )}
 
-      <main className="site-main">
+      <main id="main-content" tabIndex={-1} className="site-main">
         {backend.isUnavailable && (
           <div className="api-status-banner" role="status">
             <div>

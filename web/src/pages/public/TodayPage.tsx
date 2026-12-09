@@ -89,15 +89,17 @@ export function TodayPage() {
     && (data.updates?.length ?? 0) === 0
     && (data.alerts?.length ?? 0) === 0,
   )
-  const isOffSeason = (
-    !hasExplicitOverride
-    && siteModeResolved
-    && siteMode.mode === 'fundraising'
-    && !siteMode.schedulePublished
-    && (data?.games.length ?? 0) === 0
-    && !data?.gameDayNote
-    && (data?.predictionPolls.length ?? 0) === 0
-  ) || isEmptyUnpublishedPayload
+  const isOffSeason = !(error && !data) && (
+    (
+      !hasExplicitOverride
+      && siteModeResolved
+      && siteMode.mode === 'fundraising'
+      && !siteMode.schedulePublished
+      && (data?.games.length ?? 0) === 0
+      && !data?.gameDayNote
+      && (data?.predictionPolls.length ?? 0) === 0
+    ) || isEmptyUnpublishedPayload
+  )
 
   return (
     <div className="page-stack today-page">
@@ -115,13 +117,15 @@ export function TodayPage() {
           </details>
         </div>
       )}
-      {isOffSeason ? (
+      {error && !data && !loading ? (
+        <SectionUnavailable title="The nightly guide is unavailable" onRetry={reload} />
+      ) : isOffSeason ? (
         <OffSeasonEmptyState
           title="Tonight at The Jungle isn’t active yet"
           description="Game-night matchups, live scores, food menus, and fan predictions will appear here once the tournament schedule is published."
         />
       ) : !data ? (
-        error && !loading ? <SectionUnavailable title="The nightly guide is unavailable" onRetry={reload} /> : <LoadingState label="Loading Tonight at The Jungle" />
+        <LoadingState label="Loading Tonight at The Jungle" />
       ) : (
         <>
           {error && <p role="status">Live refresh failed. Showing the last loaded guide. <button className="btn secondary small" onClick={reload}>Retry</button></p>}

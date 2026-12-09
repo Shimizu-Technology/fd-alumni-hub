@@ -36,6 +36,13 @@ gem "ruby-vips", "~> 2.3", require: false
 # Use Rack CORS for handling Cross-Origin Resource Sharing (CORS), making cross-origin Ajax possible
 gem "rack-cors"
 
+# Rate limiting for public write endpoints
+gem "rack-attack"
+
+# Error monitoring (strict no-op when SENTRY_DSN is unset)
+gem "sentry-ruby", "~> 5.0"
+gem "sentry-rails", "~> 5.0"
+
 # Auth/JWT verification for Clerk-backed admin access
 gem "jwt"
 gem "httparty"

@@ -28,8 +28,10 @@ export function SchedulePage() {
   const data = rawData?.queryKey === queryKey ? rawData.payload : null
   const filterOptions = rawData?.payload || null
   const grouped = useMemo(() => groupGamesByDay(data?.games || []), [data?.games])
-  const isOffSeason = (!year && siteModeResolved && siteMode.mode === 'fundraising' && !siteMode.schedulePublished && (data?.games.length ?? 0) === 0)
+  const isOffSeason = !(error && !data) && (
+    (!year && siteModeResolved && siteMode.mode === 'fundraising' && !siteMode.schedulePublished && (data?.games.length ?? 0) === 0)
     || Boolean(data && !data.tournament && data.games.length === 0)
+  )
 
   return (
     <div className="page-stack schedule-page">
@@ -68,20 +70,20 @@ export function SchedulePage() {
         </Panel>
       )}
 
-      {isOffSeason ? (
-        <OffSeasonEmptyState
-          title="The tournament schedule hasn’t been published yet"
-          description="Game dates, tip-off times, and division matchups will appear here as soon as organizers publish the season schedule."
-        />
-      ) : loading && !data ? (
-        <LoadingState label="Loading tournament schedule" />
-      ) : error && !data ? (
+      {error && !data ? (
         <SectionUnavailable
           title="Schedule is temporarily unavailable"
           description="Could not reach the tournament schedule API. Try again or browse tournament history and rules."
           onRetry={reload}
           action={<Link className="btn secondary" to="/history">Browse history</Link>}
         />
+      ) : isOffSeason ? (
+        <OffSeasonEmptyState
+          title="The tournament schedule hasn’t been published yet"
+          description="Game dates, tip-off times, and division matchups will appear here as soon as organizers publish the season schedule."
+        />
+      ) : loading && !data ? (
+        <LoadingState label="Loading tournament schedule" />
       ) : (
         <>
           {error && (
