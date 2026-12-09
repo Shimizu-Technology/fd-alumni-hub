@@ -1,7 +1,7 @@
 import { useAuthContext } from '../../contexts/AuthContext'
 import { hasCapability } from '../../lib/adminModules'
 import type { AccessDirectory, GrantScope, GrantSelection, PermissionGrant } from '../../lib/access'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { api } from '../../lib/api'
 import { mutationErrorMessage } from '../../lib/errors'
 import { useAsync } from '../../lib/hooks'
@@ -412,6 +412,14 @@ export function AdminPeoplePage() {
   const [confirmRequest, setConfirmRequest] = useState<ConfirmDialogRequest | null>(null)
   const [editingTarget, setEditingTarget] = useState<{ kind: 'user'; id: string } | { kind: 'pending'; email: string } | null>(null)
 
+  useEffect(() => {
+    if (!editingTarget || !query.data) return
+    const exists = editingTarget.kind === 'user'
+      ? query.data.users.some((entry) => entry.id === editingTarget.id)
+      : query.data.pendingInvites.some((grant) => grant.email === editingTarget.email)
+    if (!exists) setEditingTarget(null)
+  }, [editingTarget, query.data])
+
   if (query.loading && !query.data) return <LoadingState label="Loading access directory" />
   if (!query.data) return <ErrorState message={String(query.error || "Unable to load access.")} onRetry={query.reload} />
 
@@ -492,7 +500,12 @@ export function AdminPeoplePage() {
       message: `Remove ${scope.email}’s access for ${name}? Their account and access to other seasons or campaigns stay active.`,
       confirmLabel: 'Remove access',
       destructive: true,
-      onConfirm: () => mutate(() => api.revokePermissionScope(scope), 'Scoped access removed.'),
+      onConfirm: async () => {
+        await mutate(() => api.revokePermissionScope(scope), 'Scoped access removed.')
+        window.setTimeout(() => {
+          document.querySelector<HTMLElement>('.admin-editor-drawer')?.focus({ preventScroll: true })
+        }, 0)
+      },
     })
   }
 

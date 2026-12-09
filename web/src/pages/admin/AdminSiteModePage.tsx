@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { HardwoodCourtMeter } from '../../components/HardwoodCourtMeter'
 import { LiveScoreboardStrip } from '../../components/LiveScoreboardStrip'
 import { SeasonHero } from '../../components/SeasonHero'
 import { LoadingState, PageHeader, Panel, SectionUnavailable } from '../../components/ui'
@@ -90,78 +89,94 @@ function SiteModeHomePreview({ previewSiteMode }: { previewSiteMode: SiteMode })
 
   return (
     <div className="season-preview-home">
-      {mode === 'fundraising' && (
+      {mode === 'fundraising' && sections.fundraisers ? (
         <>
-          <SeasonHero siteMode={previewSiteMode} />
-          <HardwoodCourtMeter
-            meter={{
-              enabled: true,
-              goalCents: 3_000_000,
-              raisedCents: 1_850_000,
-              percent: 62,
-              goalReached: false,
-              updatedAt: previewSiteMode.publishedAt,
-            }}
-          />
+          <div className="panel season-preview-card">
+            <p className="eyebrow">{hostLabel} · {tournament ? `${tournament.year} Host Year` : 'Host Year'}</p>
+            <h3>{hostCampaign?.title || 'Host Year Campaign'}</h3>
+            {hostCampaign?.tagline && <p className="muted" style={{ margin: '0.25rem 0 0' }}>{hostCampaign.tagline}</p>}
+            <div className="season-preview-meter-placeholder">
+              <strong>Fundraising goal meter</strong>
+              <span className="muted">Displays live campaign totals when the public meter is enabled.</span>
+            </div>
+          </div>
         </>
-      )}
+      ) : mode === 'fundraising' ? (
+        <SeasonHero siteMode={previewSiteMode} />
+      ) : null}
 
       {mode === 'schedule_ready' && (
         <>
           <SeasonHero siteMode={previewSiteMode} />
-          <div className="panel season-preview-card">
-            <div className="section-heading">
-              <h3>Upcoming tip-offs</h3>
-              <span className="muted">Full schedule →</span>
+          {sections.schedule && (
+            <div className="panel season-preview-card">
+              <div className="section-heading">
+                <h3>Upcoming tip-offs</h3>
+                <span className="muted">Full schedule →</span>
+              </div>
+              <p className="muted" style={{ margin: 0 }}>
+                {tournament
+                  ? `${tournament.year} ${tournament.name} matchups, venues, and ticket links appear here.`
+                  : 'Scheduled games and tip-off times appear here once a season is published.'}
+              </p>
             </div>
-            <p className="muted" style={{ margin: 0 }}>
-              {tournament
-                ? `${tournament.year} ${tournament.name} matchups, venues, and ticket links appear here.`
-                : 'Scheduled games and tip-off times appear here once a season is published.'}
-            </p>
-          </div>
+          )}
+          {sections.fundraisers && hostCampaign && (
+            <div className="panel season-preview-card">
+              <div className="season-preview-handoff" style={{ marginTop: 0, paddingTop: 0, borderTop: 0 }}>
+                <strong>{hostLabel}</strong>
+                <span className="muted">Explore fundraisers →</span>
+              </div>
+            </div>
+          )}
         </>
       )}
 
       {mode === 'tournament_live' && (
         <>
           <LiveScoreboardStrip games={[]} showEmpty />
-          <div className="panel home-tonight-panel season-preview-card">
-            <div className="section-heading">
-              <h3>Tonight at The Jungle</h3>
-              <span className="muted">Tonight’s guide →</span>
-            </div>
-            <div className="home-today-note">
-              <div className="home-today-note-grid">
-                <div><span>Host class</span><strong>{hostLabel}</strong></div>
-                <div><span>Food / menu</span><strong>Tonight’s concession specials</strong></div>
+          {sections.tonight && (
+            <div className="panel home-tonight-panel season-preview-card">
+              <div className="section-heading">
+                <h3>Tonight at The Jungle</h3>
+                <span className="muted">Tonight’s guide →</span>
               </div>
-              <p className="muted" style={{ margin: 0 }}>Live tip-offs, tonight’s menu, and active alerts render at the top of the home feed.</p>
+              <div className="home-today-note">
+                <div className="home-today-note-grid">
+                  <div><span>Host class</span><strong>{hostLabel}</strong></div>
+                  <div><span>Food / menu</span><strong>Tonight’s concession specials</strong></div>
+                </div>
+                <p className="muted" style={{ margin: 0 }}>Live tip-offs, tonight’s menu, and active alerts render at the top of the home feed.</p>
+              </div>
             </div>
-          </div>
+          )}
         </>
       )}
 
       {mode === 'tournament_recap' && (
         <>
           <SeasonHero siteMode={previewSiteMode} />
-          <div className="panel season-preview-card">
-            <div className="section-heading">
-              <h3>Champions &amp; Season Recap</h3>
-              <span className="muted">History →</span>
+          {sections.recap && (
+            <div className="panel season-preview-card">
+              <div className="section-heading">
+                <h3>Champions &amp; Season Recap</h3>
+                <span className="muted">History →</span>
+              </div>
+              <p className="muted" style={{ margin: 0 }}>
+                {recap.summary?.trim() || (tournament
+                  ? `${tournament.year} division champions, final scores, and tournament coverage.`
+                  : 'Division champions and season highlights appear here. Completed-season alerts stay hidden in Recap mode.')}
+              </p>
             </div>
-            <p className="muted" style={{ margin: 0 }}>
-              {recap.summary?.trim() || (tournament
-                ? `${tournament.year} division champions, final scores, and tournament coverage.`
-                : 'Division champions and season highlights appear here. Storm alerts stay hidden in Recap mode.')}
-            </p>
-            {recap.handoffBannerEnabled && (
-              <div className="season-preview-handoff">
+          )}
+          {sections.fundraisers && recap.handoffBannerEnabled && (
+            <div className="panel season-preview-card">
+              <div className="season-preview-handoff" style={{ marginTop: 0, paddingTop: 0, borderTop: 0 }}>
                 <strong>Incoming host class: {hostLabel}</strong>
                 <span className="muted">Meet the host class →</span>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </>
       )}
 
@@ -196,7 +211,10 @@ function SiteModeEditor({
   const [busy, setBusy] = useState(false)
   const season = tournaments.find((entry) => entry.id === draft.tournamentId)
   const baselineKey = useMemo(() => normalizeDraft(baseline), [baseline])
-  const hasChanges = useMemo(() => normalizeDraft(draft) !== baselineKey, [draft, baselineKey])
+  const hasChanges = useMemo(
+    () => !configuration.current || normalizeDraft(draft) !== baselineKey,
+    [configuration.current, draft, baselineKey],
+  )
   const canPublish = actions.includes('publish')
 
   useEffect(() => {

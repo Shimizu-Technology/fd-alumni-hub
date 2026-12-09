@@ -37,6 +37,13 @@ function mockRequests(actions = configuration.actions) {
       mode: settings.mode,
       schedulePublished: settings.publishSchedule,
       isPreview: true,
+      sections: {
+        ...offlineSiteMode.sections,
+        fundraisers: settings.mode === 'fundraising',
+        schedule: settings.mode === 'schedule_ready' && settings.publishSchedule,
+        tonight: settings.mode === 'tournament_live',
+        recap: settings.mode === 'tournament_recap',
+      },
       recap: {
         headline: settings.recapHeadline || null,
         summary: settings.recapSummary || null,
@@ -58,8 +65,9 @@ it('disables no-op publish, hides Restore on current version, previews mode-matc
   await screen.findByText('Choose an active host campaign.')
   expect(screen.getByRole('button', { name: 'Publish change' })).toBeDisabled()
   expect(screen.getByText('No changes to publish.')).toBeInTheDocument()
-  // Fundraising preview shows Hardwood Court meter
-  expect(screen.getByText(/toward the/i)).toBeInTheDocument()
+  // Fundraising preview shows neutral meter placeholder (no fabricated dollar amounts)
+  expect(screen.getByText('Fundraising goal meter')).toBeInTheDocument()
+  expect(screen.queryByText(/\$18,500/)).not.toBeInTheDocument()
 
   // Current version (v2) has Current badge and NO Restore button; v1 keeps Restore
   expect(screen.getByText('Current')).toBeInTheDocument()
@@ -113,24 +121,52 @@ it('opens the linked season as a recap draft without publishing', async () => {
   expect(publish).not.toHaveBeenCalled()
 })
 
-it('hides storm alerts in PublicLayout when site mode is tournament_recap', async () => {
+it('hides recap tournament alerts in PublicLayout while keeping urgent alerts for a newer active season', async () => {
   vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockReturnValue({
     status: 'available', isUnavailable: false, isChecking: false,
     retry: vi.fn(async () => {}), reportUnavailable: vi.fn(), reportAvailable: vi.fn(),
   })
   vi.spyOn(api, 'publicSiteMode').mockResolvedValue({
-    siteMode: { ...offlineSiteMode, mode: 'tournament_recap' },
-    alerts: [{
-      id: 'alert-1',
-      tournamentId: null,
-      severity: 'urgent',
-      title: 'Typhoon delay',
-      message: 'Games pushed 1 hour',
-      active: true,
-      startsAt: null,
-      expiresAt: null,
-      createdAt: '2026-11-23T08:00:00Z',
-    }],
+    siteMode: {
+      ...offlineSiteMode,
+      mode: 'tournament_recap',
+      tournament: { id: '2026', year: 2026, name: '2026 Alumni', startDate: '2026-07-01', endDate: '2026-07-20', status: 'completed' },
+    },
+    alerts: [
+      {
+        id: 'alert-recap',
+        tournamentId: '2026',
+        severity: 'urgent',
+        title: 'Old typhoon delay',
+        message: '2026 games pushed 1 hour',
+        active: true,
+        startsAt: null,
+        expiresAt: null,
+        createdAt: '2026-07-10T08:00:00Z',
+      },
+      {
+        id: 'alert-site',
+        tournamentId: null,
+        severity: 'warning',
+        title: 'General parking reminder',
+        message: 'West lot',
+        active: true,
+        startsAt: null,
+        expiresAt: null,
+        createdAt: '2026-07-10T08:00:00Z',
+      },
+      {
+        id: 'alert-next',
+        tournamentId: '2027',
+        severity: 'urgent',
+        title: '2027 urgent safety alert',
+        message: 'Check gym status',
+        active: true,
+        startsAt: null,
+        expiresAt: null,
+        createdAt: '2027-06-25T08:00:00Z',
+      },
+    ],
   })
   render(
     <MemoryRouter initialEntries={['/history']}>
@@ -142,5 +178,7 @@ it('hides storm alerts in PublicLayout when site mode is tournament_recap', asyn
     </MemoryRouter>,
   )
   expect(await screen.findByText('History content')).toBeInTheDocument()
-  expect(screen.queryByText('Typhoon delay')).not.toBeInTheDocument()
+  expect(screen.queryByText('Old typhoon delay')).not.toBeInTheDocument()
+  expect(screen.queryByText('General parking reminder')).not.toBeInTheDocument()
+  expect(screen.getByText('2027 urgent safety alert')).toBeInTheDocument()
 })

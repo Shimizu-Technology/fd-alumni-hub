@@ -49,6 +49,7 @@ export function LedgerTab({
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
+  const ledgerHeadingRef = useRef<HTMLHeadingElement | null>(null)
 
   const handleAttachReceiptToExisting = async (entryId: string, event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
@@ -82,13 +83,16 @@ export function LedgerTab({
             setError('')
             setMessage('Ledger entry voided and logged in audit trail.')
             await onSaved()
+            if (!includeVoided) {
+              window.setTimeout(() => ledgerHeadingRef.current?.focus({ preventScroll: true }), 0)
+            }
           }}
         />
       )}
 
       <Panel>
         <div className="section-heading">
-          <h2>Ledger entries ({entries.length})</h2>
+          <h2 ref={ledgerHeadingRef} tabIndex={-1}>Ledger entries ({entries.length})</h2>
           <div className="row-actions" style={{ flexWrap: 'wrap' }}>
             <select aria-label="Filter by entry type" value={entryTypeFilter} onChange={(e) => onEntryTypeFilter(e.target.value)}>
               <option value="">All types</option>
@@ -242,6 +246,8 @@ function LedgerRowMenu({
   const containerRef = useRef<HTMLDivElement | null>(null)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
 
   useEffect(() => {
     if (!open) return
@@ -251,14 +257,14 @@ function LedgerRowMenu({
 
     const handlePointerDown = (event: MouseEvent | PointerEvent) => {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        onClose()
+        onCloseRef.current()
       }
     }
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
-        onClose()
+        onCloseRef.current()
         triggerRef.current?.focus({ preventScroll: true })
       }
     }
@@ -269,7 +275,7 @@ function LedgerRowMenu({
       document.removeEventListener('pointerdown', handlePointerDown)
       document.removeEventListener('keydown', handleKeyDown)
     }
-  }, [open, onClose])
+  }, [open])
 
   const handleMenuKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') || [])
@@ -319,7 +325,10 @@ function LedgerRowMenu({
             type="button"
             role="menuitem"
             className="ledger-row-menu-item ledger-row-menu-item--danger"
-            onClick={onVoid}
+            onClick={() => {
+              triggerRef.current?.focus({ preventScroll: true })
+              onVoid()
+            }}
           >
             Void entry
           </button>

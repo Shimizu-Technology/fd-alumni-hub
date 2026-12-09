@@ -45,16 +45,19 @@ class SiteModeResolverTest < ActiveSupport::TestCase
     assert_equal 0, SitePublication.count
   end
 
-  test "suppresses storm and tournament alerts in tournament_recap mode" do
+  test "suppresses recap tournament and site alerts in tournament_recap mode while keeping urgent alerts for a newer active season" do
     season = Tournament.create!(name: "Recap Season", year: 2091, start_date: Date.current, end_date: Date.current, status: "live")
-    TournamentAlert.create!(tournament: season, severity: "urgent", title: "Typhoon delay", message: "Games delayed 1 hour", active: true)
+    next_season = Tournament.create!(name: "Next Active Season", year: 2092, start_date: Date.current + 1.month, end_date: Date.current + 2.months, status: "upcoming")
+    recap_storm = TournamentAlert.create!(tournament: season, severity: "urgent", title: "Typhoon delay", message: "Games delayed 1 hour", active: true)
     TournamentAlert.create!(tournament: nil, severity: "warning", title: "Site notice", message: "Parking update", active: true)
+    next_urgent = TournamentAlert.create!(tournament: next_season, severity: "urgent", title: "Next season safety notice", message: "Check gym entrance", active: true)
 
     live_resolver = SiteMode::Resolver.preview(mode: "tournament_live", tournament_id: season.id)
-    assert_equal 2, live_resolver.alerts.count
+    assert_equal 3, live_resolver.alerts.count
+    assert_includes live_resolver.alerts.pluck(:id), recap_storm.id
 
     recap_resolver = SiteMode::Resolver.preview(mode: "tournament_recap", tournament_id: season.id)
-    assert_empty recap_resolver.alerts
+    assert_equal [ next_urgent.id ], recap_resolver.alerts.pluck(:id)
   end
 
   test "migration rolls back and backfills only seasons with legacy public content" do

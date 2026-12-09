@@ -60,25 +60,30 @@ class SiteModeControllerTest < ActionDispatch::IntegrationTest
     assert_equal campaign.id, AuditEvent.find_by!(record_type: "SitePublication", action: "create").host_campaign_id
   end
 
-  test "active storm notices are hidden in tournament_recap mode while historical records remain independent of mode" do
-    warning = @season.tournament_alerts.create!(severity: "urgent", title: "Storm warning", message: "Check road conditions", active: true)
+  test "active storm notices for the recap tournament are hidden in tournament_recap mode while urgent notices for a newer active season stay visible" do
+    recap_warning = @past.tournament_alerts.create!(severity: "urgent", title: "Old storm warning", message: "Past season delay", active: true)
+    active_warning = @season.tournament_alerts.create!(severity: "urgent", title: "Storm warning", message: "Check road conditions", active: true)
 
     SitePublication::MODES.each do |mode|
       publish(mode, @past)
       assert_response :created
       get "#{PUBLIC}/site-mode"
       assert_equal mode, json.dig("siteMode", "mode")
+      alert_ids = json.fetch("alerts").pluck("id")
+      assert_includes alert_ids, active_warning.id.to_s
       if mode == "tournament_recap"
-        assert_empty json.fetch("alerts")
+        assert_not_includes alert_ids, recap_warning.id.to_s
       else
-        assert_includes json.fetch("alerts").pluck("id"), warning.id.to_s
+        assert_includes alert_ids, recap_warning.id.to_s
       end
       get "#{PUBLIC}/home"
       assert_equal mode, json.dig("siteMode", "mode")
+      home_alert_ids = json.fetch("alerts").pluck("id")
+      assert_includes home_alert_ids, active_warning.id.to_s
       if mode == "tournament_recap"
-        assert_empty json.fetch("alerts")
+        assert_not_includes home_alert_ids, recap_warning.id.to_s
       else
-        assert_includes json.fetch("alerts").pluck("id"), warning.id.to_s
+        assert_includes home_alert_ids, recap_warning.id.to_s
       end
       get "#{PUBLIC}/champions"
       assert_response :success

@@ -3324,9 +3324,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   display: inline-flex;
 }
 .admin-shell .ledger-row-menu-trigger {
-  min-width: 2.5rem;
-  min-height: 2.5rem;
-  padding-inline: .55rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding-inline: .6rem;
   font-weight: 800;
   touch-action: manipulation;
   transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
@@ -3477,6 +3477,15 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   padding-top: .75rem;
   border-top: 1px solid var(--line);
 }
+.season-preview-meter-placeholder {
+  display: grid;
+  gap: .2rem;
+  margin-top: .75rem;
+  padding: .75rem .9rem;
+  border: 1px dashed var(--line-strong, var(--line));
+  border-radius: .65rem;
+  background: var(--surface-strong);
+}
 .season-preview-sections {
   display: flex;
   flex-wrap: wrap;
@@ -3527,19 +3536,25 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   .admin-shell .game-day-page .row-actions {
     flex-wrap: wrap;
   }
+  .admin-shell .game-day-page {
+    scroll-padding-bottom: 7.5rem;
+  }
   .admin-shell .game-day-page .night-editor-actions {
     position: sticky;
     bottom: 0;
     z-index: 5;
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: .5rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .45rem;
     background: var(--surface, #fff);
     border-top: 1px solid var(--line);
-    padding: .75rem 0 calc(.5rem + env(safe-area-inset-bottom, 0px));
+    padding: .6rem 0 calc(.5rem + env(safe-area-inset-bottom, 0px));
   }
   .admin-shell .game-day-page .night-editor-actions .btn {
     width: 100%;
     justify-content: center;
+  }
+  .admin-shell .game-day-page .night-editor-actions .btn.primary {
+    grid-column: 1 / -1;
   }
 }
