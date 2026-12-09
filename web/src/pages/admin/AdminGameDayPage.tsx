@@ -50,7 +50,7 @@ export function AdminGameDayPage() {
   if (!tournament) return <EmptyState title="No tournaments available" />
 
   return (
-    <div className="page-stack admin-page">
+    <div className="page-stack admin-page game-day-page">
       <PageHeader title="Tonight’s page" />
       <Panel className="toolbar-panel">
         <Field label="Tournament">
@@ -99,7 +99,10 @@ function TournamentNight({ tournament, date, setDate }: { tournament: Tournament
             aria-controls={key === 'alerts' ? 'night-panel-alerts' : 'night-panel-content'}
             tabIndex={key === section ? 0 : -1}
             key={key}
-            onClick={() => setSection(key)}
+            onClick={(event) => {
+              setSection(key)
+              event.currentTarget.scrollIntoView?.({ behavior: 'auto', block: 'nearest', inline: 'nearest' })
+            }}
             onKeyDown={(event) => {
               const last = nightSections.length - 1
               let nextIndex = -1

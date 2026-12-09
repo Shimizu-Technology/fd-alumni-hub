@@ -81,6 +81,9 @@ function PublicShell() {
   const { siteMode, siteModeResolved, siteModeReady, alerts, homeAlertsInline } = useSiteMode()
   const location = useLocation()
   const backend = useBackendAvailabilityContext()
+  const visibleAlerts = siteMode.mode === 'tournament_recap'
+    ? alerts.filter((alert) => alert.severity === 'urgent' && Boolean(alert.tournamentId) && alert.tournamentId !== siteMode.tournament?.id)
+    : alerts
   const showLayoutAlerts = location.pathname !== '/' ? siteModeReady : (siteModeResolved && !homeAlertsInline)
   const waitingForInnerSiteMode = location.pathname !== '/' && !siteModeReady
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
@@ -211,9 +214,9 @@ function PublicShell() {
           </div>
         ) : (
           <div key="shell-content" className="site-main-body">
-            {showLayoutAlerts && alerts.length > 0 && (
+            {showLayoutAlerts && visibleAlerts.length > 0 && (
               <section className="tournament-alert-stack" aria-label="Tournament alerts">
-                {alerts.map((alert) => (
+                {visibleAlerts.map((alert) => (
                   <div
                     key={alert.id}
                     className={`tournament-alert-banner tournament-alert-banner--${alert.severity}`}

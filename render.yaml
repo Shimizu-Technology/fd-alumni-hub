@@ -5,6 +5,7 @@ services:
   - type: web
     name: fd-alumni-hub
     runtime: ruby
+    region: singapore
     rootDir: api
     plan: starter
     buildCommand: bundle install

@@ -14,9 +14,20 @@ vi.mock('../../../lib/uploads', async (importOriginal) => ({
 }))
 
 const campaign = { id: '1', slug: 'class-2017', title: 'Class of 2017', status: 'active' } as AdminHostCampaign
-const summary = { budgetVsActual: [], mixedNetEventIds: [], pendingReimbursementsCount: 2 } as unknown as FinanceSummary
+const summary = {
+  goalCents: 3_000_000,
+  raisedCents: 620_500,
+  spentCents: 120_000,
+  netCents: 500_500,
+  stillNeededCents: 2_379_500,
+  publicMeterEnabled: true,
+  budgetVsActual: [],
+  mixedNetEventIds: [],
+  pendingReimbursementsCount: 2,
+  pendingReimbursementsCents: 2_000,
+} as unknown as FinanceSummary
 const expense = (id: string, reimbursementStatus: LedgerEntryRecord['reimbursementStatus'], recordedById: string) => ({
-  id, entryType: 'expense', counterparty: `Vendor ${id}`, amountCents: 1_000, reimbursementStatus, recordedById,
+  id, entryType: 'expense', entryDate: '2026-11-20', counterparty: `Vendor ${id}`, amountCents: 1_000, reimbursementStatus, recordedById,
   paidByUserId: recordedById, voided: false, source: 'event_expense', paymentMethod: 'cash',
 }) as LedgerEntryRecord
 const expenses = [expense('own', 'requested', '2'), expense('waiting', 'requested', '3'), expense('approved', 'approved', '4')]
@@ -156,7 +167,13 @@ describe('finance quick entry', () => {
     fireEvent.change(fileInputs[0], { target: { files: [new File(['big'], 'huge.pdf', { type: 'application/pdf' })] } })
     expect(await screen.findByRole('alert')).toHaveTextContent('Receipt must be 15MB or smaller')
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Void' })[0])
+    expect(screen.queryByRole('button', { name: 'Void' })).not.toBeInTheDocument()
+    const menuTrigger = screen.getByRole('button', { name: 'More actions for Vendor own' })
+    expect(menuTrigger).toHaveAttribute('aria-haspopup', 'menu')
+    expect(menuTrigger).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(menuTrigger)
+    expect(menuTrigger).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Void entry' }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     const modal = within(screen.getByRole('dialog', { name: 'Void ledger entry own' }))
     fireEvent.change(modal.getByLabelText('Reason for void (required)'), { target: { value: 'Duplicate entry' } })
@@ -164,6 +181,37 @@ describe('finance quick entry', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Ledger entry voided and logged in audit trail.')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(voidEntry).toHaveBeenCalledWith('class-2017', 'own', 'Duplicate entry')
+  })
+
+  it('places Still needed under Raised, formats ledger dates and tabular amounts, and closes row menu on Escape', async () => {
+    vi.mocked(api.campaignLedgerEntries).mockResolvedValue({
+      ledgerEntries: [
+        { ...expenses[0], id: 'inc-1', entryType: 'income', entryDate: '2026-11-20', counterparty: 'Class Golf Net', amountCents: 125_000, reimbursementStatus: 'not_applicable' },
+        expenses[0],
+      ],
+      options,
+    })
+    open()
+    const table = await screen.findByRole('table', { name: 'Ledger entries' })
+
+    const raisedCard = screen.getByText('Raised').closest('.stat-card') as HTMLElement
+    const spentCard = screen.getByText('Spent').closest('.stat-card') as HTMLElement
+    expect(raisedCard).toHaveTextContent('Still needed: $23,795.00')
+    expect(spentCard).toHaveTextContent('Recorded campaign expenses')
+    expect(spentCard).not.toHaveTextContent('Still needed')
+
+    expect(within(table).getAllByText('Nov 20, 2026').length).toBe(2)
+    expect(within(table).queryByText('2026-11-20')).not.toBeInTheDocument()
+    expect(within(table).getByText('+$1,250.00')).toHaveClass('ledger-amount-value')
+    expect(within(table).getByText('−$10.00')).toHaveClass('ledger-amount-value')
+    expect(within(table).queryByRole('button', { name: 'Void' })).not.toBeInTheDocument()
+
+    const menuTrigger = within(table).getByRole('button', { name: 'More actions for Class Golf Net' })
+    fireEvent.click(menuTrigger)
+    expect(screen.getByRole('menu', { name: 'Actions for Class Golf Net' })).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(menuTrigger).toHaveFocus()
   })
 
   it('does not open a different ledger when a deep-linked campaign is inaccessible', async () => {
