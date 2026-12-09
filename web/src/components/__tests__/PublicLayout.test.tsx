@@ -118,7 +118,12 @@ describe('seasonal navigation', () => {
         <Routes><Route element={<PublicLayout />}><Route path="*" element={<NotFoundPage />} /></Route></Routes>
       </MemoryRouter>,
     )
-    expect(await screen.findByRole('alert')).toHaveTextContent('Storm warning')
+    if (mode === 'tournament_recap') {
+      expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    } else {
+      expect(await screen.findByRole('alert')).toHaveTextContent('Storm warning')
+    }
     const primary = within(screen.getByRole('navigation', { name: 'Primary navigation' }))
     expect(primary.getAllByRole('link').map((entry) => entry.textContent)).toEqual(desktop)
     const mobile = within(screen.getByRole('navigation', { name: 'Mobile quick navigation' }))

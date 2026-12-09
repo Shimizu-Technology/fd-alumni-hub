@@ -81,7 +81,8 @@ function PublicShell() {
   const { siteMode, siteModeResolved, siteModeReady, alerts, homeAlertsInline } = useSiteMode()
   const location = useLocation()
   const backend = useBackendAvailabilityContext()
-  const showLayoutAlerts = location.pathname !== '/' ? siteModeReady : (siteModeResolved && !homeAlertsInline)
+  const showLayoutAlerts = siteMode.mode !== 'tournament_recap'
+    && (location.pathname !== '/' ? siteModeReady : (siteModeResolved && !homeAlertsInline))
   const waitingForInnerSiteMode = location.pathname !== '/' && !siteModeReady
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
   const menuPanelRef = useRef<HTMLDivElement | null>(null)

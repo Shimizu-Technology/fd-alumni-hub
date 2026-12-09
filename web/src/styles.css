@@ -2067,13 +2067,22 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .game-night-dates {
   display: flex;
   flex: 1 1 100%;
+  flex-wrap: nowrap;
   gap: .5rem;
   min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
   padding: .25rem .2rem .6rem;
 }
+.game-night-dates::-webkit-scrollbar {
+  display: none;
+}
 .game-night-date {
-  flex: none;
+  flex: 0 0 auto;
+  scroll-snap-align: start;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--surface);
@@ -2083,7 +2092,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   font: inherit;
   font-size: .88rem;
   font-weight: 800;
+  white-space: nowrap;
   cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .game-night-date[aria-pressed="true"] {
   background: var(--fd-maroon);
@@ -3103,16 +3116,32 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .admin-shell .admin-module-tabs, .admin-shell .admin-section-tabs {
   display: flex;
   gap: .35rem .5rem;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  max-width: 100%;
   padding-bottom: .6rem;
   border-bottom: 1px solid var(--line);
 }
+.admin-shell .admin-module-tabs::-webkit-scrollbar,
+.admin-shell .admin-section-tabs::-webkit-scrollbar {
+  display: none;
+}
 .admin-shell .admin-module-tab {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  min-height: 44px;
+  white-space: nowrap;
   border-radius: .5rem;
   border-color: transparent;
   color: var(--muted);
   background: transparent;
   cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .admin-shell .admin-module-tab:is(.is-active, [aria-current="page"], [aria-selected="true"]) {
   color: var(--fd-maroon);
@@ -3214,4 +3243,303 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   .admin-shell .admin-finance-table :is(td, th) { padding: .18rem 0; border-bottom: 0; }
   .admin-shell .admin-finance-table td:empty { display: none; }
   .admin-shell .admin-finance-cell-label { display: inline; margin-right: .45rem; color: var(--muted); }
+}
+
+/* HUB-3: Treasurer Ledger aligned table & row actions menu */
+.admin-shell .ledger-table .ledger-date-cell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  font-size: .9rem;
+}
+.admin-shell .ledger-table .ledger-entry-cell {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.admin-shell .ledger-table .ledger-counterparty {
+  display: block;
+  font-weight: 700;
+  color: var(--ink);
+}
+.admin-shell .ledger-table .ledger-meta {
+  margin-top: .15rem;
+  font-size: .84rem;
+}
+.admin-shell .ledger-table .ledger-notes {
+  margin: .25rem 0 0;
+  font-size: .88rem;
+  font-weight: 400;
+  color: var(--ink);
+}
+.admin-shell .ledger-table .ledger-void-note {
+  margin: .25rem 0 0;
+  font-size: .84rem;
+  font-weight: 500;
+}
+.admin-shell .ledger-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  align-items: center;
+}
+.admin-shell .ledger-receipt-pill {
+  font-size: .78rem;
+  white-space: nowrap;
+}
+.admin-shell .ledger-receipt-pill--attached {
+  color: #126146;
+  background: #e6f6ee;
+  border-color: #b7e2ce;
+}
+.admin-shell .ledger-table .ledger-amount-col,
+.admin-shell .ledger-table .ledger-amount-cell {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.admin-shell .ledger-amount-value {
+  font-variant-numeric: tabular-nums;
+  font-weight: 750;
+}
+.admin-shell .ledger-amount-cell--income .ledger-amount-value { color: #126146; }
+.admin-shell .ledger-amount-cell--expense .ledger-amount-value { color: var(--ink); }
+.admin-shell .ledger-row--voided { opacity: .68; }
+.admin-shell .ledger-amount-cell--voided .ledger-amount-value {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.admin-shell .ledger-table .ledger-actions-col,
+.admin-shell .ledger-table .ledger-actions-cell {
+  text-align: right;
+  white-space: nowrap;
+}
+.admin-shell .ledger-row-actions {
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: .4rem;
+}
+.admin-shell .ledger-row-menu {
+  position: relative;
+  display: inline-flex;
+}
+.admin-shell .ledger-row-menu-trigger {
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding-inline: .55rem;
+  font-weight: 800;
+  touch-action: manipulation;
+  transition: transform 140ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.admin-shell .ledger-row-menu-trigger:active {
+  transform: scale(0.97);
+}
+.admin-shell .ledger-row-menu-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + .3rem);
+  z-index: 30;
+  min-width: 10.5rem;
+  padding: .3rem;
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  background: var(--surface, #fff);
+  box-shadow: 0 10px 28px rgb(15 23 42 / 14%);
+  transform-origin: top right;
+}
+.admin-shell .ledger-row-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: .5rem .75rem;
+  border: 0;
+  border-radius: .45rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: .92rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.admin-shell .ledger-row-menu-item--danger {
+  color: #a61c2c;
+}
+@media (hover: hover) and (pointer: fine) {
+  .admin-shell .ledger-row-menu-item:hover {
+    background: var(--surface-strong);
+  }
+  .admin-shell .ledger-row-menu-item--danger:hover {
+    background: #fdf2f4;
+  }
+}
+
+@media (max-width: 800px) {
+  .admin-shell .ledger-table .ledger-amount-cell,
+  .admin-shell .ledger-table .ledger-actions-cell {
+    text-align: left;
+    white-space: normal;
+  }
+  .admin-shell .ledger-row-actions {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    margin-top: .35rem;
+  }
+  .admin-shell .ledger-row-menu-popover {
+    right: auto;
+    left: 0;
+    transform-origin: top left;
+  }
+}
+
+/* HUB-3: People & Access directory table & edit drawer */
+.admin-shell .people-status-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  align-items: center;
+}
+.admin-shell .people-role-pill {
+  font-size: .78rem;
+  font-weight: 700;
+  color: var(--fd-maroon);
+  background: var(--fd-maroon-50);
+  border-color: #ead4d9;
+}
+.admin-shell .people-scope-summary {
+  color: var(--muted);
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+.admin-shell .people-actions-col,
+.admin-shell .people-actions-cell {
+  text-align: right;
+  white-space: nowrap;
+}
+.admin-shell .people-drawer-content {
+  display: grid;
+  gap: 1.15rem;
+  align-content: start;
+}
+.admin-shell .people-drawer-header {
+  display: grid;
+  gap: .5rem;
+  padding-bottom: .85rem;
+  border-bottom: 1px solid var(--line);
+}
+.admin-shell .people-drawer-section {
+  display: grid;
+  gap: .65rem;
+}
+.admin-shell .people-drawer-section h3 {
+  margin: 0;
+  font-size: .98rem;
+}
+.admin-shell .people-drawer-account-controls {
+  padding-top: .9rem;
+  border-top: 1px solid var(--line);
+}
+.admin-shell .people-account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+}
+@media (max-width: 800px) {
+  .admin-shell .people-actions-cell {
+    text-align: left;
+    margin-top: .35rem;
+  }
+}
+
+/* HUB-3: Site Mode home preview & publish bar */
+.season-preview-home {
+  display: grid;
+  gap: .85rem;
+  padding: .75rem;
+}
+.season-preview-card {
+  margin: 0;
+  padding: .95rem 1rem;
+}
+.season-preview-card h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.season-preview-handoff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-top: .75rem;
+  padding-top: .75rem;
+  border-top: 1px solid var(--line);
+}
+.season-preview-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+.season-publish-bar {
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: .85rem;
+}
+
+/* HUB-3: Game Night editor mobile ergonomics */
+@media (pointer: coarse) {
+  .admin-shell .admin-content :is(input, select, textarea) {
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .admin-shell .game-day-page .game-day-toolbar-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: .75rem;
+  }
+  .admin-shell .game-day-page :is(input, select, textarea) {
+    font-size: 1rem;
+    min-height: 44px;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .admin-shell .game-day-page :is(.btn, .admin-module-tab, .game-night-date, .check-field) {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+  .admin-shell .game-day-page .check-field {
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    padding-block: .25rem;
+  }
+  .admin-shell .game-day-page .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-shell .game-day-page .admin-row-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-shell .game-day-page .row-actions {
+    flex-wrap: wrap;
+  }
+  .admin-shell .game-day-page .night-editor-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .5rem;
+    background: var(--surface, #fff);
+    border-top: 1px solid var(--line);
+    padding: .75rem 0 calc(.5rem + env(safe-area-inset-bottom, 0px));
+  }
+  .admin-shell .game-day-page .night-editor-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
 }

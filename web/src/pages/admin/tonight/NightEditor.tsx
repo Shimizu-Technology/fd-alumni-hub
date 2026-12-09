@@ -314,7 +314,7 @@ export function NightEditor({ tournamentId, date, note, canEdit, canPublish, sec
             }}>Keep my edits</button>}
           </div>
         </div>}
-        <div className="row-actions">
+        <div className="row-actions night-editor-actions">
           {(savedNote?.status === 'published' ? canPublish : canEdit) && <button className="btn secondary" type="submit" value="draft" disabled={disabled || !!conflict}>{savedNote?.status === 'published' ? 'Unpublish to draft' : 'Save draft'} · {dateLabel}</button>}
           <button className="btn secondary" type="button" disabled={disabled} onClick={showPreview}>Preview this night · {dateLabel}</button>
           {canPublish && <button className="btn primary" type="submit" value="published" disabled={disabled || !!conflict}>Publish · {dateLabel}</button>}

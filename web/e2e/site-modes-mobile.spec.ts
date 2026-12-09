@@ -517,8 +517,12 @@ test.describe('Phone home layout, overflow, CLS, and off-season states (390x844)
         })
 
         await page.goto(path, { waitUntil: 'domcontentloaded' })
-        await expect(page.locator('.tournament-alert-banner').first()).toBeVisible()
         await expect(page.locator('h1').first()).toBeVisible()
+        if (mode === 'tournament_recap') {
+          await expect(page.locator('.tournament-alert-banner')).toHaveCount(0)
+        } else {
+          await expect(page.locator('.tournament-alert-banner').first()).toBeVisible()
+        }
         await page.waitForTimeout(200)
 
         const metrics = await page.evaluate(() => ({

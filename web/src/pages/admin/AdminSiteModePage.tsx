@@ -1,11 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { HardwoodCourtMeter } from '../../components/HardwoodCourtMeter'
+import { LiveScoreboardStrip } from '../../components/LiveScoreboardStrip'
 import { SeasonHero } from '../../components/SeasonHero'
 import { LoadingState, PageHeader, Panel, SectionUnavailable } from '../../components/ui'
 import { api } from '../../lib/api'
 import { formatGuamDateTime } from '../../lib/datetime'
 import { useAsync } from '../../lib/hooks'
-import { sectionLabels, siteModes, type SiteModeAdmin, type SiteModeName, type SiteModePreview, type SiteModeSettings, type SiteSection } from '../../lib/siteMode'
+import {
+  sectionLabels,
+  siteModes,
+  type SiteMode,
+  type SiteModeAdmin,
+  type SiteModeName,
+  type SiteModePreview,
+  type SiteModeSettings,
+  type SiteSection,
+} from '../../lib/siteMode'
 
 const modeDescriptions: Record<SiteModeName, string> = {
   fundraising: 'Highlights the host class, fundraising progress, and upcoming events.',
@@ -27,11 +38,28 @@ function draftFrom({ current, siteMode, campaigns }: SiteModeAdmin): SiteModeSet
   }
 }
 
+function normalizeDraft(settings: SiteModeSettings): string {
+  const sectionOverrides = Object.entries(settings.sectionOverrides || {})
+    .filter(([, value]) => value === 'show' || value === 'hide')
+    .sort(([a], [b]) => a.localeCompare(b))
+  return JSON.stringify({
+    mode: settings.mode,
+    tournamentId: settings.tournamentId || null,
+    hostCampaignId: settings.hostCampaignId || null,
+    sectionOverrides,
+    publishSchedule: Boolean(settings.publishSchedule),
+    recapHeadline: (settings.recapHeadline || '').trim(),
+    recapSummary: (settings.recapSummary || '').trim(),
+    handoffBannerEnabled: Boolean(settings.handoffBannerEnabled),
+  })
+}
+
 export function AdminSiteModePage() {
   const [params] = useSearchParams()
   const { data, error, reload } = useAsync(api.adminSiteMode)
   if (!data) return error ? <SectionUnavailable title="Site Mode is unavailable" description={error} onRetry={reload} /> : <LoadingState label="Loading Site Mode" />
-  const initial = draftFrom(data)
+  const baseline = draftFrom(data)
+  const initial: SiteModeSettings = { ...baseline, sectionOverrides: { ...baseline.sectionOverrides } }
   const tournament = data.tournaments.find((entry) => entry.id === params.get('tournamentId'))
   const hostCampaign = data.campaigns.find((entry) => entry.id === params.get('hostCampaignId'))
   if (data.current?.mode !== 'tournament_recap' || data.current.tournamentId !== tournament?.id) {
@@ -44,10 +72,121 @@ export function AdminSiteModePage() {
       Object.assign(initial, { mode: 'fundraising', hostCampaignId: hostCampaign.id, sectionOverrides: {} })
     }
   }
-  return <SiteModeEditor key={`${data.current?.id || 'initial'}:${params.toString()}`} initial={initial} configuration={data} reload={reload} />
+  return (
+    <SiteModeEditor
+      key={`${data.current?.id || 'initial'}:${params.toString()}`}
+      baseline={baseline}
+      initial={initial}
+      configuration={data}
+      reload={reload}
+    />
+  )
 }
 
-function SiteModeEditor({ configuration, initial, reload }: { configuration: SiteModeAdmin; initial: SiteModeSettings; reload: () => Promise<void> }) {
+function SiteModeHomePreview({ previewSiteMode }: { previewSiteMode: SiteMode }) {
+  const { mode, hostCampaign, tournament, recap, sections } = previewSiteMode
+  const enabledSections = (Object.keys(sectionLabels) as SiteSection[]).filter((key) => sections[key])
+  const hostLabel = hostCampaign?.hostClass?.displayName || hostCampaign?.title || 'Host Class'
+
+  return (
+    <div className="season-preview-home">
+      {mode === 'fundraising' && (
+        <>
+          <SeasonHero siteMode={previewSiteMode} />
+          <HardwoodCourtMeter
+            meter={{
+              enabled: true,
+              goalCents: 3_000_000,
+              raisedCents: 1_850_000,
+              percent: 62,
+              goalReached: false,
+              updatedAt: previewSiteMode.publishedAt,
+            }}
+          />
+        </>
+      )}
+
+      {mode === 'schedule_ready' && (
+        <>
+          <SeasonHero siteMode={previewSiteMode} />
+          <div className="panel season-preview-card">
+            <div className="section-heading">
+              <h3>Upcoming tip-offs</h3>
+              <span className="muted">Full schedule →</span>
+            </div>
+            <p className="muted" style={{ margin: 0 }}>
+              {tournament
+                ? `${tournament.year} ${tournament.name} matchups, venues, and ticket links appear here.`
+                : 'Scheduled games and tip-off times appear here once a season is published.'}
+            </p>
+          </div>
+        </>
+      )}
+
+      {mode === 'tournament_live' && (
+        <>
+          <LiveScoreboardStrip games={[]} showEmpty />
+          <div className="panel home-tonight-panel season-preview-card">
+            <div className="section-heading">
+              <h3>Tonight at The Jungle</h3>
+              <span className="muted">Tonight’s guide →</span>
+            </div>
+            <div className="home-today-note">
+              <div className="home-today-note-grid">
+                <div><span>Host class</span><strong>{hostLabel}</strong></div>
+                <div><span>Food / menu</span><strong>Tonight’s concession specials</strong></div>
+              </div>
+              <p className="muted" style={{ margin: 0 }}>Live tip-offs, tonight’s menu, and active alerts render at the top of the home feed.</p>
+            </div>
+          </div>
+        </>
+      )}
+
+      {mode === 'tournament_recap' && (
+        <>
+          <SeasonHero siteMode={previewSiteMode} />
+          <div className="panel season-preview-card">
+            <div className="section-heading">
+              <h3>Champions &amp; Season Recap</h3>
+              <span className="muted">History →</span>
+            </div>
+            <p className="muted" style={{ margin: 0 }}>
+              {recap.summary?.trim() || (tournament
+                ? `${tournament.year} division champions, final scores, and tournament coverage.`
+                : 'Division champions and season highlights appear here. Storm alerts stay hidden in Recap mode.')}
+            </p>
+            {recap.handoffBannerEnabled && (
+              <div className="season-preview-handoff">
+                <strong>Incoming host class: {hostLabel}</strong>
+                <span className="muted">Meet the host class →</span>
+              </div>
+            )}
+          </div>
+        </>
+      )}
+
+      {enabledSections.length > 0 && (
+        <div className="season-preview-sections" aria-label="Visible homepage sections">
+          {enabledSections.map((key) => (
+            <span key={key} className="pill">{sectionLabels[key]}</span>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function SiteModeEditor({
+  configuration,
+  baseline,
+  initial,
+  reload,
+}: {
+  configuration: SiteModeAdmin
+  baseline: SiteModeSettings
+  initial: SiteModeSettings
+  reload: () => Promise<void>
+}) {
   const { siteMode, tournaments, campaigns, actions, history, suggestedMode } = configuration
   const [draft, setDraft] = useState(initial)
   const [preview, setPreview] = useState<SiteModePreview | null>(null)
@@ -56,6 +195,9 @@ function SiteModeEditor({ configuration, initial, reload }: { configuration: Sit
   const [previewError, setPreviewError] = useState('')
   const [busy, setBusy] = useState(false)
   const season = tournaments.find((entry) => entry.id === draft.tournamentId)
+  const baselineKey = useMemo(() => normalizeDraft(baseline), [baseline])
+  const hasChanges = useMemo(() => normalizeDraft(draft) !== baselineKey, [draft, baselineKey])
+  const canPublish = actions.includes('publish')
 
   useEffect(() => {
     const request = new AbortController()
@@ -150,8 +292,8 @@ function SiteModeEditor({ configuration, initial, reload }: { configuration: Sit
       <Panel>
         <div className="section-heading">
           <div>
-            <h2>Layout summary preview</h2>
-            <p className="muted" style={{ margin: '0.2rem 0 0' }}>Shows active navigation links and enabled sections for this mode.</p>
+            <h2>Homepage layout preview</h2>
+            <p className="muted" style={{ margin: '0.2rem 0 0' }}>Matches how visitors see the homepage and navigation for this mode.</p>
           </div>
           <div className="section-actions">
             <a className="btn secondary small" href="/" target="_blank" rel="noreferrer">Open live site ↗</a>
@@ -167,8 +309,7 @@ function SiteModeEditor({ configuration, initial, reload }: { configuration: Sit
               <nav aria-label="Preview navigation">
                 {(phone ? preview.previewSiteMode.mobileBottomNav : preview.previewSiteMode.navItems).map(({ label }) => <span key={label}>{label}</span>)}
               </nav>
-              <SeasonHero siteMode={preview.previewSiteMode} />
-              <ul>{(Object.keys(sectionLabels) as SiteSection[]).filter((key) => preview.previewSiteMode.sections[key]).map((key) => <li key={key}>{sectionLabels[key]}</li>)}</ul>
+              <SiteModeHomePreview previewSiteMode={preview.previewSiteMode} />
             </div>
             {preview.warnings.length > 0 && <div><h3>Missing content</h3><ul>{preview.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></div>}
             <h3>What will change</h3>
@@ -181,18 +322,45 @@ function SiteModeEditor({ configuration, initial, reload }: { configuration: Sit
           </>
         )}
         {error && <p className="form-error" role="alert">{error}</p>}
-        <button type="button" className="btn primary" disabled={busy || !preview || !actions.includes('publish')} onClick={() => void save(() => api.publishSiteMode(draft))}>Publish change</button>
+        <div className="row-actions season-publish-bar">
+          <button
+            type="button"
+            className="btn primary"
+            disabled={busy || !preview || !canPublish || !hasChanges}
+            onClick={() => void save(() => api.publishSiteMode(draft))}
+          >
+            Publish change
+          </button>
+          {canPublish && !hasChanges && <span className="muted">No changes to publish.</span>}
+        </div>
       </Panel>
 
       <Panel>
         <h2>Recent publications</h2>
         {history.length === 0 && <p>No publications yet.</p>}
         <ul className="compact-list season-team-list">
-          {history.map((entry) => <li className="compact-row" key={entry.id}>
-            <strong>v{entry.versionNumber} · {siteModes[entry.mode]}</strong>
-            <span>{formatGuamDateTime(entry.publishedAt)}{entry.publishedByName && ` · ${entry.publishedByName}`}</span>
-            <button type="button" className="btn secondary small" aria-label={`Restore version ${entry.versionNumber}`} disabled={busy || !actions.includes('restore')} onClick={() => void save(() => api.restoreSiteMode(entry.id))}>Restore</button>
-          </li>)}
+          {history.map((entry) => {
+            const isCurrent = entry.id === configuration.current?.id
+            return (
+              <li className="compact-row" key={entry.id}>
+                <strong>v{entry.versionNumber} · {siteModes[entry.mode]}</strong>
+                <span>{formatGuamDateTime(entry.publishedAt)}{entry.publishedByName && ` · ${entry.publishedByName}`}</span>
+                {isCurrent ? (
+                  <span className="admin-live-badge">Current</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn secondary small"
+                    aria-label={`Restore version ${entry.versionNumber}`}
+                    disabled={busy || !actions.includes('restore')}
+                    onClick={() => void save(() => api.restoreSiteMode(entry.id))}
+                  >
+                    Restore
+                  </button>
+                )}
+              </li>
+            )
+          })}
         </ul>
       </Panel>
     </div>

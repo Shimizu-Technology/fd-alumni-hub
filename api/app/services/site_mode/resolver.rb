@@ -29,6 +29,8 @@ module SiteMode
     end
 
     def alerts(for_tournament = tournament)
+      return TournamentAlert.none if mode == "tournament_recap"
+
       scope = TournamentAlert.active_now
       active_seasons = Tournament.upcoming_or_live.reorder(nil).select(:id)
       scope.for_public_tournament(for_tournament).or(scope.where(severity: "urgent", tournament_id: active_seasons)).ordered_for_display.limit(10)

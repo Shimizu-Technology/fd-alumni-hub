@@ -45,6 +45,18 @@ class SiteModeResolverTest < ActiveSupport::TestCase
     assert_equal 0, SitePublication.count
   end
 
+  test "suppresses storm and tournament alerts in tournament_recap mode" do
+    season = Tournament.create!(name: "Recap Season", year: 2091, start_date: Date.current, end_date: Date.current, status: "live")
+    TournamentAlert.create!(tournament: season, severity: "urgent", title: "Typhoon delay", message: "Games delayed 1 hour", active: true)
+    TournamentAlert.create!(tournament: nil, severity: "warning", title: "Site notice", message: "Parking update", active: true)
+
+    live_resolver = SiteMode::Resolver.preview(mode: "tournament_live", tournament_id: season.id)
+    assert_equal 2, live_resolver.alerts.count
+
+    recap_resolver = SiteMode::Resolver.preview(mode: "tournament_recap", tournament_id: season.id)
+    assert_empty recap_resolver.alerts
+  end
+
   test "migration rolls back and backfills only seasons with legacy public content" do
     connection = Tournament.connection
     connection.transaction(requires_new: true) do

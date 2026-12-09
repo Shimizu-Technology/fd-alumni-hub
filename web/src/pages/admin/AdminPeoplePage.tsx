@@ -8,6 +8,7 @@ import { useAsync } from '../../lib/hooks'
 import type { CampaignRole } from '../../lib/types'
 import { EmptyState, ErrorState, Field, FormGrid, LoadingState, PageHeader, Panel, StatusBadge } from '../../components/ui'
 import { AdminConfirmDialog, type ConfirmDialogRequest } from '../../components/admin/AdminConfirmDialog'
+import { AdminEditorDialog } from './AdminEditorDialog'
 
 const CAMPAIGN_ROLES: CampaignRole[] = ['chair', 'treasurer', 'board']
 
@@ -409,6 +410,7 @@ export function AdminPeoplePage() {
   const [lastInvitedEmail, setLastInvitedEmail] = useState<string | null>(null)
   const [copiedEmail, setCopiedEmail] = useState<string | null>(null)
   const [confirmRequest, setConfirmRequest] = useState<ConfirmDialogRequest | null>(null)
+  const [editingTarget, setEditingTarget] = useState<{ kind: 'user'; id: string } | { kind: 'pending'; email: string } | null>(null)
 
   if (query.loading && !query.data) return <LoadingState label="Loading access directory" />
   if (!query.data) return <ErrorState message={String(query.error || "Unable to load access.")} onRetry={query.reload} />
@@ -519,7 +521,8 @@ export function AdminPeoplePage() {
             setPresetKey(undefined)
             setGrants(rows.filter((row) => row.scopeType === scope.scopeType && row.scopeId === scope.scopeId)
               .map(({ capability, actions }) => ({ capability, actions })))
-            document.getElementById('grant-email')?.focus()
+            setEditingTarget(null)
+            window.setTimeout(() => document.getElementById('grant-email')?.focus(), 0)
           }}>Edit scoped grants</button>
           <button type="button" className="btn secondary small" disabled={busy}
             onClick={() => removeScope(scope)}>{scope.scopeType === 'site' ? 'Remove whole-site grants' : "Remove this season/campaign’s access"}</button>
@@ -632,52 +635,206 @@ export function AdminPeoplePage() {
         </Panel>
       )}
       <Panel>
-        <h2>People directory</h2>
-        {directory.users.map((person) => {
-          const last = person.superAdmin && person.active && directory.activeSuperAdminCount === 1
-          return (
-            <article key={person.id} className="people-person-card">
-              <h3>{person.fullName}</h3>
-              <p>{person.email} · {person.active ? 'Active' : 'Deactivated'}{person.superAdmin ? ' · Super Admin' : ''}</p>
-              {scopeGroups(person.email, person.grants, person.campaignMemberships)}
-              {superAdmin && <div className="people-chip-row">
-                <button className="btn secondary small" disabled={busy || last} onClick={() => {
-                  setConfirmRequest({
-                    title: person.superAdmin ? 'Demote Super Admin?' : 'Promote to Super Admin?',
-                    message: `${person.superAdmin ? 'Remove' : 'Grant'} Super Admin access for ${person.email}?`,
-                    confirmLabel: person.superAdmin ? 'Remove Super Admin' : 'Grant Super Admin',
-                    destructive: person.superAdmin,
-                    onConfirm: () => mutate(() => api.updateUserAccess(person.id, { superAdmin: !person.superAdmin }), 'Super Admin access updated.'),
-                  })
-                }}>{person.superAdmin ? 'Demote Super Admin' : 'Promote to Super Admin'}</button>
-                <button className="btn secondary small" disabled={busy || last} onClick={() => {
-                  setConfirmRequest({
-                    title: person.active ? 'Deactivate account?' : 'Reactivate account?',
-                    message: person.active ? `Deactivate ${person.email}’s account? This blocks sign-in across all seasons and campaigns.` : `Reactivate ${person.email}’s account?`,
-                    confirmLabel: person.active ? 'Deactivate account' : 'Reactivate account',
-                    destructive: person.active,
-                    onConfirm: () => mutate(() => api.updateUserAccess(person.id, { active: !person.active }), 'Account status updated.'),
-                  })
-                }}>{person.active ? 'Deactivate account' : 'Reactivate account'}</button>
-              </div>}
-            </article>
-          )
-        })}
-        {[...new Set(directory.pendingInvites.map((grant) => grant.email))].map((pendingEmail) => (
-          <article key={pendingEmail} className="people-person-card">
-            <h3>{pendingEmail} · Pending</h3>
-            <p className="muted" style={{ margin: '0.2rem 0 0.5rem' }}>
-              No email is sent automatically — text them the link so they can sign in with this email.
-            </p>
-            <div className="people-chip-row" style={{ marginBottom: '0.5rem' }}>
-              <button type="button" className="btn secondary small" onClick={() => void copyInvite(pendingEmail)}>
-                {copiedEmail === pendingEmail ? 'Copied invite!' : 'Copy WhatsApp invite'}
-              </button>
-            </div>
-            {scopeGroups(pendingEmail, directory.pendingInvites.filter((grant) => grant.email === pendingEmail))}
-          </article>
-        ))}
+        <div className="section-heading">
+          <h2>People directory</h2>
+          <span className="muted">
+            {directory.users.length + new Set(directory.pendingInvites.map((grant) => grant.email)).size} total
+          </span>
+        </div>
+        {directory.users.length === 0 && directory.pendingInvites.length === 0 ? (
+          <EmptyState title="No organizers yet" description="Use the form above to invite an officer or grant scoped access." />
+        ) : (
+          <table className="admin-finance-table people-directory-table" aria-label="People directory">
+            <thead>
+              <tr>
+                <th scope="col">Person</th>
+                <th scope="col">Status &amp; role</th>
+                <th scope="col">Access &amp; scopes</th>
+                <th scope="col" className="people-actions-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {directory.users.map((person) => {
+                const scopeLabels = Array.from(new Set([
+                  ...person.campaignMemberships.map((m) => `${scopeName('campaign', m.campaignId)} (${m.roles.join(', ')})`),
+                  ...person.grants.map((row) => scopeName(row.scopeType, row.scopeId)),
+                ]))
+                const scopeSummary = scopeLabels.length > 0
+                  ? scopeLabels.join(' · ')
+                  : person.superAdmin
+                    ? 'Whole site (Super Admin)'
+                    : 'No scoped grants'
+                return (
+                  <tr key={person.id}>
+                    <th scope="row">
+                      <strong>{person.fullName}</strong>
+                      <small>{person.email}</small>
+                    </th>
+                    <td>
+                      <span className="admin-finance-cell-label">Status &amp; role</span>
+                      <div className="people-status-badges">
+                        <StatusBadge status={person.active ? 'active' : 'cancelled'} />
+                        {person.superAdmin && <span className="pill people-role-pill">Super Admin</span>}
+                      </div>
+                    </td>
+                    <td>
+                      <span className="admin-finance-cell-label">Access &amp; scopes</span>
+                      <span className="people-scope-summary">{scopeSummary}</span>
+                    </td>
+                    <td className="people-actions-cell">
+                      <button
+                        type="button"
+                        className="btn secondary small"
+                        aria-label={`Edit ${person.fullName}`}
+                        onClick={() => setEditingTarget({ kind: 'user', id: person.id })}
+                      >
+                        Edit
+                      </button>
+                    </td>
+                  </tr>
+                )
+              })}
+              {[...new Set(directory.pendingInvites.map((grant) => grant.email))].map((pendingEmail) => {
+                const pendingGrants = directory.pendingInvites.filter((grant) => grant.email === pendingEmail)
+                const pendingScopes = Array.from(new Set(pendingGrants.map((row) => scopeName(row.scopeType, row.scopeId))))
+                return (
+                  <tr key={`pending:${pendingEmail}`}>
+                    <th scope="row">
+                      <strong>{pendingEmail}</strong>
+                      <small>Awaiting first sign-in</small>
+                    </th>
+                    <td>
+                      <span className="admin-finance-cell-label">Status &amp; role</span>
+                      <div className="people-status-badges">
+                        <StatusBadge status="pending" />
+                      </div>
+                    </td>
+                    <td>
+                      <span className="admin-finance-cell-label">Access &amp; scopes</span>
+                      <span className="people-scope-summary">{pendingScopes.join(' · ') || 'Pending grants'}</span>
+                    </td>
+                    <td className="people-actions-cell">
+                      <button
+                        type="button"
+                        className="btn secondary small"
+                        aria-label={`Edit ${pendingEmail}`}
+                        onClick={() => setEditingTarget({ kind: 'pending', email: pendingEmail })}
+                      >
+                        Edit
+                      </button>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        )}
       </Panel>
+      {(() => {
+        if (!editingTarget) return null
+        const dismissDrawer = () => {
+          if (!confirmRequest) setEditingTarget(null)
+        }
+        if (editingTarget.kind === 'user') {
+          const person = directory.users.find((entry) => entry.id === editingTarget.id)
+          if (!person) return null
+          const last = person.superAdmin && person.active && directory.activeSuperAdminCount === 1
+          const groups = scopeGroups(person.email, person.grants, person.campaignMemberships)
+          return (
+            <AdminEditorDialog title={person.fullName} onClose={dismissDrawer} busy={busy} drawer>
+              <div className="people-drawer-content">
+                <div className="people-drawer-header">
+                  <p className="muted" style={{ margin: 0 }}>{person.email}</p>
+                  <div className="people-status-badges">
+                    <StatusBadge status={person.active ? 'active' : 'cancelled'} />
+                    {person.superAdmin && <span className="pill people-role-pill">Super Admin</span>}
+                  </div>
+                </div>
+
+                <section className="people-drawer-section" aria-label="Scoped access">
+                  <h3>Scoped access &amp; memberships</h3>
+                  {groups.length > 0 ? groups : (
+                    <p className="muted" style={{ margin: 0 }}>
+                      {person.superAdmin ? 'Full site access via Super Admin.' : 'No scoped grants assigned.'}
+                    </p>
+                  )}
+                </section>
+
+                {superAdmin && (
+                  <section className="people-drawer-section people-drawer-account-controls" aria-label="Account controls">
+                    <h3>Account controls</h3>
+                    {last && (
+                      <p className="muted" style={{ margin: 0, fontSize: '0.88rem' }}>
+                        Last active Super Admin cannot be demoted or deactivated.
+                      </p>
+                    )}
+                    <div className="people-account-actions">
+                      <button
+                        type="button"
+                        className={`btn ${person.superAdmin ? 'danger' : 'secondary'} small`}
+                        disabled={busy || last}
+                        onClick={() => {
+                          setConfirmRequest({
+                            title: person.superAdmin ? 'Demote Super Admin?' : 'Promote to Super Admin?',
+                            message: `${person.superAdmin ? 'Remove' : 'Grant'} Super Admin access for ${person.email}?`,
+                            confirmLabel: person.superAdmin ? 'Remove Super Admin' : 'Grant Super Admin',
+                            destructive: person.superAdmin,
+                            onConfirm: () => mutate(() => api.updateUserAccess(person.id, { superAdmin: !person.superAdmin }), 'Super Admin access updated.'),
+                          })
+                        }}
+                      >
+                        {person.superAdmin ? 'Demote Super Admin' : 'Promote to Super Admin'}
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn ${person.active ? 'danger' : 'secondary'} small`}
+                        disabled={busy || last}
+                        onClick={() => {
+                          setConfirmRequest({
+                            title: person.active ? 'Deactivate account?' : 'Reactivate account?',
+                            message: person.active ? `Deactivate ${person.email}’s account? This blocks sign-in across all seasons and campaigns.` : `Reactivate ${person.email}’s account?`,
+                            confirmLabel: person.active ? 'Deactivate account' : 'Reactivate account',
+                            destructive: person.active,
+                            onConfirm: () => mutate(() => api.updateUserAccess(person.id, { active: !person.active }), 'Account status updated.'),
+                          })
+                        }}
+                      >
+                        {person.active ? 'Deactivate account' : 'Reactivate account'}
+                      </button>
+                    </div>
+                  </section>
+                )}
+              </div>
+            </AdminEditorDialog>
+          )
+        }
+
+        const pendingGrants = directory.pendingInvites.filter((grant) => grant.email === editingTarget.email)
+        if (pendingGrants.length === 0) return null
+        return (
+          <AdminEditorDialog title={editingTarget.email} onClose={dismissDrawer} busy={busy} drawer>
+            <div className="people-drawer-content">
+              <div className="people-drawer-header">
+                <div className="people-status-badges">
+                  <StatusBadge status="pending" />
+                </div>
+                <p className="muted" style={{ margin: 0 }}>
+                  No email is sent automatically — text them the link so they can sign in with this email.
+                </p>
+                <div className="people-chip-row">
+                  <button type="button" className="btn secondary small" onClick={() => void copyInvite(editingTarget.email)}>
+                    {copiedEmail === editingTarget.email ? 'Copied invite!' : 'Copy WhatsApp invite'}
+                  </button>
+                </div>
+              </div>
+              <section className="people-drawer-section" aria-label="Pending scoped access">
+                <h3>Pending scoped access</h3>
+                {scopeGroups(editingTarget.email, pendingGrants)}
+              </section>
+            </div>
+          </AdminEditorDialog>
+        )
+      })()}
       {superAdmin && <details onToggle={(event) => setLegacy(event.currentTarget.open)}>
         <summary>Legacy allowlist and campaign invitations</summary>
         {legacy && <LegacyPeopleAccess />}

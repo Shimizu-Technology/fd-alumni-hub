@@ -55,9 +55,20 @@ it('prefills a preset, edits actions, and describes the scoped access', async ()
   }))
 })
 
-it('uses distinct actions and themed confirmation dialogs for removal and deactivation', async () => {
+it('uses a directory table and edit drawer with themed confirmation dialogs for removal and deactivation', async () => {
   render(<AdminPeoplePage />)
-  fireEvent.click(await screen.findByRole('button', { name: /Remove this season/ }))
+  const table = await screen.findByRole('table', { name: 'People directory' })
+  expect(within(table).getByText('Mara')).toBeInTheDocument()
+  expect(within(table).getByText('mara@example.test')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Deactivate account' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Promote to Super Admin' })).not.toBeInTheDocument()
+
+  const editButton = within(table).getByRole('button', { name: 'Edit Mara' })
+  fireEvent.click(editButton)
+  const drawer = await screen.findByRole('dialog', { name: 'Mara' })
+  expect(drawer).toHaveAttribute('aria-modal', 'true')
+
+  fireEvent.click(within(drawer).getByRole('button', { name: /Remove this season/ }))
   const removeDialog = await screen.findByRole('alertdialog', { name: 'Remove scoped access?' })
   expect(within(removeDialog).getByText(/Their account/)).toBeInTheDocument()
   fireEvent.click(within(removeDialog).getByRole('button', { name: 'Remove access' }))
@@ -65,12 +76,31 @@ it('uses distinct actions and themed confirmation dialogs for removal and deacti
   expect(api.revokePermissionScope).toHaveBeenCalledWith({ email: 'mara@example.test', scopeType: 'tournament', scopeId: '1' })
   expect(api.updateUserAccess).not.toHaveBeenCalled()
 
-  fireEvent.click(screen.getByRole('button', { name: 'Deactivate account' }))
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Deactivate account' }))
   const deactivateDialog = await screen.findByRole('alertdialog', { name: 'Deactivate account?' })
   expect(within(deactivateDialog).getByText(/blocks sign-in/)).toBeInTheDocument()
   fireEvent.click(within(deactivateDialog).getByRole('button', { name: 'Deactivate account' }))
   await screen.findByText('Account status updated.')
   expect(api.updateUserAccess).toHaveBeenCalledWith('2', { active: false })
+
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(screen.queryByRole('dialog', { name: 'Mara' })).not.toBeInTheDocument()
+})
+
+it('disables demote and deactivate controls for the last active Super Admin inside the drawer', async () => {
+  vi.mocked(api.adminPermissionGrants).mockResolvedValue({
+    ...directory,
+    activeSuperAdminCount: 1,
+    users: [{
+      id: '1', email: 'lead@example.test', fullName: 'Lead Admin', active: true, superAdmin: true,
+      campaignMemberships: [], grants: [],
+    }],
+  })
+  render(<AdminPeoplePage />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Lead Admin' }))
+  const drawer = await screen.findByRole('dialog', { name: 'Lead Admin' })
+  expect(within(drawer).getByRole('button', { name: 'Demote Super Admin' })).toBeDisabled()
+  expect(within(drawer).getByRole('button', { name: 'Deactivate account' })).toBeDisabled()
 })
 
 it('auto-selects a single campaign on preset click and copies WhatsApp invite instructions for pending users', async () => {

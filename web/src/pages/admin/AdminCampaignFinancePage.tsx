@@ -389,10 +389,10 @@ export function AdminCampaignFinancePage() {
           <StatCard
             label="Raised"
             value={formatUsd(summary.raisedCents)}
-            detail={`of ${formatUsd(summary.goalCents)} goal · ${summary.publicMeterEnabled ? 'Meter ON' : 'Meter hidden'}`}
+            detail={`of ${formatUsd(summary.goalCents)} goal · Still needed: ${formatUsd(summary.stillNeededCents)} · ${summary.publicMeterEnabled ? 'Meter ON' : 'Meter hidden'}`}
             tone="gold"
           />
-          <StatCard label="Spent" value={formatUsd(summary.spentCents)} detail={`Still needed: ${formatUsd(summary.stillNeededCents)}`} />
+          <StatCard label="Spent" value={formatUsd(summary.spentCents)} detail="Recorded campaign expenses" />
           <StatCard label="Net balance" value={formatUsd(summary.netCents)} detail="Available campaign funds" tone="maroon" />
           <StatCard
             label="Pending reimbursements"

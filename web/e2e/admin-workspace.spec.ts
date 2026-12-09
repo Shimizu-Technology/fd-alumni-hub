@@ -56,13 +56,83 @@ const fixtures: Record<string, unknown> = {
     pledges: [{ id: '1', donorName: 'Court Restoration Community Sponsor', tier: 'Gold', status: 'promised', promisedCents: 250_000, receivedCents: 0, outstandingCents: 250_000 }],
     sponsors: [],
   },
-  [`${campaignPath}/ledger-entries`]: { ledgerEntries: [], options: { budgetLines: [line], events: [adminEvent], pledges: [], sponsors: [], members: [] } },
-  '/admin/site-mode': { current: null, siteMode, tournaments: [tournament], campaigns: [adminCampaign], actions: ['publish'], history: [], suggestedMode: 'fundraising' },
+  [`${campaignPath}/ledger-entries`]: {
+    ledgerEntries: [{
+      id: 'le-1',
+      hostCampaignId: adminCampaign.id,
+      entryType: 'income',
+      entryDate: '2026-11-20',
+      source: 'fundraiser_net',
+      paymentMethod: 'cash',
+      amountCents: 420_000,
+      counterparty: 'Alumni Golf Net',
+      description: 'Cash deposit',
+      referenceNumber: null,
+      budgetLineId: null,
+      budgetLineCategory: 'Fundraiser net payout',
+      campaignEventId: null,
+      campaignEventTitle: 'Alumni night',
+      pledgeId: null,
+      pledgeDonorName: null,
+      sponsorId: null,
+      paidByUserId: null,
+      paidByName: null,
+      reimbursementStatus: 'not_applicable',
+      reimbursementApprovedById: null,
+      reimbursementApprovedByName: null,
+      reimbursementApprovedAt: null,
+      reimbursementPaidAt: null,
+      reimbursementReference: null,
+      recordedById: '1',
+      recordedByName: 'Test Organizer',
+      hasReceipt: false,
+      receiptFilename: null,
+      receiptContentType: null,
+      receiptByteSize: null,
+      voided: false,
+      voidedAt: null,
+      voidedById: null,
+      voidedByName: null,
+      voidReason: null,
+    }],
+    options: { budgetLines: [line], events: [adminEvent], pledges: [], sponsors: [], members: [] },
+  },
+  '/admin/site-mode': {
+    current: {
+      id: 'pub-2', versionNumber: 2, mode: 'fundraising', tournamentId: tournament.id, hostCampaignId: adminCampaign.id,
+      sectionOverrides: {}, recapHeadline: null, recapSummary: null, handoffBannerEnabled: false,
+      publishedAt: '2026-11-23T08:00:00Z', publishedByName: 'Test Organizer', restoredFromId: null,
+    },
+    siteMode,
+    tournaments: [tournament],
+    campaigns: [adminCampaign],
+    actions: ['publish', 'restore'],
+    history: [
+      {
+        id: 'pub-2', versionNumber: 2, mode: 'fundraising', tournamentId: tournament.id, hostCampaignId: adminCampaign.id,
+        sectionOverrides: {}, recapHeadline: null, recapSummary: null, handoffBannerEnabled: false,
+        publishedAt: '2026-11-23T08:00:00Z', publishedByName: 'Test Organizer', restoredFromId: null,
+      },
+      {
+        id: 'pub-1', versionNumber: 1, mode: 'schedule_ready', tournamentId: tournament.id, hostCampaignId: adminCampaign.id,
+        sectionOverrides: {}, recapHeadline: null, recapSummary: null, handoffBannerEnabled: false,
+        publishedAt: '2026-11-20T08:00:00Z', publishedByName: 'Test Organizer', restoredFromId: null,
+      },
+    ],
+    suggestedMode: 'fundraising',
+  },
   '/admin/site-mode/preview': { previewSiteMode: siteMode, changes: { appearing: [], disappearing: [] }, warnings: [] },
   '/admin/permission_grants': {
     presets: [{ key: 'scorekeeper', label: 'Scorekeeper', scopeTypes: ['tournament'], grants: [{ capability: 'scores_and_stats', actions: ['view', 'edit'] }] }],
     capabilities: { scores_and_stats: ['view', 'edit', 'request_correction'] },
-    tournaments: [tournament], campaigns: [adminCampaign], pendingInvites: [], activeSuperAdminCount: 1, users: [],
+    tournaments: [tournament],
+    campaigns: [adminCampaign],
+    pendingInvites: [],
+    activeSuperAdminCount: 1,
+    users: [{
+      id: '2', email: 'mara@example.test', fullName: 'Mara Santos', active: true, superAdmin: false, campaignMemberships: [],
+      grants: [{ id: 'g-1', email: 'mara@example.test', scopeType: 'tournament', scopeId: tournament.id, capability: 'scores_and_stats', actions: ['view', 'edit'], acceptedAt: '2026-11-01T00:00:00Z' }],
+    }],
   },
   '/admin/audit_events': { auditEvents: [], nextCursor: null, filterOptions: { areas: ['finance'], actors: [], tournaments: [], campaigns: [] } },
 }
@@ -122,10 +192,15 @@ test.beforeAll(async () => {
   html = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${tags.join('')}<div id="root"></div></html>`
 })
 
-for (const width of [320, 390, 1440]) {
+for (const viewport of [
+  { width: 320, height: 840 },
+  { width: 390, height: 844 },
+  { width: 1440, height: 900 },
+]) {
+  const { width, height } = viewport
   test(`authenticated admin routes and editors fit ${width}px`, async ({ page }) => {
     test.setTimeout(90_000)
-    await page.setViewportSize({ width, height: 840 })
+    await page.setViewportSize({ width, height })
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
     page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()) })
@@ -176,6 +251,11 @@ for (const width of [320, 390, 1440]) {
     for (const path of routes) await test.step(path || '/admin', () => open(path))
 
     await open('/campaign/finance')
+    await expect(page.getByRole('table', { name: 'Ledger entries' })).toBeVisible()
+    await expect(page.getByText('Nov 20, 2026')).toBeVisible()
+    await page.getByRole('button', { name: 'More actions for Alumni Golf Net' }).click()
+    await expect(page.getByRole('menuitem', { name: 'Void entry' })).toBeVisible()
+    await page.keyboard.press('Escape')
     await checkEditor('Record money received')
     await checkEditor('Record expense')
     await page.getByRole('button', { name: /^Budget/ }).click()
@@ -187,6 +267,17 @@ for (const width of [320, 390, 1440]) {
     await fits('Pledge table')
     await checkEditor('Add pledge')
 
+    await open('/people')
+    await expect(page.getByRole('table', { name: 'People directory' })).toBeVisible()
+    await checkEditor('Edit Mara Santos', 'Mara Santos')
+
+    await open('/site-mode')
+    await expect(page.getByRole('button', { name: 'Publish change' })).toBeDisabled()
+    await expect(page.getByText('Current', { exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Restore version 2' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Restore version 1' })).toBeVisible()
+    await fits('Site mode')
+
     await open('/campaign/host-year?tab=events')
     await checkEditor('Add fundraiser')
     await checkEditor('Add Recap & Photos', 'Recap & photos for Alumni night')
@@ -194,7 +285,14 @@ for (const width of [320, 390, 1440]) {
 
     await open('/game-day?date=' + date)
     await page.getByRole('button', { name: 'Add menu item' }).click()
-    await page.getByLabel('Item name').fill('Iced tea')
+    const itemNameInput = page.getByLabel('Item name')
+    await itemNameInput.fill('Iced tea')
+    if (width <= 390) {
+      const inputFontPx = await itemNameInput.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+      expect(inputFontPx, 'Game night input font size >= 16px on phones').toBeGreaterThanOrEqual(16)
+      const tabHeight = await page.getByRole('tab', { name: 'Menu & Spotlight' }).evaluate((el) => el.getBoundingClientRect().height)
+      expect(tabHeight, 'Game night tab touch target >= 44px').toBeGreaterThanOrEqual(44)
+    }
     for (const section of ['Photos & Flyers', 'Events & Updates', 'Alerts & Guide', 'Menu & Spotlight']) {
       await page.getByRole('tab', { name: section }).click()
       await fits(section)

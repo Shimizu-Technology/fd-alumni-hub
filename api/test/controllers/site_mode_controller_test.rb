@@ -60,7 +60,7 @@ class SiteModeControllerTest < ActionDispatch::IntegrationTest
     assert_equal campaign.id, AuditEvent.find_by!(record_type: "SitePublication", action: "create").host_campaign_id
   end
 
-  test "active storm notices and historical records are independent of mode" do
+  test "active storm notices are hidden in tournament_recap mode while historical records remain independent of mode" do
     warning = @season.tournament_alerts.create!(severity: "urgent", title: "Storm warning", message: "Check road conditions", active: true)
 
     SitePublication::MODES.each do |mode|
@@ -68,10 +68,18 @@ class SiteModeControllerTest < ActionDispatch::IntegrationTest
       assert_response :created
       get "#{PUBLIC}/site-mode"
       assert_equal mode, json.dig("siteMode", "mode")
-      assert_includes json.fetch("alerts").pluck("id"), warning.id.to_s
+      if mode == "tournament_recap"
+        assert_empty json.fetch("alerts")
+      else
+        assert_includes json.fetch("alerts").pluck("id"), warning.id.to_s
+      end
       get "#{PUBLIC}/home"
       assert_equal mode, json.dig("siteMode", "mode")
-      assert_includes json.fetch("alerts").pluck("id"), warning.id.to_s
+      if mode == "tournament_recap"
+        assert_empty json.fetch("alerts")
+      else
+        assert_includes json.fetch("alerts").pluck("id"), warning.id.to_s
+      end
       get "#{PUBLIC}/champions"
       assert_response :success
       get "#{PUBLIC}/tournaments/#{@past.year}"
