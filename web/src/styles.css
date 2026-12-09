@@ -3536,25 +3536,15 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   .admin-shell .game-day-page .row-actions {
     flex-wrap: wrap;
   }
-  html:has(.admin-shell .game-day-page) {
-    scroll-padding-bottom: 7.5rem;
-  }
   .admin-shell .game-day-page .night-editor-actions {
-    position: sticky;
-    bottom: 0;
-    z-index: 5;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: .45rem;
-    background: var(--surface, #fff);
+    grid-template-columns: minmax(0, 1fr);
+    gap: .5rem;
     border-top: 1px solid var(--line);
-    padding: .6rem 0 calc(.5rem + env(safe-area-inset-bottom, 0px));
+    padding: .75rem 0 calc(.5rem + env(safe-area-inset-bottom, 0px));
   }
   .admin-shell .game-day-page .night-editor-actions .btn {
     width: 100%;
     justify-content: center;
-  }
-  .admin-shell .game-day-page .night-editor-actions .btn.primary {
-    grid-column: 1 / -1;
   }
 }
