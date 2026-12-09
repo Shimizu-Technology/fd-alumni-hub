@@ -30,20 +30,30 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
     setSettled(true)
   }, [])
 
+  const backendUnavailable = status === 'unavailable'
   const needsSiteMode = pathname !== '/' && !resolved
   useEffect(() => {
-    if (status === 'unavailable' || !needsSiteMode) return
+    if (backendUnavailable || !needsSiteMode) return
 
     let active = true
+    const fallbackTimer = window.setTimeout(() => {
+      if (active) setSettled(true)
+    }, 3000)
+
     api.publicSiteMode()
       .then((payload) => {
+        window.clearTimeout(fallbackTimer)
         if (active) acceptSiteMode(payload)
       })
       .catch(() => {
+        window.clearTimeout(fallbackTimer)
         if (active) setSettled(true)
       })
-    return () => { active = false }
-  }, [acceptSiteMode, needsSiteMode, status])
+    return () => {
+      active = false
+      window.clearTimeout(fallbackTimer)
+    }
+  }, [acceptSiteMode, backendUnavailable, needsSiteMode])
 
   useEffect(() => {
     if (status !== 'available') return

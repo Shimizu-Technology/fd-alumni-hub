@@ -263,7 +263,9 @@ describe('HostYearShowcase hero CTA hierarchy and pluralization', () => {
     expect(anchors).toHaveLength(1)
     expect(within(anchors[0] as HTMLElement).getByRole('heading', { name: /Upcoming fundraisers/i })).toBeInTheDocument()
   })
+})
 
+describe('StandingsPage public copy', () => {
   it('hides 0% pool stats and uses plain filter wording on StandingsPage', async () => {
     vi.spyOn(api, 'publicStandings').mockResolvedValue({
       tournament: {

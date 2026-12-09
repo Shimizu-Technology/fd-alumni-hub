@@ -36,6 +36,7 @@ export function HardwoodCourtMeter({ meter }: { meter: Extract<HostCampaignMeter
     }
 
     let settled = false
+    let fallbackTimer = 0
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
@@ -49,7 +50,7 @@ export function HardwoodCourtMeter({ meter }: { meter: Extract<HostCampaignMeter
     )
     observer.observe(node)
 
-    const fallbackTimer = window.setTimeout(() => {
+    fallbackTimer = window.setTimeout(() => {
       if (settled) return
       settled = true
       observer.disconnect()
