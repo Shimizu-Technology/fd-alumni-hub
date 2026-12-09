@@ -124,7 +124,7 @@ export function HistoryDetailPage() {
 
       <section className="split-grid archive-split">
         <Panel>
-          <div className="section-heading"><h2>Results and schedule</h2><span>{failed?.schedule ? 'Unavailable' : `${games.length} games`}</span></div>
+          <div className="section-heading"><h2>Results and schedule</h2><span>{failed?.schedule ? 'Unavailable' : `${games.length} ${games.length === 1 ? 'game' : 'games'}`}</span></div>
           {failed?.schedule ? (
             <SectionUnavailable title="Schedule archive unavailable" description="Could not load archived games right now." onRetry={reload} />
           ) : !games.length ? (

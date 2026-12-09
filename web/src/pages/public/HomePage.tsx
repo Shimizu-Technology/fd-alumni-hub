@@ -3,7 +3,7 @@ import { LiveScoreboardStrip } from '../../components/LiveScoreboardStrip'
 import { HostYearShowcase } from '../../components/HostYearShowcase'
 import { SeasonHero } from '../../components/SeasonHero'
 import { useSiteMode } from '../../contexts/SiteModeContext'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../lib/api'
 import { graduationYearFor } from '../../lib/history'
@@ -12,7 +12,7 @@ import { readOrCreateVoterToken } from '../../lib/voter'
 import { formatGuamDate, formatGuamDateTime, formatGuamTime } from '../../lib/datetime'
 import { DEFAULT_GAME_VENUE } from '../../lib/games'
 import { staticChampionRecords } from '../../lib/staticChampions'
-import { LoadingState, Panel } from '../../components/ui'
+import { Panel } from '../../components/ui'
 import { IconArrowRight } from '../../components/Icons'
 import { PredictionPollCard } from '../../components/PredictionPollCard'
 import type { SiteSection } from '../../lib/siteMode'
@@ -36,7 +36,7 @@ export function HomePage() {
   const { siteMode: layoutMode, acceptSiteMode, setHomeAlertsInline } = useSiteMode()
   const { data, loading, error, reload } = useAsync(() => api.publicHome(voterToken), [voterToken])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setPollOverrides({})
     if (data) acceptSiteMode(data)
   }, [data, acceptSiteMode])
@@ -44,7 +44,7 @@ export function HomePage() {
   const activeMode = data?.siteMode?.mode || layoutMode.mode
   const refreshIntervalMs = activeMode === 'tournament_live' ? liveRefreshIntervalMs : offSeasonRefreshIntervalMs
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setHomeAlertsInline(Boolean(data && activeMode === 'tournament_live'))
     return () => setHomeAlertsInline(false)
   }, [data, activeMode, setHomeAlertsInline])
@@ -90,7 +90,12 @@ export function HomePage() {
   const activeAlerts = data?.alerts?.filter((item) => item.active) || []
   const showHostCard = sections.fundraisers && (mode === 'schedule_ready' || (mode === 'tournament_recap' && recap.handoffBannerEnabled))
   const leadLinks: SiteSection[] = mode === 'schedule_ready' ? ['schedule', 'teams', 'tickets'] : []
-  const visibleSeasonLinks = seasonLinks.filter(({ section }) => sections[section] && !leadLinks.includes(section))
+  const hideInSeasonLinks = mode === 'fundraising' && !siteMode.schedulePublished
+  const visibleSeasonLinks = seasonLinks.filter(({ section }) => (
+    sections[section]
+    && !leadLinks.includes(section)
+    && !(hideInSeasonLinks && (section === 'schedule' || section === 'teams' || section === 'standings' || section === 'bracket'))
+  ))
   const isLive = mode === 'tournament_live'
   const champions = (data?.championRecords || []).filter((record) => record.championLabel)
 
@@ -140,10 +145,10 @@ export function HomePage() {
     </Panel>
   )
 
-  if (loading && !data) return <LoadingState label="Loading season updates" />
+  if (loading && !data) return <HomeLoadingSkeleton key="home-skeleton" />
 
   return (
-    <div className="page-stack">
+    <div key="home-content" className="page-stack">
       {mode === 'fundraising' && sections.fundraisers && data?.hostYear ? (
         <HostYearShowcase key={data.hostYear.campaign.id} data={data.hostYear} />
       ) : isLive ? (
@@ -231,6 +236,30 @@ export function HomePage() {
         </>
       )}
     </div>
+  )
+}
+
+function HomeLoadingSkeleton() {
+  return (
+    <section className="page-stack home-skeleton" role="status" aria-busy="true" aria-label="Loading season updates">
+      <span className="sr-only">Loading season updates</span>
+      <div className="host-arena-hero-grid" aria-hidden="true">
+        <div className="home-skeleton-hero">
+          <div className="page-stack">
+            <span className="home-skeleton-bar home-skeleton-bar--eyebrow" />
+            <span className="home-skeleton-bar home-skeleton-bar--title" />
+            <span className="home-skeleton-bar home-skeleton-bar--line" />
+            <span className="home-skeleton-bar home-skeleton-bar--line-short" />
+          </div>
+          <span className="home-skeleton-bar home-skeleton-bar--cta" />
+        </div>
+        <div className="home-skeleton-meter">
+          <span className="home-skeleton-bar home-skeleton-bar--eyebrow" />
+          <span className="home-skeleton-bar home-skeleton-bar--court" />
+          <span className="home-skeleton-bar home-skeleton-bar--line-short" />
+        </div>
+      </div>
+    </section>
   )
 }
 

@@ -39,7 +39,7 @@ export function InfoPage() {
       <PageHeader
         title="Venue & Rules"
         description={season ? `${season.tournament.year} · ${season.tournament.name}` : 'FD Alumni Basketball Tournament'}
-        actions={siteMode.sections.schedule
+        actions={siteMode.sections.schedule && !(siteMode.mode === 'fundraising' && !siteMode.schedulePublished)
           ? <Link className="btn secondary" to="/schedule">Open schedule <IconArrowRight /></Link>
           : <Link className="btn secondary" to="/">Host Year Hub <IconArrowRight /></Link>}
       />

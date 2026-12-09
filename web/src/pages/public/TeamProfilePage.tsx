@@ -76,7 +76,7 @@ export function TeamProfilePage() {
           <h2>{data.team.displayName}</h2>
           <p>{representedClassesSentence(data.team)}</p>
           <ClassChipLinks cohorts={data.team.classCohorts} />
-          <p>{nextGame ? `Next game: ${teamGameLabel(nextGame)} · ${formatGuamDateTime(nextGame.startTime)}` : finalGames.length ? `${finalGames.length} completed games recorded.` : 'Schedule details are still being loaded.'}</p>
+          <p>{nextGame ? `Next game: ${teamGameLabel(nextGame)} · ${formatGuamDateTime(nextGame.startTime)}` : finalGames.length ? `${finalGames.length} completed ${finalGames.length === 1 ? 'game' : 'games'} recorded.` : 'Schedule details are still being loaded.'}</p>
         </div>
         <div className="team-profile-hero-actions">
           <StatusBadge status={data.tournament.status} />
@@ -88,12 +88,12 @@ export function TeamProfilePage() {
         <StatCard label="Record" value={recordLabel} tone="maroon" />
         <StatCard label="Games" value={data.games.length} detail={`${finalGames.length} final`} />
         <StatCard label="Class title credits" value={titles.length} detail={titles[0] ? `Latest ${titles[0].year}` : 'No verified titles yet'} tone="gold" />
-        <StatCard label="Roster" value={roster.length} detail={roster.length ? 'players listed' : 'pending'} />
+        <StatCard label="Roster" value={roster.length} detail={roster.length ? (roster.length === 1 ? 'player listed' : 'players listed') : 'pending'} />
       </div>
 
       <div className="split-grid team-profile-split">
         <Panel>
-          <div className="section-heading"><h2>Team entry schedule</h2><span>{data.games.length} games</span></div>
+          <div className="section-heading"><h2>Team entry schedule</h2><span>{data.games.length} {data.games.length === 1 ? 'game' : 'games'}</span></div>
           {!data.games.length ? <EmptyState title="No games found" description="This team entry does not have games in the selected tournament yet." /> : <TeamGameList games={data.games} team={data.team} />}
         </Panel>
         <Panel>

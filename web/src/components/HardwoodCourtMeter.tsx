@@ -1,7 +1,7 @@
+import { useEffect, useRef, useState } from 'react'
 import { useMotionOk } from '../hooks/useMotionOk'
 import { formatGuamDateTime } from '../lib/datetime'
 import type { HostCampaignMeter } from '../lib/types'
-import { Panel } from './ui'
 
 const dollars = new Intl.NumberFormat('en-US', {
   style: 'currency',
@@ -11,6 +11,60 @@ const dollars = new Intl.NumberFormat('en-US', {
 
 export function HardwoodCourtMeter({ meter }: { meter: Extract<HostCampaignMeter, { enabled: true }> }) {
   const motionOk = useMotionOk()
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const [inView, setInView] = useState(false)
+  const filled = !motionOk || inView
+
+  useEffect(() => {
+    if (!motionOk) return undefined
+
+    const node = panelRef.current
+    let frameId = 0
+    let innerFrameId = 0
+    const triggerFill = () => {
+      frameId = window.requestAnimationFrame(() => {
+        innerFrameId = window.requestAnimationFrame(() => setInView(true))
+      })
+    }
+
+    if (!node || typeof IntersectionObserver === 'undefined') {
+      triggerFill()
+      return () => {
+        window.cancelAnimationFrame(frameId)
+        window.cancelAnimationFrame(innerFrameId)
+      }
+    }
+
+    let settled = false
+    let fallbackTimer = 0
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          settled = true
+          window.clearTimeout(fallbackTimer)
+          observer.disconnect()
+          triggerFill()
+        }
+      },
+      { threshold: 0.15 },
+    )
+    observer.observe(node)
+
+    fallbackTimer = window.setTimeout(() => {
+      if (settled) return
+      settled = true
+      observer.disconnect()
+      triggerFill()
+    }, 1500)
+
+    return () => {
+      window.clearTimeout(fallbackTimer)
+      observer.disconnect()
+      window.cancelAnimationFrame(frameId)
+      window.cancelAnimationFrame(innerFrameId)
+    }
+  }, [motionOk])
+
   const rawPercent = Number.isFinite(meter.percent) ? meter.percent : 0
   const percent = Math.min(100, Math.max(0, rawPercent))
   const displayPercent = meter.goalReached ? Math.round(percent) : Math.min(99, Math.round(percent))
@@ -18,8 +72,14 @@ export function HardwoodCourtMeter({ meter }: { meter: Extract<HostCampaignMeter
   const goal = dollars.format(meter.goalCents / 100)
   const remaining = dollars.format(Math.max(meter.goalCents - meter.raisedCents, 0) / 100)
 
+  const courtClipPath = filled ? `inset(0 ${100 - percent}% 0 0)` : 'inset(0 100% 0 0)'
+  const barTransform = filled ? `scaleX(${percent / 100})` : 'scaleX(0)'
+
   return (
-    <Panel className={`host-meter-panel${motionOk ? ' host-meter--motion' : ''}`}>
+    <div
+      ref={panelRef}
+      className={`panel host-meter-panel${motionOk ? ' host-meter--motion' : ''}${filled ? ' host-meter--filled' : ''}`}
+    >
       <div className="host-meter-head">
         <div>
           <p className="eyebrow">Host-year fundraising goal</p>
@@ -43,8 +103,14 @@ export function HardwoodCourtMeter({ meter }: { meter: Extract<HostCampaignMeter
           </linearGradient>
         </defs>
         <rect width="560" height="260" fill="url(#arenaHardwood)" />
-        <rect className="host-meter-court-fill" width="560" height="260" fill="url(#arenaCourtFill)" fillOpacity="0.78"
-          style={{ clipPath: `inset(0 ${100 - percent}% 0 0)` }} />
+        <rect
+          className="host-meter-court-fill"
+          width="560"
+          height="260"
+          fill="url(#arenaCourtFill)"
+          fillOpacity="0.78"
+          style={{ clipPath: courtClipPath }}
+        />
         <g stroke="#f7e6c4" strokeOpacity="0.52" strokeWidth="2.5" fill="none">
           <rect x="13" y="13" width="534" height="234" rx="6" />
           <line x1="280" y1="13" x2="280" y2="247" strokeOpacity="0.38" />
@@ -57,10 +123,16 @@ export function HardwoodCourtMeter({ meter }: { meter: Extract<HostCampaignMeter
         <path d="M125 90a40 40 0 0 0 0 80" stroke="#f7e6c4" strokeOpacity="0.4" strokeWidth="2" strokeDasharray="5 5" fill="none" />
       </svg>
 
-      <div className="host-meter-track" role="progressbar" aria-label="Fundraising goal progress"
-        aria-valuemin={0} aria-valuemax={100} aria-valuenow={displayPercent}
-        aria-valuetext={`Raised ${raised} of ${goal}`}>
-        <div className="host-meter-fill" style={{ transform: `scaleX(${percent / 100})` }} />
+      <div
+        className="host-meter-track"
+        role="progressbar"
+        aria-label="Fundraising goal progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={displayPercent}
+        aria-valuetext={`Raised ${raised} of ${goal}`}
+      >
+        <div className="host-meter-fill" style={{ transform: barTransform }} />
       </div>
 
       <div className="host-meter-foot">
@@ -69,6 +141,6 @@ export function HardwoodCourtMeter({ meter }: { meter: Extract<HostCampaignMeter
           : `${remaining} remaining toward the host-year goal.`}</span>
         {meter.updatedAt && <small>Updated {formatGuamDateTime(meter.updatedAt)}</small>}
       </div>
-    </Panel>
+    </div>
   )
 }

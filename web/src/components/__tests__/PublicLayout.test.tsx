@@ -157,4 +157,40 @@ describe('seasonal navigation', () => {
     expect(drawer.queryByRole('link', { name: 'Standings' })).not.toBeInTheDocument()
     expect(drawer.queryByRole('link', { name: 'Fundraisers' })).not.toBeInTheDocument()
   })
+
+  it('fetches /site-mode only once across checking->available transitions and releases skeleton after 3s timeout', async () => {
+    vi.useFakeTimers()
+    const siteModeSpy = vi.spyOn(api, 'publicSiteMode').mockReturnValue(new Promise(() => {}))
+    const backendState = {
+      status: 'checking' as 'checking' | 'available',
+      isUnavailable: false,
+      isChecking: true,
+      retry: vi.fn(async () => {}),
+      reportUnavailable: vi.fn(),
+      reportAvailable: vi.fn(),
+    }
+    vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockImplementation(() => ({ ...backendState }))
+
+    const { rerender } = render(
+      <MemoryRouter initialEntries={['/schedule']}>
+        <Routes><Route element={<PublicLayout />}><Route path="*" element={<div>Inner page ready</div>} /></Route></Routes>
+      </MemoryRouter>,
+    )
+
+    expect(siteModeSpy).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('Inner page ready')).not.toBeInTheDocument()
+
+    backendState.status = 'available'
+    backendState.isChecking = false
+    rerender(
+      <MemoryRouter initialEntries={['/schedule']}>
+        <Routes><Route element={<PublicLayout />}><Route path="*" element={<div>Inner page ready</div>} /></Route></Routes>
+      </MemoryRouter>,
+    )
+
+    expect(siteModeSpy).toHaveBeenCalledTimes(1)
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+    expect(screen.getByText('Inner page ready')).toBeInTheDocument()
+  })
 })

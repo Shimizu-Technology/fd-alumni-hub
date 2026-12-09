@@ -50,9 +50,17 @@ const navItems: PublicNavItem[] = [
   { to: '/info', label: 'Info', alwaysVisible: true },
 ]
 
+const inSeasonPaths = new Set(['/today', '/schedule', '/teams', '/standings', '/bracket', '/watch'])
+
+function isFundraisingUnpublished(siteMode: SiteMode): boolean {
+  return siteMode.mode === 'fundraising' && !siteMode.schedulePublished
+}
+
 function activeNavItemsForMode(siteMode: SiteMode): PublicNavItem[] {
+  const hideInSeason = isFundraisingUnpublished(siteMode)
   const primaryPaths = new Set(siteMode.navItems.map((item) => item.to))
   return navItems.filter((item) => {
+    if (hideInSeason && inSeasonPaths.has(item.to)) return false
     if (primaryPaths.has(item.to)) return true
     if (item.hideInFundraising && siteMode.mode === 'fundraising') return false
     if (item.alwaysVisible) return true
@@ -70,15 +78,18 @@ export function PublicLayout() {
 
 function PublicShell() {
   const [open, setOpen] = useState(false)
-  const { siteMode, alerts, homeAlertsInline } = useSiteMode()
+  const { siteMode, siteModeResolved, siteModeReady, alerts, homeAlertsInline } = useSiteMode()
   const location = useLocation()
   const backend = useBackendAvailabilityContext()
-  const showLayoutAlerts = location.pathname !== '/' || !homeAlertsInline
+  const showLayoutAlerts = location.pathname !== '/' ? siteModeReady : (siteModeResolved && !homeAlertsInline)
+  const waitingForInnerSiteMode = location.pathname !== '/' && !siteModeReady
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
   const menuPanelRef = useRef<HTMLDivElement | null>(null)
-  const bottomNavItems = siteMode.mobileBottomNav.filter((item) => item.to !== null)
+  const hideInSeason = isFundraisingUnpublished(siteMode)
+  const desktopNavItems = siteMode.navItems.filter((item) => !(hideInSeason && inSeasonPaths.has(item.to)))
+  const bottomNavItems = siteMode.mobileBottomNav.filter((item) => item.to !== null && !(hideInSeason && inSeasonPaths.has(item.to)))
   const visibleMenuItems = activeNavItemsForMode(siteMode)
-  const secondaryFooterItems = visibleMenuItems.filter(({ to }) => !siteMode.navItems.some((item) => item.to === to))
+  const secondaryFooterItems = visibleMenuItems.filter(({ to }) => !desktopNavItems.some((item) => item.to === to))
 
   useEffect(() => {
     setOpen(false)
@@ -155,7 +166,7 @@ function PublicShell() {
           </span>
         </NavLink>
         <nav className="desktop-nav" aria-label="Primary navigation">
-          {siteMode.navItems.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'}>{item.label}</NavLink>)}
+          {desktopNavItems.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'}>{item.label}</NavLink>)}
         </nav>
       </header>
 
@@ -188,24 +199,37 @@ function PublicShell() {
             </button>
           </div>
         )}
-        {showLayoutAlerts && alerts.length > 0 && (
-          <section className="tournament-alert-stack" aria-label="Tournament alerts">
-            {alerts.map((alert) => (
-              <div
-                key={alert.id}
-                className={`tournament-alert-banner tournament-alert-banner--${alert.severity}`}
-                role={alert.severity === 'urgent' ? 'alert' : 'status'}
-              >
-                <span className="tournament-alert-pill">{alert.severity}</span>
-                <div className="tournament-alert-copy">
-                  <strong>{alert.title}</strong>
-                  <p>{alert.message}</p>
-                </div>
-              </div>
-            ))}
-          </section>
+        {waitingForInnerSiteMode ? (
+          <div key="shell-skeleton" className="page-stack page-shell-skeleton" role="status" aria-busy="true" aria-label="Loading page">
+            <span className="sr-only">Loading page</span>
+            <div className="home-skeleton-hero" aria-hidden="true">
+              <span className="home-skeleton-bar home-skeleton-bar--eyebrow" />
+              <span className="home-skeleton-bar home-skeleton-bar--title" />
+              <span className="home-skeleton-bar home-skeleton-bar--line" />
+            </div>
+          </div>
+        ) : (
+          <div key="shell-content" className="site-main-body">
+            {showLayoutAlerts && alerts.length > 0 && (
+              <section className="tournament-alert-stack" aria-label="Tournament alerts">
+                {alerts.map((alert) => (
+                  <div
+                    key={alert.id}
+                    className={`tournament-alert-banner tournament-alert-banner--${alert.severity}`}
+                    role={alert.severity === 'urgent' ? 'alert' : 'status'}
+                  >
+                    <span className="tournament-alert-pill">{alert.severity}</span>
+                    <div className="tournament-alert-copy">
+                      <strong>{alert.title}</strong>
+                      <p>{alert.message}</p>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            )}
+            <Outlet />
+          </div>
         )}
-        <Outlet />
       </main>
 
       <footer className="site-footer">
