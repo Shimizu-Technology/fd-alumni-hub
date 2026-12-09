@@ -30,6 +30,9 @@ module SentryConfig
       config.before_send = lambda do |event, _hint|
         scrub_event(event)
       end
+      config.before_send_transaction = lambda do |event, _hint|
+        scrub_event(event)
+      end
     end
 
     true

@@ -1,8 +1,9 @@
 # Render Blueprint describing the current FD Alumni Hub Rails API service.
 # Migrations run in preDeployCommand (never in buildCommand).
+# Confirm service name and region match the live Render service before syncing.
 services:
   - type: web
-    name: fd-alumni-hub-api
+    name: fd-alumni-hub
     runtime: ruby
     rootDir: api
     plan: starter
@@ -14,8 +15,6 @@ services:
       # Core Rails runtime (non-secret)
       - key: RAILS_ENV
         value: production
-      - key: RAILS_LOG_TO_STDOUT
-        value: "true"
       - key: RAILS_LOG_LEVEL
         value: info
       - key: SOLID_QUEUE_IN_PUMA
@@ -39,6 +38,10 @@ services:
       - key: ALLOWED_ORIGINS
         sync: false
       - key: PUBLIC_SITE_URL
+        sync: false
+      - key: SITE_URL
+        sync: false
+      - key: DONATION_URL_ALLOWED_HOSTS
         sync: false
 
       # Clerk authentication (admin API)

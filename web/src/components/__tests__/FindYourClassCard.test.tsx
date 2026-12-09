@@ -155,5 +155,8 @@ it('falls back to anchor download when navigator.share with files is unsupported
   })
   expect(createObjectUrlSpy).toHaveBeenCalledTimes(1)
   expect(clickSpy).toHaveBeenCalledTimes(1)
-  expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:fd-legacy-card')
+  expect(revokeObjectUrlSpy).not.toHaveBeenCalled()
+  await waitFor(() => {
+    expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:fd-legacy-card')
+  }, { timeout: 2000 })
 })

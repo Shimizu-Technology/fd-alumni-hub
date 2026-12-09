@@ -8,7 +8,7 @@ class Rack::Attack
   # Dedicated throttle tests re-enable Rack::Attack with cache cleanup in ensure.
   self.enabled = !Rails.env.test?
 
-  PREDICTION_VOTE_PATH = %r{\A/api/v1/public/prediction-polls/([^/]+)/vote\z}
+  PREDICTION_VOTE_PATH = %r{\A/api/v1/public/prediction-polls/([^/.]+)/vote(?:\.[a-z0-9]+)?/*\z}i
   PUBLIC_WRITE_METHODS = %w[POST PUT PATCH DELETE].freeze
 
   safelist("allow-health-checks") do |req|
@@ -23,19 +23,19 @@ class Rack::Attack
 
   # Per-IP + poll throttle: blocks ballot stuffing on one poll while staying safe for gym Wi-Fi / CGNAT.
   throttle("public/prediction-votes/ip+poll", limit: 15, period: 1.minute) do |req|
-    if req.post? && (match = PREDICTION_VOTE_PATH.match(req.path))
+    if req.post? && (match = PREDICTION_VOTE_PATH.match(req.path.to_s))
       "#{req.ip}:#{match[1]}"
     end
   end
 
   # Per-IP aggregate prediction vote throttle across all polls.
   throttle("public/prediction-votes/ip", limit: 30, period: 1.minute) do |req|
-    req.ip if req.post? && PREDICTION_VOTE_PATH.match?(req.path)
+    req.ip if req.post? && PREDICTION_VOTE_PATH.match?(req.path.to_s)
   end
 
   # Catch-all throttle for any public write endpoint under /api/v1/public/.
   throttle("public/writes/ip", limit: 60, period: 1.minute) do |req|
-    req.ip if req.path.start_with?("/api/v1/public/") && PUBLIC_WRITE_METHODS.include?(req.request_method)
+    req.ip if req.path.to_s.downcase.start_with?("/api/v1/public/") && PUBLIC_WRITE_METHODS.include?(req.request_method)
   end
 
   self.throttled_responder = lambda do |request|

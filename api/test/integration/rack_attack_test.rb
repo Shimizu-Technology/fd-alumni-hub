@@ -32,6 +32,21 @@ class RackAttackTest < ActionDispatch::IntegrationTest
     assert_equal response.headers["Retry-After"].to_i, body["retryAfter"]
   end
 
+  test "throttles prediction vote floods on .json format suffix too" do
+    vote_path = "/api/v1/public/prediction-polls/999997/vote.json"
+    headers = { "REMOTE_ADDR" => "203.0.113.44" }
+
+    15.times do |i|
+      post vote_path, params: { voterToken: "voter-json-#{i}" }, headers: headers
+      assert_not_equal 429, response.status, "Request #{i + 1} should not be throttled"
+    end
+
+    post vote_path, params: { voterToken: "voter-json-overflow" }, headers: headers
+
+    assert_equal 429, response.status
+    assert response.headers["Retry-After"].to_i.positive?
+  end
+
   test "safelists /health even after an IP is throttled" do
     vote_path = "/api/v1/public/prediction-polls/999998/vote"
     headers = { "REMOTE_ADDR" => "203.0.113.43" }

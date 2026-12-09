@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { classRouteKey } from '../lib/history'
 import { staticChampionRecords } from '../lib/staticChampions'
@@ -110,14 +110,19 @@ async function shareOrDownloadLegacyImage(
   summary: string,
   titleYears: number[],
   shareMessage: string,
+  preRenderedBlob: Blob | null,
 ): Promise<LegacyImageResult> {
-  const canvas = renderLegacyCanvas(year, summary, titleYears)
-  if (!canvas) return 'unavailable'
+  const fileName = `fd-class-of-${year}-legacy.png`
+  let blob = preRenderedBlob
+  let fallbackCanvas: HTMLCanvasElement | null = null
 
-  const blob = await canvasToPngBlob(canvas)
+  if (!blob) {
+    fallbackCanvas = renderLegacyCanvas(year, summary, titleYears)
+    if (!fallbackCanvas) return 'unavailable'
+    blob = await canvasToPngBlob(fallbackCanvas)
+  }
   if (!blob) return 'unavailable'
 
-  const fileName = `fd-class-of-${year}-legacy.png`
   const file = new File([blob], fileName, { type: 'image/png' })
 
   if (
@@ -142,7 +147,7 @@ async function shareOrDownloadLegacyImage(
   const objectUrl = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
     ? URL.createObjectURL(blob)
     : null
-  const href = objectUrl ?? canvas.toDataURL('image/png')
+  const href = objectUrl ?? (fallbackCanvas ?? renderLegacyCanvas(year, summary, titleYears))?.toDataURL('image/png') ?? ''
   if (!objectUrl && !href.startsWith('data:image/png')) return 'unavailable'
 
   const download = document.createElement('a')
@@ -154,7 +159,7 @@ async function shareOrDownloadLegacyImage(
   } finally {
     download.remove()
     if (objectUrl && typeof URL.revokeObjectURL === 'function') {
-      URL.revokeObjectURL(objectUrl)
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
     }
   }
   return 'downloaded'
@@ -167,6 +172,8 @@ export function FindYourClassCard({ championRecords, hostClassYear }: {
   const headingId = useId()
   const [selectedYear, setSelectedYear] = useState<number | null>(null)
   const [status, setStatus] = useState('')
+  const [isSharing, setIsSharing] = useState(false)
+  const cachedBlobRef = useRef<{ key: string; blob: Blob } | null>(null)
   const year = selectedYear ?? (hostClassYear && years.includes(hostClassYear) ? hostClassYear : 2017)
   const decade = Math.floor(year / 10) * 10
   const key = String(year).slice(-2)
@@ -180,11 +187,31 @@ export function FindYourClassCard({ championRecords, hostClassYear }: {
 
   const wins = records.filter((record) => record.status === 'completed' && record.championComponents.includes(key))
   const primaryCount = wins.filter((record) => record.primary).length
-  const titleYears = [...new Set(wins.map((record) => record.year))]
+  const titleYears = useMemo(() => [...new Set(wins.map((record) => record.year))], [wins])
+  const titleYearsKey = titleYears.join(',')
   const titlesLabel = primaryCount ? `${primaryCount}× Champions`
     : wins.length ? `${wins.length}× Bracket ${wins.length === 1 ? 'Title' : 'Titles'}` : 'FD Alumni Class'
   const classPath = `/classes/${classRouteKey(key)}`
   const shareMessage = `FD Class of ${year} at The Jungle · ${titlesLabel}. Explore our class legacy: ${new URL(classPath, window.location.origin)}`
+  const renderKey = `${year}|${titlesLabel}|${titleYearsKey}`
+
+  useEffect(() => {
+    let active = true
+    cachedBlobRef.current = null
+    if (typeof navigator === 'undefined' || typeof navigator.share !== 'function' || typeof navigator.canShare !== 'function') {
+      return undefined
+    }
+    try {
+      const canvas = renderLegacyCanvas(year, titlesLabel, titleYears)
+      if (!canvas) return undefined
+      void canvasToPngBlob(canvas).then((blob) => {
+        if (active && blob) cachedBlobRef.current = { key: renderKey, blob }
+      }).catch(() => {})
+    } catch {
+      // Canvas may be unavailable in restricted webviews or test environments.
+    }
+    return () => { active = false }
+  }, [renderKey, titleYears, titlesLabel, year])
 
   function selectYear(next: number) {
     setSelectedYear(next)
@@ -192,8 +219,11 @@ export function FindYourClassCard({ championRecords, hostClassYear }: {
   }
 
   async function saveCard() {
+    if (isSharing) return
+    setIsSharing(true)
     try {
-      const outcome = await shareOrDownloadLegacyImage(year, titlesLabel, titleYears, shareMessage)
+      const preRendered = cachedBlobRef.current?.key === renderKey ? cachedBlobRef.current.blob : null
+      const outcome = await shareOrDownloadLegacyImage(year, titlesLabel, titleYears, shareMessage, preRendered)
       if (outcome === 'shared') {
         setStatus('Card image shared.')
         return
@@ -208,6 +238,8 @@ export function FindYourClassCard({ championRecords, hostClassYear }: {
       }
     } catch {
       // A browser or embedded webview can block canvas or downloads.
+    } finally {
+      setIsSharing(false)
     }
     setStatus('Card image unavailable on this device.')
   }
@@ -246,7 +278,7 @@ export function FindYourClassCard({ championRecords, hostClassYear }: {
         <div className="class-legacy-actions">
           <Link className="btn secondary" to={classPath}>View class profile</Link>
           <a className="btn primary" href={`https://wa.me/?text=${encodeURIComponent(shareMessage)}`} target="_blank" rel="noopener noreferrer">Share to WhatsApp</a>
-          <button className="btn secondary" type="button" onClick={saveCard}>Save Card Image</button>
+          <button className="btn secondary" type="button" onClick={saveCard} disabled={isSharing}>Save Card Image</button>
         </div>
         <p className="class-legacy-status" role="status">{status}</p>
       </div>
