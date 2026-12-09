@@ -114,6 +114,32 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
   const allTicketsHref = safeHttpsHref(hafapass.allTicketsUrl)
   const heroImageHref = safeHttpsHref(campaign.heroImageUrl)
 
+  type HeroAction = {
+    key: string
+    label: string
+    href?: string
+    to?: string
+    external?: boolean
+  }
+
+  const primaryAction: HeroAction = donateHref
+    ? { key: 'donate', label: 'Support & Donate', href: donateHref, external: true }
+    : golfHref
+      ? { key: 'golf', label: 'Alumni Golf', href: golfHref, external: true }
+      : allTicketsHref
+        ? { key: 'tickets', label: 'Tickets on HåfaPass', href: allTicketsHref, external: true }
+        : { key: 'fundraisers', label: 'Upcoming fundraisers', href: '#upcoming-fundraisers' }
+
+  const secondaryActions: HeroAction[] = [
+    ...(primaryAction.key !== 'golf' && golfHref
+      ? [{ key: 'golf', label: 'Alumni Golf', href: golfHref, external: true }]
+      : []),
+    ...(primaryAction.key !== 'tickets' && allTicketsHref
+      ? [{ key: 'tickets', label: 'Tickets on HåfaPass', href: allTicketsHref, external: true }]
+      : []),
+    { key: 'sponsors', label: 'Sponsors', to: '/sponsors' },
+  ]
+
   return (
     <div className="page-stack host-year-page">
       <div className={campaign.meter.enabled ? 'host-arena-hero-grid' : 'host-arena-hero-single'}>
@@ -125,27 +151,31 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
             </p>
             <h1>{campaign.title}</h1>
             {campaign.tagline && <p className="host-hero-tagline">{campaign.tagline}</p>}
-            {campaign.description && <p>{campaign.description}</p>}
+            {campaign.description && <p className="host-hero-description">{campaign.description}</p>}
 
-            <div className="hero-actions">
-              {donateHref && (
-                <a className="btn primary" href={donateHref} target="_blank" rel="noreferrer">
-                  Support &amp; Donate <IconExternal size={15} />
+            <div className="hero-actions host-hero-actions">
+              {primaryAction.external ? (
+                <a className="btn primary" href={primaryAction.href} target="_blank" rel="noreferrer">
+                  {primaryAction.label} <IconExternal size={15} />
+                </a>
+              ) : (
+                <a className="btn primary" href={primaryAction.href}>
+                  {primaryAction.label} <IconArrowRight size={15} />
                 </a>
               )}
-              {allTicketsHref && (
-                <a className={`btn ${donateHref ? 'secondary' : 'primary'}`} href={allTicketsHref} target="_blank" rel="noreferrer">
-                  Tickets on HåfaPass <IconExternal size={15} />
-                </a>
-              )}
-              {golfHref && (
-                <a className="btn primary" href={golfHref} target="_blank" rel="noreferrer">
-                  Alumni Golf <IconExternal size={15} />
-                </a>
-              )}
-              <Link className="btn secondary" to="/sponsors">
-                Sponsors <IconArrowRight size={15} />
-              </Link>
+              <div className="host-hero-secondary-links">
+                {secondaryActions.map((action) =>
+                  action.to ? (
+                    <Link key={action.key} className="host-hero-link" to={action.to}>
+                      {action.label} <IconArrowRight size={14} />
+                    </Link>
+                  ) : (
+                    <a key={action.key} className="host-hero-link" href={action.href} target="_blank" rel="noreferrer">
+                      {action.label} <IconExternal size={13} />
+                    </a>
+                  ),
+                )}
+              </div>
             </div>
           </div>
 
@@ -178,7 +208,7 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
       </div>
 
       {pastEvents.length > 0 && (
-        <section className="host-section">
+        <section id="upcoming-fundraisers" className="host-section">
           <div className="section-heading">
             <h2>Completed &amp; past fundraisers</h2>
           </div>
@@ -190,7 +220,7 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
         </section>
       )}
 
-      <section className="host-section">
+      <section id="upcoming-fundraisers" className="host-section">
         <div className="section-heading">
           <h2>Upcoming fundraisers &amp; events</h2>
           <span>{upcomingEvents.length} scheduled</span>
@@ -223,7 +253,7 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
       )}
 
       {hafapass.events.length > 0 && (
-        <section className="host-section">
+        <section id="upcoming-fundraisers" className="host-section">
           <div className="section-heading">
             <h2>More tickets on HåfaPass</h2>
             {hafapass.stale && <span className="muted-note">Check availability on HåfaPass</span>}
@@ -237,10 +267,10 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
       )}
 
       {posts.length > 0 && (
-        <section className="host-section">
+        <section id="upcoming-fundraisers" className="host-section">
           <div className="section-heading">
             <h2>Class updates &amp; recaps</h2>
-            <span>{posts.length} posts</span>
+            <span>{posts.length === 1 ? '1 post' : `${posts.length} posts`}</span>
           </div>
           <div className="host-posts-list">
             {posts.map((post) => {

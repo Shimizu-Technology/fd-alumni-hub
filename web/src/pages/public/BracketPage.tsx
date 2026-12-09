@@ -7,7 +7,9 @@ import { DEFAULT_GAME_VENUE } from '../../lib/games'
 import { useAsync } from '../../lib/hooks'
 import type { BracketDivisionGroup, Game } from '../../lib/types'
 import { EmptyState, LoadingState, PageHeader, Panel, SectionUnavailable, StatusBadge } from '../../components/ui'
+import { OffSeasonEmptyState } from '../../components/OffSeasonEmptyState'
 import { IconArrowRight } from '../../components/Icons'
+import { useSiteMode } from '../../contexts/SiteModeContext'
 
 // Keep in sync with the bracket breakpoint in styles.css.
 const mobileLayoutQuery = '(max-width: 960px)'
@@ -25,6 +27,7 @@ function isMobileLayout() {
 const serverLayout = () => false
 
 export function BracketPage() {
+  const { siteMode, siteModeResolved } = useSiteMode()
   const [search] = useSearchParams()
   const yearParam = search.get('year')
   const year = yearParam && /^\d{4}$/.test(yearParam) ? Number(yearParam) : null
@@ -57,6 +60,9 @@ export function BracketPage() {
     }
   }, [rounds, selectedRound])
 
+  const isOffSeason = (!year && siteModeResolved && siteMode.mode === 'fundraising' && !siteMode.schedulePublished && divisions.length === 0)
+    || Boolean(data && !data.tournament && divisions.length === 0)
+
   return (
     <div className="page-stack bracket-page">
       <PageHeader
@@ -64,14 +70,21 @@ export function BracketPage() {
         title="Playoff bracket"
         description="Single-elimination tournament brackets by division. Winners automatically advance as final scores are recorded."
         actions={
-          <>
-            <Link className="btn secondary" to="/schedule">Full schedule <IconArrowRight /></Link>
-            <Link className="btn secondary" to="/standings">Standings</Link>
-          </>
+          isOffSeason ? undefined : (
+            <>
+              <Link className="btn secondary" to="/schedule">Full schedule <IconArrowRight /></Link>
+              <Link className="btn secondary" to="/standings">Standings</Link>
+            </>
+          )
         }
       />
 
-      {loading && !data ? (
+      {isOffSeason ? (
+        <OffSeasonEmptyState
+          title="Playoff bracket isn’t published yet"
+          description="Playoff matchups and division brackets will appear here once the tournament schedule is published and pool play concludes."
+        />
+      ) : loading && !data ? (
         <LoadingState label="Loading playoff bracket" />
       ) : error && !data ? (
         <SectionUnavailable

@@ -1,0 +1,429 @@
+import { expect, test, type Page } from '@playwright/test'
+import { offlineSiteMode, type SiteModeName } from '../src/lib/siteMode'
+
+const MOBILE_VIEWPORT = { width: 390, height: 844 }
+
+function attachErrorCollectors(page: Page) {
+  const pageErrors: string[] = []
+  const consoleErrors: string[] = []
+
+  page.on('pageerror', (err) => pageErrors.push(err.message))
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') consoleErrors.push(msg.text())
+  })
+
+  return { pageErrors, consoleErrors }
+}
+
+const tournament = {
+  id: '2027',
+  name: '2027 FD Alumni Basketball Tournament',
+  year: 2027,
+  startDate: '2027-06-25',
+  endDate: '2027-07-16',
+  status: 'upcoming',
+}
+
+const hostCampaign = {
+  id: '1',
+  slug: 'co2017-host-year',
+  title: 'Class of 2017 Host Year',
+  tagline: 'Road to Summer 2027 at The Jungle',
+  description: 'Support the Class of 2017 host year through alumni fundraisers, golf, and sponsorships.',
+  status: 'active',
+  featured: true,
+  countdownTargetAt: '2027-06-25T08:00:00Z',
+  countdownLabel: 'Countdown to tip-off',
+  heroImageUrl: null,
+  donationUrl: 'https://example.com/donate',
+  donationInstructions: 'Donate online or reach out to any Class of 2017 committee member.',
+  golfUrl: 'https://example.com/golf',
+  tournament,
+  hostClass: {
+    id: '17',
+    key: '17',
+    routeKey: '17',
+    graduationYear: 2017,
+    displayName: 'Class of 2017',
+    shortLabel: "'17",
+  },
+  meter: {
+    enabled: true,
+    goalCents: 3_000_000,
+    raisedCents: 620_500,
+    percent: 20.7,
+    goalReached: false,
+    updatedAt: '2026-11-24T00:00:00Z',
+  },
+}
+
+const hostYearPayload = {
+  campaign: hostCampaign,
+  events: [
+    {
+      id: '20',
+      title: 'FD Alumni Golf Tournament',
+      kind: 'golf',
+      status: 'upcoming',
+      startsAt: '2027-04-12T21:00:00Z',
+      endsAt: null,
+      dateLabel: 'Apr 12',
+      venue: 'Starts Guam Golf Resort',
+      description: 'Four-person scramble supporting the 2027 host year.',
+      imageUrl: null,
+      recapNotes: null,
+      recapHighlights: null,
+      raisedDisplay: null,
+      recapPhotos: [],
+      externalUrl: 'https://example.com/golf',
+      ctaLabel: 'Register team',
+      hafapassEventId: null,
+      hafapassEventSlug: null,
+      hafapassDistributionCode: null,
+      position: 1,
+      hafapass: null,
+    },
+  ],
+  posts: [
+    {
+      id: 'p1',
+      title: 'Host year kickoff update',
+      body: 'Thank you to everyone who joined us at our first fundraiser.',
+      imageUrl: null,
+      pinned: true,
+      publishedAt: '2026-11-25T00:00:00Z',
+      authorName: 'Class of 2017',
+    },
+  ],
+  hafapass: {
+    available: true,
+    stale: false,
+    fetchedAt: '2026-11-25T00:00:00Z',
+    allTicketsUrl: 'https://hafapass.com/fd-alumni',
+    events: [],
+  },
+}
+
+function makeGame(id: string, status: 'live' | 'scheduled' | 'final', away: string, home: string, awayScore: number | null, homeScore: number | null) {
+  return {
+    id,
+    tournamentId: '2027',
+    homeTeamId: `h-${id}`,
+    awayTeamId: `a-${id}`,
+    homeTeam: { id: `h-${id}`, divisionId: 'maroon', displayName: home, division: 'Maroon', classYearLabel: home, classCohorts: [] },
+    awayTeam: { id: `a-${id}`, divisionId: 'maroon', displayName: away, division: 'Maroon', classYearLabel: away, classCohorts: [] },
+    status,
+    startTime: '2027-06-28T09:00:00Z',
+    venue: 'The Jungle (FD Gym)',
+    homeScore,
+    awayScore,
+    streamUrl: null,
+    ticketUrl: null,
+    notes: null,
+    division: 'Maroon',
+    bracketCode: null,
+  }
+}
+
+function buildHomePayload(mode: SiteModeName) {
+  const baseMode = {
+    ...offlineSiteMode,
+    mode,
+    tournament,
+    hostCampaign,
+    schedulePublished: mode !== 'fundraising',
+    recap: mode === 'tournament_recap'
+      ? { headline: 'From tip-off to the trophy', summary: 'Class of 2017 hosted a packed summer at The Jungle.', handoffBannerEnabled: true }
+      : { headline: null, summary: null, handoffBannerEnabled: false },
+    sections: {
+      ...offlineSiteMode.sections,
+      fundraisers: mode === 'fundraising' || mode === 'schedule_ready' || mode === 'tournament_recap',
+      tonight: mode === 'tournament_live',
+      schedule: mode === 'schedule_ready' || mode === 'tournament_live',
+      teams: mode === 'schedule_ready' || mode === 'tournament_live',
+      standings: mode === 'tournament_live',
+      bracket: mode === 'schedule_ready' || mode === 'tournament_live',
+      tickets: mode === 'schedule_ready' || mode === 'tournament_live',
+      recap: mode === 'tournament_recap',
+    },
+    navItems: mode === 'fundraising'
+      ? offlineSiteMode.navItems
+      : mode === 'schedule_ready'
+        ? [
+            { label: 'Home', to: '/' },
+            { label: 'Schedule', to: '/schedule' },
+            { label: 'Teams', to: '/teams' },
+            { label: 'Tickets', to: '/tickets' },
+            { label: 'History', to: '/history' },
+          ]
+        : mode === 'tournament_live'
+          ? [
+              { label: 'Tonight', to: '/today' },
+              { label: 'Schedule', to: '/schedule' },
+              { label: 'Standings', to: '/standings' },
+              { label: 'Bracket', to: '/bracket' },
+              { label: 'History', to: '/history' },
+            ]
+          : [
+              { label: 'Home', to: '/' },
+              { label: 'History', to: '/history' },
+              { label: 'Fundraisers', to: '/host-year' },
+            ],
+    mobileBottomNav: mode === 'fundraising'
+      ? offlineSiteMode.mobileBottomNav
+      : [
+          { label: 'Home', to: '/' },
+          { label: mode === 'tournament_live' ? 'Tonight' : 'Schedule', to: mode === 'tournament_live' ? '/today' : '/schedule' },
+          { label: 'History', to: '/history' },
+          { label: 'More', to: null },
+        ],
+  }
+
+  const liveGame = makeGame('g-live', 'live', 'Class of 2006', 'Class of 2017', 48, 51)
+  const unscoredOne = makeGame('g-sched-1', 'scheduled', 'Class of 2012', 'Class of 2015', null, null)
+  const unscoredTwo = makeGame('g-sched-2', 'scheduled', 'Class of 2018', 'Class of 2020', null, null)
+
+  return {
+    siteMode: baseMode,
+    tournament,
+    upcomingOrLiveTournament: tournament,
+    latestResultsTournament: null,
+    hostYear: mode === 'fundraising' ? hostYearPayload : null,
+    schedulePreview: mode === 'schedule_ready' ? [unscoredOne, unscoredTwo] : [],
+    liveGames: mode === 'tournament_live' ? [liveGame] : [],
+    todayGames: mode === 'tournament_live' ? [liveGame, unscoredOne, unscoredTwo] : [],
+    gameDayNote: mode === 'tournament_live'
+      ? {
+          id: 'note-1',
+          tournamentId: '2027',
+          date: '2027-06-28',
+          active: true,
+          hostClass: null,
+          foodMenu: null,
+          announcement: 'Doors open at 5:30 PM.',
+          sponsorShoutout: null,
+          hostSpotlight: { hostClassLabel: 'Class of 2017' },
+          menuItems: [{ name: 'BBQ Chicken Plate', price: '$12', available: true }],
+        }
+      : null,
+    alerts: mode === 'tournament_live' || mode === 'schedule_ready'
+      ? [
+          {
+            id: 'alert-1',
+            tournamentId: '2027',
+            severity: 'warning',
+            title: 'Parking notice',
+            message: 'Use the west campus lot for evening tip-offs.',
+            active: true,
+            startsAt: null,
+            expiresAt: null,
+          },
+        ]
+      : [],
+    championRecords: mode === 'tournament_recap'
+      ? [
+          {
+            id: 'champ-2027',
+            tournamentId: '2027',
+            year: 2027,
+            editionLabel: '2027 Maroon',
+            label: '2027 Maroon',
+            bracket: 'maroon',
+            championLabel: 'Class of 2017',
+            championKey: '17',
+            championComponents: ['17'],
+            creditedClasses: [],
+            runnerUpLabel: 'Class of 2016',
+            runnerUpKey: '16',
+            score: '72-68',
+            source: 'FDAA',
+            sourceUrl: null,
+            notes: null,
+            status: 'completed',
+            primary: true,
+            position: 1,
+          },
+        ]
+      : [],
+    latestNews: [],
+    predictionPolls: [],
+  }
+}
+
+async function mockApiForMode(page: Page, mode: SiteModeName, delayMs = 0) {
+  const payload = buildHomePayload(mode)
+
+  await page.route('**/health', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      contentType: 'text/plain',
+      body: 'ok',
+    }),
+  )
+  await page.route('**/api/v1/public/home*', async (route) => {
+    if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs))
+    await route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      json: payload,
+    })
+  })
+  await page.route('**/api/v1/public/site-mode*', async (route) => {
+    if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs))
+    await route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      json: { siteMode: payload.siteMode, alerts: payload.alerts },
+    })
+  })
+  await page.route('**/api/v1/public/schedule*', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      json: { tournament: null, games: [], teams: [], divisions: [], phases: [] },
+    }),
+  )
+  await page.route('**/api/v1/public/standings*', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      json: { tournament: null, standings: [], divisions: [], divisionStandings: [], scoreCoverage: { scoredGames: 0, totalGames: 0, percent: 0 } },
+    }),
+  )
+  await page.route('**/api/v1/public/today*', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      json: {
+        tournament: null,
+        date: '2026-12-09',
+        scheduledDates: [],
+        requestedDate: '2026-12-09',
+        resolvedDate: '2026-12-09',
+        nextScheduledDate: null,
+        isRestDay: true,
+        games: [],
+        linkedCampaignEvents: [],
+        sponsors: [],
+        lastUpdatedAt: null,
+        alerts: [],
+        gameDayNote: null,
+        updates: [],
+        predictionPolls: [],
+      },
+    }),
+  )
+  await page.route('**/api/v1/public/bracket*', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      json: { tournament: null, divisions: [] },
+    }),
+  )
+}
+
+const ALL_MODES: SiteModeName[] = ['fundraising', 'schedule_ready', 'tournament_live', 'tournament_recap']
+
+test.describe('Phone home layout, overflow, CLS, and off-season states (390x844)', () => {
+  for (const mode of ALL_MODES) {
+    test(`home renders with zero horizontal overflow and CLS < 0.1 in ${mode} mode`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport: MOBILE_VIEWPORT })
+      const page = await context.newPage()
+      const { pageErrors, consoleErrors } = attachErrorCollectors(page)
+
+      await page.addInitScript(() => {
+        const w = window as Window & { __cls?: number; __clsEntries?: Array<{ value: number; sources: string[] }> }
+        w.__cls = 0
+        w.__clsEntries = []
+        try {
+          new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              const shift = entry as PerformanceEntry & {
+                hadRecentInput?: boolean
+                value?: number
+                sources?: Array<{ node?: Element | null }>
+              }
+              if (!shift.hadRecentInput && typeof shift.value === 'number') {
+                w.__cls = (w.__cls || 0) + shift.value
+                w.__clsEntries?.push({
+                  value: shift.value,
+                  sources: (shift.sources || []).map((s) => {
+                    const n = s.node
+                    return n ? `${String(n.nodeName || '').toLowerCase()}.${String((n as Element).className || '').trim()}` : 'null'
+                  }),
+                })
+              }
+            }
+          }).observe({ type: 'layout-shift', buffered: true })
+        } catch {
+          // Layout shift API unsupported
+        }
+      })
+
+      await mockApiForMode(page, mode, 150)
+      await page.goto('/', { waitUntil: 'domcontentloaded' })
+
+      if (mode === 'fundraising') {
+        await expect(page.getByRole('heading', { name: 'Class of 2017 Host Year' })).toBeVisible()
+        await expect(page.locator('.host-hero-card .btn.primary')).toHaveCount(1)
+        await expect(page.getByText('1 post')).toBeVisible()
+        const meterTop = await page.locator('.host-meter-panel').evaluate((el) => el.getBoundingClientRect().top)
+        expect(meterTop, 'Fundraising meter top should sit inside the first 390x844 screen').toBeLessThan(740)
+        await expect(page.locator('.host-meter-panel.host-meter--filled')).toBeVisible()
+      } else if (mode === 'schedule_ready') {
+        await expect(page.getByRole('heading', { name: /2027 Tournament Schedule/i })).toBeVisible()
+      } else if (mode === 'tournament_live') {
+        await expect(page.getByRole('heading', { name: 'The Jungle Scoreboard' })).toBeVisible()
+        await expect(page.locator('.broadcast-game')).toHaveCount(3)
+      } else {
+        await expect(page.getByRole('heading', { name: 'From tip-off to the trophy' })).toBeVisible()
+      }
+
+      // Let any late layout settles flush before measuring CLS and overflow.
+      await page.waitForTimeout(200)
+
+      const metrics = await page.evaluate(() => ({
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+        cls: (window as Window & { __cls?: number }).__cls ?? 0,
+        entries: (window as Window & { __clsEntries?: unknown[] }).__clsEntries ?? [],
+      }))
+
+      expect(metrics.overflow, `horizontal overflow in ${mode} mode`).toBeLessThanOrEqual(1)
+      expect(metrics.cls, `CLS in ${mode} mode (${JSON.stringify(metrics.entries)})`).toBeLessThan(0.1)
+      expect(pageErrors, `page errors in ${mode} mode`).toEqual([])
+      expect(consoleErrors, `console errors in ${mode} mode`).toEqual([])
+      await context.close()
+    })
+  }
+
+  test('off-season routes render clean alumni empty states with zero overflow at 390x844', async ({ browser }) => {
+    const context = await browser.newContext({ viewport: MOBILE_VIEWPORT })
+    const page = await context.newPage()
+    const { pageErrors, consoleErrors } = attachErrorCollectors(page)
+
+    await mockApiForMode(page, 'fundraising')
+
+    const routes = [
+      { path: '/schedule', heading: /schedule hasn’t been published yet/i },
+      { path: '/standings', heading: /Division standings aren’t posted yet/i },
+      { path: '/today', heading: /Tonight at The Jungle isn’t active yet/i },
+      { path: '/bracket', heading: /Playoff bracket isn’t published yet/i },
+    ]
+
+    for (const { path, heading } of routes) {
+      await page.goto(path, { waitUntil: 'domcontentloaded' })
+      await expect(page.getByRole('heading', { name: heading })).toBeVisible()
+      await expect(page.getByRole('link', { name: /Back to Host Year/i })).toBeVisible()
+      await expect(page.getByRole('link', { name: /Tournament History/i })).toBeVisible()
+      await expect(page.locator('main')).not.toContainText(/Clear filters|recompute job|Pool score coverage|Assign teams/i)
+
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      expect(overflow, `horizontal overflow on ${path}`).toBeLessThanOrEqual(1)
+    }
+
+    expect(pageErrors).toEqual([])
+    expect(consoleErrors).toEqual([])
+    await context.close()
+  })
+})

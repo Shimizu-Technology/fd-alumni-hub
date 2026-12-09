@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { HardwoodCourtMeter } from '../HardwoodCourtMeter'
 
@@ -27,8 +27,45 @@ it('draws the proportional fill and exposes the raised amount and remaining fund
   expect(bar.firstElementChild).toHaveStyle({ transform: 'scaleX(0.42)' })
   expect(container.querySelector('.host-meter-court-fill')).toHaveStyle({ clipPath: 'inset(0 58% 0 0)' })
   expect(container.querySelector('.host-meter--motion')).toBeNull()
+  expect(container.querySelector('.host-meter--filled')).not.toBeNull()
   expect(screen.getByText('$5,800 remaining toward the host-year goal.')).toBeInTheDocument()
   expect(screen.getByText(/^Updated/)).toBeInTheDocument()
+})
+
+it('keeps the dollar headline visible and triggers the fill when scrolled into view', () => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  let observerCallback: IntersectionObserverCallback | null = null
+  const disconnect = vi.fn()
+  class MockIntersectionObserver {
+    constructor(cb: IntersectionObserverCallback) {
+      observerCallback = cb
+    }
+    observe() {}
+    unobserve() {}
+    disconnect() { disconnect() }
+  }
+  vi.stubGlobal('IntersectionObserver', MockIntersectionObserver)
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
+    cb(0)
+    return 1
+  })
+  vi.stubGlobal('cancelAnimationFrame', vi.fn())
+
+  const { container } = render(<HardwoodCourtMeter meter={meter} />)
+  expect(screen.getByRole('heading', { name: 'Raised $4,200 of $10,000' })).toBeInTheDocument()
+  expect(container.querySelector('.host-meter--motion')).not.toBeNull()
+  expect(container.querySelector('.host-meter--filled')).toBeNull()
+  expect(screen.getByRole('progressbar').firstElementChild).toHaveStyle({ transform: 'scaleX(0)' })
+  expect(container.querySelector('.host-meter-court-fill')).toHaveStyle({ clipPath: 'inset(0 100% 0 0)' })
+
+  act(() => {
+    observerCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
+  })
+
+  expect(disconnect).toHaveBeenCalledTimes(1)
+  expect(container.querySelector('.host-meter--filled')).not.toBeNull()
+  expect(screen.getByRole('progressbar').firstElementChild).toHaveStyle({ transform: 'scaleX(0.42)' })
+  expect(container.querySelector('.host-meter-court-fill')).toHaveStyle({ clipPath: 'inset(0 58% 0 0)' })
 })
 
 it('clamps an over-goal fill and keeps the actual total visible', () => {

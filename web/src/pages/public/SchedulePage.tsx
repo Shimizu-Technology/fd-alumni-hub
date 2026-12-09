@@ -9,9 +9,12 @@ import { DEFAULT_GAME_VENUE, gameResultLabel } from '../../lib/games'
 import { externalHref, numericSearchParam } from '../../lib/urls'
 import type { Game, TeamSummary } from '../../lib/types'
 import { EmptyState, LoadingState, PageHeader, Panel, SectionUnavailable, StatusBadge } from '../../components/ui'
+import { OffSeasonEmptyState } from '../../components/OffSeasonEmptyState'
 import { IconArrowRight, IconExternal } from '../../components/Icons'
+import { useSiteMode } from '../../contexts/SiteModeContext'
 
 export function SchedulePage() {
+  const { siteMode, siteModeResolved } = useSiteMode()
   const [year] = useState(() => numericSearchParam('year'))
   const [division, setDivision] = useState('')
   const [phase, setPhase] = useState('')
@@ -25,6 +28,8 @@ export function SchedulePage() {
   const data = rawData?.queryKey === queryKey ? rawData.payload : null
   const filterOptions = rawData?.payload || null
   const grouped = useMemo(() => groupGamesByDay(data?.games || []), [data?.games])
+  const isOffSeason = (!year && siteModeResolved && siteMode.mode === 'fundraising' && !siteMode.schedulePublished && (data?.games.length ?? 0) === 0)
+    || Boolean(data && !data.tournament && data.games.length === 0)
 
   return (
     <div className="page-stack schedule-page">
@@ -33,22 +38,28 @@ export function SchedulePage() {
         title="Tournament schedule"
         description="Game times are shown for Guam. Ticket and stream buttons route to partner platforms when links are available."
         actions={
-          <>
-            <Link className="btn secondary" to="/bracket">Playoff bracket <IconArrowRight /></Link>
+          isOffSeason ? (
             <Link className="btn secondary" to="/info">Rules and ticket info</Link>
-          </>
+          ) : (
+            <>
+              <Link className="btn secondary" to="/bracket">Playoff bracket <IconArrowRight /></Link>
+              <Link className="btn secondary" to="/info">Rules and ticket info</Link>
+            </>
+          )
         }
       />
 
-      <Panel className="watch-hero today-schedule-callout compact-callout">
-        <div>
-          <h2>Today at The Jungle</h2>
-          <p>Game-day notes, roster details, live links, and fan predictions.</p>
-        </div>
-        <Link className="btn primary" to="/today">Open Today <IconArrowRight /></Link>
-      </Panel>
+      {!isOffSeason && (
+        <Panel className="watch-hero today-schedule-callout compact-callout">
+          <div>
+            <h2>Today at The Jungle</h2>
+            <p>Game-day notes, roster details, live links, and fan predictions.</p>
+          </div>
+          <Link className="btn primary" to="/today">Open Today <IconArrowRight /></Link>
+        </Panel>
+      )}
 
-      {filterOptions && (
+      {!isOffSeason && filterOptions && (
         <Panel className="toolbar-panel schedule-filter-panel">
           <label><span>Team entry</span><select value={teamId} onChange={(event) => setTeamId(event.target.value)}><option value="">All team entries</option>{filterOptions.teams.map((team) => <option key={team.id} value={team.id}>{team.displayName}</option>)}</select></label>
           <label><span>Division</span><select value={division} onChange={(event) => setDivision(event.target.value)}><option value="">All divisions</option>{filterOptions.divisions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
@@ -57,7 +68,12 @@ export function SchedulePage() {
         </Panel>
       )}
 
-      {loading && !data ? (
+      {isOffSeason ? (
+        <OffSeasonEmptyState
+          title="The tournament schedule hasn’t been published yet"
+          description="Game dates, tip-off times, and division matchups will appear here as soon as organizers publish the season schedule."
+        />
+      ) : loading && !data ? (
         <LoadingState label="Loading tournament schedule" />
       ) : error && !data ? (
         <SectionUnavailable
@@ -82,7 +98,7 @@ export function SchedulePage() {
           )}
 
           {grouped.length === 0 ? (
-            <EmptyState title="No games match this view" description="Clear filters or check back once organizers load the next schedule." />
+            <EmptyState title="No games match this view" description="Try another team, division, or phase to see scheduled games." />
           ) : (
             grouped.map(([day, games]) => (
               <section className="day-section" key={day} id={dayAnchorId(day)}>

@@ -7,8 +7,11 @@ import { useAsync } from '../../lib/hooks'
 import { numericSearchParam } from '../../lib/urls'
 import type { DivisionStandingsGroup, Standing } from '../../lib/types'
 import { EmptyState, LoadingState, PageHeader, Panel, SectionUnavailable, StatCard } from '../../components/ui'
+import { OffSeasonEmptyState } from '../../components/OffSeasonEmptyState'
+import { useSiteMode } from '../../contexts/SiteModeContext'
 
 export function StandingsPage() {
+  const { siteMode, siteModeResolved } = useSiteMode()
   const [year] = useState(() => numericSearchParam('year'))
   const [division, setDivision] = useState('')
   const [teamId, setTeamId] = useState(() => new URLSearchParams(window.location.search).get('teamId') || '')
@@ -39,6 +42,8 @@ export function StandingsPage() {
 
   const scoredPoolGames = data?.scoreCoverage.scoredPoolGames ?? data?.scoreCoverage.scoredGames ?? 0
   const totalPoolGames = data?.scoreCoverage.totalPoolGames ?? data?.scoreCoverage.totalGames ?? 0
+  const isOffSeason = (!year && siteModeResolved && siteMode.mode === 'fundraising' && !siteMode.schedulePublished && (data?.standings.length ?? 0) === 0)
+    || Boolean(data && !data.tournament && data.standings.length === 0 && !(data.divisionStandings?.length))
 
   return (
     <div className="page-stack">
@@ -48,7 +53,7 @@ export function StandingsPage() {
         description="Pool play records update from final scores entered by tournament staff. Rankings reset at #1 inside each division."
       />
 
-      {filterOptions && (
+      {!isOffSeason && filterOptions && (
         <Panel className="toolbar-panel standings-filter-panel">
           <label><span>Team entry</span><select value={teamId} onChange={(event) => setTeamId(event.target.value)}><option value="">All team entries</option>{filterOptions.standings.map((standing) => <option key={standing.team.id} value={standing.team.id}>{standing.team.displayName}</option>)}</select></label>
           <label><span>Division</span><select value={division} onChange={(event) => setDivision(event.target.value)}><option value="">All divisions</option>{filterOptions.divisions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
@@ -56,7 +61,12 @@ export function StandingsPage() {
         </Panel>
       )}
 
-      {loading && !data ? (
+      {isOffSeason ? (
+        <OffSeasonEmptyState
+          title="Division standings aren’t posted yet"
+          description="Pool play records and division rankings will appear here once the tournament schedule is published and games go final."
+        />
+      ) : loading && !data ? (
         <LoadingState label="Loading standings" />
       ) : error && !data ? (
         <SectionUnavailable
@@ -80,7 +90,7 @@ export function StandingsPage() {
           </div>
 
           {!data?.standings.length ? (
-            <EmptyState title="No standings yet" description="Standings appear after pool games have final scores and the recompute job has run." />
+            <EmptyState title="No standings yet" description="Standings update after pool games go final." />
           ) : !filteredStandings.length ? (
             <EmptyState title="No standings match this filter" description="Clear filters to see more classes." />
           ) : divisionGroups.length > 0 ? (
@@ -98,7 +108,7 @@ export function StandingsPage() {
                     <span>{group.standings.length} {group.standings.length === 1 ? 'team' : 'teams'}</span>
                   </div>
                   {group.standings.length === 0 ? (
-                    <EmptyState title={`No ${group.division.name} standings yet`} description="Assign teams to this division and enter final pool scores." />
+                    <EmptyState title={`No ${group.division.name} standings yet`} description="Standings update after pool games in this division go final." />
                   ) : (
                     <StandingsList standings={group.standings} showDivisionColumn={false} labelledBy={headingId} />
                   )}

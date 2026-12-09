@@ -9,6 +9,7 @@ type Payload = { siteMode: SiteMode; alerts?: TournamentAlert[] }
 
 const SiteModeContext = createContext({
   siteMode: offlineSiteMode,
+  siteModeResolved: false,
   alerts: [] as TournamentAlert[],
   acceptSiteMode: (_payload: Payload) => {},
   homeAlertsInline: false,
@@ -57,7 +58,7 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
   }, [acceptSiteMode, status])
 
   return (
-    <SiteModeContext.Provider value={{ siteMode: resolved || offlineSiteMode, alerts, acceptSiteMode, homeAlertsInline, setHomeAlertsInline }}>
+    <SiteModeContext.Provider value={{ siteMode: resolved || offlineSiteMode, siteModeResolved: Boolean(resolved), alerts, acceptSiteMode, homeAlertsInline, setHomeAlertsInline }}>
       {children}
     </SiteModeContext.Provider>
   )

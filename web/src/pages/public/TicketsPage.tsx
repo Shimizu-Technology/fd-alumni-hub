@@ -119,7 +119,7 @@ export function TicketsPage() {
             <a className="btn primary" href={allTicketsHref} target="_blank" rel="noreferrer">
               <IconTicket size={16} /> Buy on HåfaPass <IconExternal size={14} />
             </a>
-          ) : isFundraisingOnly ? (
+          ) : isFundraisingOnly || (siteMode.mode === 'fundraising' && !siteMode.schedulePublished) ? (
             <Link className="btn secondary" to="/">
               Back to Host Year <IconArrowRight size={15} />
             </Link>

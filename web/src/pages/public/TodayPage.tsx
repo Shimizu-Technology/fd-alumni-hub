@@ -9,6 +9,7 @@ import { safeHttpsHref, safePublicImageHref } from '../../lib/urls'
 import { readOrCreateVoterToken } from '../../lib/voter'
 import type { Game, PredictionPoll, RosterEntry, TonightPayload } from '../../lib/types'
 import { EmptyState, LoadingState, PageHeader, Panel, SectionUnavailable, StatusBadge } from '../../components/ui'
+import { OffSeasonEmptyState } from '../../components/OffSeasonEmptyState'
 import { IconArrowRight, IconExternal } from '../../components/Icons'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { PredictionPollCard } from '../../components/PredictionPollCard'
@@ -18,7 +19,7 @@ import { PhotoGallery } from '../../components/PhotoGallery'
 const todayRefreshIntervalMs = 10_000
 
 export function TodayPage() {
-  const { alerts: layoutAlerts } = useSiteMode()
+  const { siteMode, siteModeResolved, alerts: layoutAlerts } = useSiteMode()
   const [search, setSearch] = useSearchParams()
   const date = search.get('date') || ''
   const year = search.get('year')
@@ -75,21 +76,51 @@ export function TodayPage() {
     }
   }
 
+  const hasExplicitOverride = Boolean(year || tournamentId)
+  const isEmptyUnpublishedPayload = Boolean(
+    data
+    && !hasExplicitOverride
+    && !siteMode.schedulePublished
+    && !data.tournament
+    && data.games.length === 0
+    && (data.scheduledDates?.length ?? 0) === 0
+    && !data.gameDayNote
+    && data.predictionPolls.length === 0
+    && (data.updates?.length ?? 0) === 0
+    && (data.alerts?.length ?? 0) === 0,
+  )
+  const isOffSeason = (
+    !hasExplicitOverride
+    && siteModeResolved
+    && siteMode.mode === 'fundraising'
+    && !siteMode.schedulePublished
+    && (data?.games.length ?? 0) === 0
+    && !data?.gameDayNote
+    && (data?.predictionPolls.length ?? 0) === 0
+  ) || isEmptyUnpublishedPayload
+
   return (
     <div className="page-stack today-page">
       <PageHeader
         title="Tonight at The Jungle"
-        description={data?.date ? `${formatGuamDate(data.date, { weekday: 'long' })} · Guam time` : 'Game-night guide · Guam time'}
-        actions={<Link className="btn secondary" to="/schedule">Full schedule <IconArrowRight /></Link>}
+        description={!isOffSeason && data?.date ? `${formatGuamDate(data.date, { weekday: 'long' })} · Guam time` : 'Game-night guide · Guam time'}
+        actions={isOffSeason ? undefined : <Link className="btn secondary" to="/schedule">Full schedule <IconArrowRight /></Link>}
       />
-      <div className="today-date-nav">
-        <GameNightDates dates={currentSeason?.payload.scheduledDates || []} selected={selectedDate} today={today} onSelect={changeDate} />
-        <details className="today-other-date">
-          <summary>Other date</summary>
-          <label>Guam date <input type="date" value={selectedDate} onChange={(event) => changeDate(event.target.value)} /></label>
-        </details>
-      </div>
-      {!data ? (
+      {!isOffSeason && (
+        <div className="today-date-nav">
+          <GameNightDates dates={currentSeason?.payload.scheduledDates || []} selected={selectedDate} today={today} onSelect={changeDate} />
+          <details className="today-other-date">
+            <summary>Other date</summary>
+            <label>Guam date <input type="date" value={selectedDate} onChange={(event) => changeDate(event.target.value)} /></label>
+          </details>
+        </div>
+      )}
+      {isOffSeason ? (
+        <OffSeasonEmptyState
+          title="Tonight at The Jungle isn’t active yet"
+          description="Game-night matchups, live scores, food menus, and fan predictions will appear here once the tournament schedule is published."
+        />
+      ) : !data ? (
         error && !loading ? <SectionUnavailable title="The nightly guide is unavailable" onRetry={reload} /> : <LoadingState label="Loading Tonight at The Jungle" />
       ) : (
         <>
