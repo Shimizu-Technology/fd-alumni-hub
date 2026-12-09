@@ -111,19 +111,41 @@ it('leads live mode with the deduplicated scoreboard and Tonight at The Jungle',
   expect(screen.queryByText('Raised $4,200 of $30,000')).toBeNull()
 })
 
-it('shows recap champions, class search and the optional handoff banner', async () => {
+it('shows recap champions with archive link, class search and the optional handoff banner', async () => {
   const record = staticChampionRecords().find((champion) => champion.championLabel)!
   const fetch = mockHome('tournament_recap', { championRecords: [record] })
   const payload = await api.publicHome()
   fetch.mockResolvedValue({ ...payload, siteMode: { ...payload.siteMode, recap: {
     headline: 'From tip-off to the trophy', summary: 'A season to remember.', handoffBannerEnabled: true,
   } } })
-  open()
+  const { container } = render(<MemoryRouter><HomePage /></MemoryRouter>)
   expect(await screen.findByRole('heading', { name: 'From tip-off to the trophy' })).toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Champions' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /2090 season archive/i })).toHaveAttribute('href', '/history/2090')
   expect(screen.getByRole('region', { name: 'Find Your Class' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Meet the host class' })).toHaveAttribute('href', '/host-year/alumni-host-year')
   expect(screen.queryByRole('heading', { name: 'The Jungle Scoreboard' })).toBeNull()
+  expect(container.querySelectorAll('.eyebrow')).toHaveLength(0)
+})
+
+it('renders a Season Archive & Highlights fallback in tournament_recap mode when no champion records exist', async () => {
+  const fetch = mockHome('tournament_recap', { championRecords: [] })
+  const payload = await api.publicHome()
+  fetch.mockResolvedValue({
+    ...payload,
+    siteMode: {
+      ...payload.siteMode,
+      recap: { headline: '2090 Tournament Recap', summary: null, handoffBannerEnabled: false },
+    },
+  })
+  open()
+
+  expect(await screen.findByRole('heading', { name: '2090 Tournament Recap' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: '2090 Season Archive' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /2090 Season Archive/i })).toHaveAttribute('href', '/history/2090')
+  expect(screen.getByRole('link', { name: /Tournament History/i })).toHaveAttribute('href', '/history')
+  expect(screen.getByRole('link', { name: /Photo Gallery/i })).toHaveAttribute('href', '/gallery')
+  expect(screen.queryByText(/admin|publish|enter champion/i)).toBeNull()
 })
 
 it('offers the static champions archive when the API is unreachable', async () => {

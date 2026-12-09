@@ -70,15 +70,15 @@ h1, h2, h3, .brand strong, .btn, .stat-card strong { font-family: "Plus Jakarta 
 .public-brand > span:last-child { min-width: 0; }
 .brand small { display: block; color: rgba(255,255,255,.62); font-weight: 800; font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; }
 .public-brand strong { display: block; color: #fff; letter-spacing: -.03em; white-space: nowrap; }
-.brand-crest { display: grid; place-items: center; width: 2.8rem; height: 2.8rem; border-radius: .9rem; background: #fff; box-shadow: 0 10px 24px rgba(0,0,0,.16); overflow: hidden; flex: 0 0 auto; }
+.brand-crest { display: grid; place-items: center; width: 2.8rem; height: 2.8rem; border-radius: .9rem; background: #fff; box-shadow: none; overflow: hidden; flex: 0 0 auto; }
 .brand-crest img { width: 2.35rem; height: 2.35rem; object-fit: contain; }
-.brand-mark { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 1rem; color: #fff; background: linear-gradient(135deg, var(--fd-maroon), var(--fd-maroon-900)); box-shadow: 0 12px 30px rgba(111,29,53,.22); font-weight: 900; letter-spacing: -.04em; }
+.brand-mark { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 1rem; color: #fff; background: linear-gradient(135deg, var(--fd-maroon), var(--fd-maroon-900)); box-shadow: none; font-weight: 900; letter-spacing: -.04em; }
 .desktop-nav { min-width: 0; display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .18rem; align-items: center; }
 .desktop-nav a, .admin-link { flex: 0 0 auto; padding: .58rem .78rem; border-radius: 999px; color: rgba(255,255,255,.76); font-weight: 800; font-size: .94rem; white-space: nowrap; }
 .desktop-nav a.active, .desktop-nav a:hover, .admin-link:hover { color: #fff; background: rgba(255,255,255,.12); }
 .header-actions { justify-self: end; display: flex; align-items: center; gap: .5rem; }
 .admin-link { display: inline-flex; gap: .35rem; align-items: center; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.07); }
-.icon-button { border: 0; background: #fff; border-radius: .85rem; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; color: var(--fd-maroon); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; }
+.icon-button { border: 1px solid var(--line); background: #fff; border-radius: .85rem; width: 2.75rem; height: 2.75rem; display: grid; place-items: center; color: var(--fd-maroon); box-shadow: none; cursor: pointer; }
 .mobile-only { display: none; }
 .menu-button { width: auto; min-width: 2.75rem; padding: 0 .82rem; grid-auto-flow: column; gap: .42rem; font-weight: 900; }
 .menu-button span { font-size: .88rem; }
@@ -102,7 +102,7 @@ h1, h2, h3, .brand strong, .btn, .stat-card strong { font-family: "Plus Jakarta 
 
 .page-stack { display: grid; gap: 1.1rem; }
 .page-header { display: flex; gap: 1rem; justify-content: space-between; align-items: end; margin-bottom: .25rem; }
-.site-shell .page-header { padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid rgba(232,220,213,.9); border-radius: 1.35rem; background: rgba(255,253,249,.96); box-shadow: 0 18px 44px rgba(66,16,31,.08); }
+.site-shell .page-header { padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid rgba(232,220,213,.9); border-radius: 1.35rem; background: rgba(255,253,249,.96); box-shadow: none; }
 .page-header h1 { margin: 0; font-size: clamp(2rem, 4.5vw, 3.75rem); line-height: .98; letter-spacing: -.065em; max-width: 800px; color: var(--ink); }
 .page-header p { color: var(--muted); max-width: 760px; font-size: 1.05rem; line-height: 1.58; }
 .site-shell .page-header h1 { color: var(--ink); }
@@ -111,7 +111,7 @@ h1, h2, h3, .brand strong, .btn, .stat-card strong { font-family: "Plus Jakarta 
 .eyebrow { margin: 0 0 .75rem; color: var(--fd-maroon); text-transform: uppercase; letter-spacing: .14em; font-weight: 900; font-size: .78rem; }
 .site-shell .page-header .eyebrow { color: var(--fd-maroon); }
 
-.hero-card { position: relative; overflow: hidden; display: grid; grid-template-columns: 1fr; gap: clamp(1rem, 3vw, 1.35rem); padding: clamp(1.45rem, 4vw, 3rem); border-radius: 1.55rem; background: linear-gradient(135deg, #fffdf9, #fff7e7); color: var(--ink); border: 1px solid rgba(255,255,255,.78); box-shadow: 0 24px 70px rgba(33,21,24,.16); }
+.hero-card { position: relative; overflow: hidden; display: grid; grid-template-columns: 1fr; gap: clamp(1rem, 3vw, 1.35rem); padding: clamp(1.45rem, 4vw, 3rem); border-radius: 1.55rem; background: linear-gradient(135deg, #fffdf9, #fff7e7); color: var(--ink); border: 1px solid rgba(255,255,255,.78); box-shadow: none; }
 .hero-card::after {
   content: "";
   position: absolute;
@@ -129,7 +129,7 @@ h1, h2, h3, .brand strong, .btn, .stat-card strong { font-family: "Plus Jakarta 
 .hero-text p:not(.eyebrow) { color: var(--muted); max-width: 760px; line-height: 1.62; font-size: 1.08rem; }
 .hero-card .eyebrow { color: var(--fd-maroon); }
 .hero-actions { display: flex; gap: .7rem; flex-wrap: wrap; margin-top: 1.25rem; }
-.hero-panel { position: relative; z-index: 1; display: grid; grid-template-columns: auto minmax(11rem, auto) minmax(9rem, 1fr) 1px minmax(14rem, 1.2fr); gap: .85rem 1rem; align-items: center; padding: .95rem 1rem; border-radius: 1.05rem; background: rgba(255,255,255,.82); border: 1px solid rgba(200,155,60,.38); color: var(--ink); box-shadow: 0 12px 34px rgba(66,16,31,.08); }
+.hero-panel { position: relative; z-index: 1; display: grid; grid-template-columns: auto minmax(11rem, auto) minmax(9rem, 1fr) 1px minmax(14rem, 1.2fr); gap: .85rem 1rem; align-items: center; padding: .95rem 1rem; border-radius: 1.05rem; background: rgba(255,255,255,.82); border: 1px solid rgba(200,155,60,.38); color: var(--ink); box-shadow: none; }
 .hero-panel.host-countdown-panel { grid-template-columns: auto minmax(13.5rem, auto) 1px minmax(14rem, 1fr); }
 .hero-panel.host-countdown-panel .host-hero-thumb { grid-column: 1 / -1; margin-bottom: 0; }
 .hero-panel span { text-transform: uppercase; letter-spacing: .12em; color: var(--fd-maroon); font-weight: 900; font-size: .72rem; }
@@ -138,14 +138,14 @@ h1, h2, h3, .brand strong, .btn, .stat-card strong { font-family: "Plus Jakarta 
 .hero-panel-rule { width: 1px; height: 100%; min-height: 2.5rem; background: var(--line); }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; border: 0; border-radius: 999px; padding: .76rem 1rem; font-weight: 900; cursor: pointer; min-height: 44px; }
-.btn.primary { background: var(--fd-gold); color: #251500; box-shadow: 0 10px 22px rgba(200,155,60,.22); }
+.btn.primary { background: var(--fd-gold); color: #251500; box-shadow: none; }
 .btn.secondary { background: #fff; color: var(--fd-maroon); border: 1px solid var(--line); }
 .btn.ghost { background: rgba(255,255,255,.12); color: #fff; border: 1px solid rgba(255,255,255,.24); }
 .btn.danger { background: #fff0f0; color: var(--danger); border: 1px solid #f0c5c5; }
 .btn.small { min-height: 44px; padding: .48rem .7rem; font-size: .84rem; }
 button:disabled { opacity: .62; cursor: progress; }
 
-.panel, .state-card, .stat-card { background: var(--surface); border: 1px solid var(--line); border-radius: 1.25rem; box-shadow: 0 14px 36px rgba(66,16,31,.06); }
+.panel, .state-card, .stat-card { background: var(--surface); border: 1px solid var(--line); border-radius: 1.25rem; box-shadow: none; }
 .panel { padding: clamp(1rem, 2.3vw, 1.45rem); }
 .state-card { padding: 2rem; text-align: center; color: var(--muted); display: grid; place-items: center; gap: .6rem; }
 .state-card h2 { margin: 0; color: var(--ink); }
@@ -221,7 +221,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 
 .day-section h2 { margin: .5rem 0 .9rem; color: var(--fd-maroon); letter-spacing: -.04em; }
 .game-card-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .9rem; }
-.game-card { padding: 1rem; border-radius: 1.35rem; background: #fff; border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(66,16,31,.07); display: grid; gap: .9rem; }
+.game-card { padding: 1rem; border-radius: 1.35rem; background: #fff; border: 1px solid var(--line); box-shadow: none; display: grid; gap: .9rem; }
 .game-card-top, .game-actions, .game-meta { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: space-between; }
 .game-card-top span { color: var(--fd-maroon); font-weight: 900; font-size: .82rem; }
 .matchup { display: grid; gap: .45rem; }
@@ -259,7 +259,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .standing-mobile-card dd { margin: .15rem 0 0; color: var(--ink); font-weight: 950; }
 
 .article-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-.article-card { overflow: hidden; background: #fff; border: 1px solid var(--line); border-radius: 1.35rem; box-shadow: 0 14px 36px rgba(66,16,31,.07); }
+.article-card { overflow: hidden; background: #fff; border: 1px solid var(--line); border-radius: 1.35rem; box-shadow: none; }
 .article-card img, .article-card .image-placeholder, .gallery-card .image-placeholder { width: 100%; aspect-ratio: 16/10; object-fit: cover; background: linear-gradient(135deg, var(--fd-maroon), var(--fd-gold)); color: #fff; display: grid; place-items: center; font-size: 3rem; font-weight: 900; padding: 0; }
 .article-card div { padding: 1rem; display: grid; gap: .45rem; }
 .article-card span, .gallery-card span { color: var(--fd-maroon); font-size: .78rem; text-transform: uppercase; letter-spacing: .08em; font-weight: 900; }
@@ -267,7 +267,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .article-card p, .gallery-card p { color: var(--muted); margin: 0; line-height: 1.5; }
 .article-card small, .gallery-card a { display: inline-flex; align-items: center; gap: .35rem; color: var(--fd-maroon); font-weight: 900; }
 .gallery-grid { columns: 3 18rem; column-gap: 1rem; }
-.gallery-card { break-inside: avoid; margin-bottom: 1rem; overflow: hidden; border: 1px solid var(--line); border-radius: 1.35rem; background: #fff; box-shadow: 0 14px 36px rgba(66,16,31,.07); }
+.gallery-card { break-inside: avoid; margin-bottom: 1rem; overflow: hidden; border: 1px solid var(--line); border-radius: 1.35rem; background: #fff; box-shadow: none; }
 .gallery-card img { width: 100%; object-fit: cover; }
 .gallery-card div { padding: 1rem; display: grid; gap: .45rem; }
 .sponsor-placeholder { text-align: center; padding: 2.5rem; }
@@ -368,7 +368,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .compact-callout { padding-block: .95rem; }
 .schedule-filter-panel { align-items: end; }
 .schedule-day-jump { display: flex; gap: .5rem; overflow-x: auto; padding: .15rem .05rem .45rem; scroll-padding-inline: .5rem; }
-.schedule-day-jump a { flex: 0 0 auto; display: inline-flex; align-items: center; gap: .45rem; min-height: 2.45rem; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--fd-maroon); font-weight: 900; box-shadow: 0 10px 24px rgba(66,16,31,.05); }
+.schedule-day-jump a { flex: 0 0 auto; display: inline-flex; align-items: center; gap: .45rem; min-height: 2.45rem; padding: .55rem .75rem; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--fd-maroon); font-weight: 900; box-shadow: none; }
 .schedule-day-jump span { display: grid; place-items: center; min-width: 1.45rem; height: 1.45rem; border-radius: 999px; background: var(--fd-maroon-50); font-size: .74rem; }
 .game-time-mobile { display: none; }
 .info-hero-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(18rem, .85fr); gap: .9rem; }
@@ -388,7 +388,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .today-brief-card strong { font-size: clamp(1.1rem, 2vw, 1.45rem); line-height: 1.2; }
 .today-brief-card small { color: var(--muted); }
 .today-game-list { display: grid; gap: 1rem; }
-.today-game-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, .72fr); gap: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: 1.2rem; background: #fff; box-shadow: 0 12px 34px rgba(66,16,31,.06); }
+.today-game-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(18rem, .72fr); gap: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: 1.2rem; background: #fff; box-shadow: none; }
 .today-game-card--no-poll { grid-template-columns: 1fr; }
 .today-game-main { display: grid; align-content: start; gap: .75rem; }
 .today-game-main h3 { margin: 0; font-size: clamp(1.35rem, 3vw, 2rem); letter-spacing: -.045em; }
@@ -699,7 +699,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   .site-main { width: min(100% - 1.5rem, 1180px); padding-top: .85rem; }
   .page-stack { gap: .85rem; }
   .brand { gap: .55rem; min-width: 0; }
-  .brand strong { display: block; max-width: 15rem; overflow: hidden; font-size: .98rem; line-height: 1.1; text-overflow: ellipsis; white-space: nowrap; }
+  .brand strong { display: block; line-height: 1.1; white-space: nowrap; }
   .brand-mark, .brand-crest { width: 2.45rem; height: 2.45rem; border-radius: .8rem; flex: 0 0 auto; }
   .brand-crest img { width: 2.05rem; height: 2.05rem; }
   .brand small { display: none; }
@@ -805,7 +805,6 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 @media (max-width: 420px) {
   .menu-button { width: 2.75rem; padding: 0; }
   .menu-button span { display: none; }
-  .brand strong { max-width: 11.5rem; }
 }
 
 /* Static off-season archive */
@@ -830,14 +829,14 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .archive-section-heading h2, .archive-return h2 { margin: .45rem 0 0; color: #42151a; font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif; font-size: clamp(2rem, 4vw, 3rem); }
 .archive-section-heading > p { max-width: 30rem; margin: 0; color: #75615e; line-height: 1.6; }
 .archive-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
-.archive-record { display: grid; grid-template-columns: 4.7rem 1fr; gap: .8rem; min-height: 7rem; padding: 1rem; border: 1px solid #e3d7ce; border-radius: 1rem; background: white; box-shadow: 0 5px 18px rgba(53,24,21,.04); }
+.archive-record { display: grid; grid-template-columns: 4.7rem 1fr; gap: .8rem; min-height: 7rem; padding: 1rem; border: 1px solid #e3d7ce; border-radius: 1rem; background: white; box-shadow: none; }
 .archive-record.cancelled { background: #eee8e3; }
 .archive-record-year { color: #7b2029; font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif; font-size: 1.35rem; font-weight: 900; }
 .archive-record-year small { display: block; margin-top: .2rem; color: #987a55; font-family: inherit; font-size: .65rem; text-transform: uppercase; }
 .archive-record strong { color: #321a18; line-height: 1.25; }
 .archive-record p { margin: .4rem 0 0; color: #796562; font-size: .78rem; line-height: 1.35; }
 .archive-record span { display: inline-block; margin-top: .55rem; padding: .2rem .45rem; border-radius: .4rem; background: #f2e7c9; color: #6f5010; font-size: .72rem; font-weight: 800; }
-.archive-return { margin: 0 auto 4rem; max-width: 70rem; padding: 2.5rem; border-radius: 1.4rem; background: #fff; text-align: center; box-shadow: 0 10px 35px rgba(53,24,21,.08); }
+.archive-return { margin: 0 auto 4rem; max-width: 70rem; padding: 2.5rem; border-radius: 1.4rem; background: #fff; text-align: center; box-shadow: none; }
 .archive-return > p:not(.archive-eyebrow) { max-width: 45rem; margin: 1rem auto 0; color: #75615e; line-height: 1.7; }
 .archive-links { display: flex; justify-content: center; flex-wrap: wrap; gap: .8rem; margin-top: 1.5rem; }
 .archive-links a { padding: .7rem 1rem; border: 1px solid #7b2029; border-radius: 999px; color: #7b2029; font-weight: 800; text-decoration: none; }
@@ -1400,7 +1399,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   padding: 1.5rem;
   border-color: rgba(200, 155, 60, .65);
   background: linear-gradient(135deg, #fff, var(--fd-gold-100));
-  box-shadow: 0 14px 36px rgba(66, 16, 31, .09);
+  box-shadow: none;
 }
 
 .sponsor-card--diamond img {

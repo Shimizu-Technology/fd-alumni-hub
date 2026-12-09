@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { formatGuamDateTime } from '../lib/datetime'
+import { formatGuamDate, formatGuamDateTime } from '../lib/datetime'
+import { formatTournamentWindow, isTentativeDateText } from '../lib/games'
 import { safeHttpsHref } from '../lib/urls'
 import { useMotionOk } from '../hooks/useMotionOk'
 import { HardwoodCourtMeter } from './HardwoodCourtMeter'
@@ -73,9 +74,21 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
   const motionOk = useMotionOk()
   const { campaign, posts, hafapass } = data
   const countdownTarget = campaign.countdownTargetAt
-  const [countdown, setCountdown] = useState<CountdownParts | null>(() => computeCountdown(countdownTarget))
+  const isTentativeDate = isTentativeDateText(campaign.countdownLabel) || isTentativeDateText(campaign.tournament?.name)
+  const tentativeDateWindow = campaign.tournament?.startDate && campaign.tournament?.endDate
+    ? formatTournamentWindow(campaign.tournament)
+    : countdownTarget && Number.isFinite(Date.parse(countdownTarget))
+      ? formatGuamDate(countdownTarget)
+      : 'Dates TBA'
+  const [countdown, setCountdown] = useState<CountdownParts | null>(() => (
+    isTentativeDate ? null : computeCountdown(countdownTarget)
+  ))
 
   useEffect(() => {
+    if (isTentativeDate) {
+      setCountdown(null)
+      return undefined
+    }
     const initial = computeCountdown(countdownTarget)
     setCountdown(initial)
     if (!countdownTarget || !initial || initial.reached) return undefined
@@ -99,7 +112,7 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
 
     scheduleNext()
     return () => window.clearTimeout(timeoutId)
-  }, [countdownTarget])
+  }, [countdownTarget, isTentativeDate])
 
   const upcomingEvents = data.events.filter((event) => !isClosedFundraiser(event))
   const pastEvents = data.events.filter(isClosedFundraiser).reverse()
@@ -145,10 +158,6 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
       <div className={campaign.meter.enabled ? 'host-arena-hero-grid' : 'host-arena-hero-single'}>
         <section className={`hero-card public-hero-card host-hero-card ${motionOk ? 'hero-reveal' : ''}`}>
           <div className="hero-text">
-            <p className="eyebrow">
-              {campaign.hostClass ? `${campaign.hostClass.displayName} · ` : ''}
-              {campaign.tournament ? `${campaign.tournament.year} Host Year` : 'Host Year'}
-            </p>
             <h1>{campaign.title}</h1>
             {campaign.tagline && <p className="host-hero-tagline">{campaign.tagline}</p>}
             {campaign.description && <p className="host-hero-description">{campaign.description}</p>}
@@ -184,7 +193,9 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
               <img className="host-hero-thumb" src={heroImageHref} alt="" />
             )}
             <span>{campaign.countdownLabel || 'Countdown to tip-off'}</span>
-            {countdown ? (
+            {isTentativeDate ? (
+              <strong className="host-countdown-window">{tentativeDateWindow}</strong>
+            ) : countdown ? (
               countdown.reached ? (
                 <strong>Tournament time!</strong>
               ) : (

@@ -82,7 +82,6 @@ export function HardwoodCourtMeter({ meter }: { meter: Extract<HostCampaignMeter
     >
       <div className="host-meter-head">
         <div>
-          <p className="eyebrow">Host-year fundraising goal</p>
           <h2>Raised {raised} of {goal}</h2>
         </div>
         <div className="host-meter-meta">

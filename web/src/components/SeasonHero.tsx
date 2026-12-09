@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { formatGuamDateTime } from '../lib/datetime'
-import { formatTournamentWindow } from '../lib/games'
+import { formatTournamentWindow, isTentativeDateText } from '../lib/games'
 import type { SiteLink, SiteMode } from '../lib/siteMode'
 import type { Tournament } from '../lib/types'
 
@@ -29,20 +29,29 @@ export function SeasonHero({ siteMode, tournament = siteMode.tournament }: {
     ]
   } else if (mode === 'tournament_recap') {
     headline = (sections.recap && recap.headline) || (tournament ? `${tournament.year} Tournament Recap` : 'Tournament Recap')
-    description = sections.recap ? recap.summary : null
+    description = (sections.recap && recap.summary)
+      || (tournament
+        ? `Relive the ${tournament.year} tournament at The Jungle with archived results, photos, and alumni history.`
+        : 'Relive the tournament at The Jungle with archived results, photos, and alumni history.')
     actions = tournament ? [{ label: `View ${tournament.year} recap`, to: `/history/${tournament.year}` }, history] : [history]
   }
 
+  const isTentative = isTentativeDateText(visibleCampaign?.countdownLabel) || isTentativeDateText(tournament?.name)
   const countdownDays = tournament && Math.ceil((Date.parse(`${tournament.startDate}T00:00:00+10:00`) - Date.now()) / 86_400_000)
-  const showCountdown = (mode === 'fundraising' || mode === 'schedule_ready') && countdownDays !== null && countdownDays > 0
+  const showCountdown = !isTentative && (mode === 'fundraising' || mode === 'schedule_ready') && countdownDays !== null && countdownDays > 0
+  const tentativeWindow = isTentative && (mode === 'fundraising' || mode === 'schedule_ready') && tournament
+    ? formatTournamentWindow(tournament)
+    : null
 
   return (
     <section className="hero-card public-hero-card" aria-label="Season overview">
       <div className="hero-text">
-        <p className="eyebrow">FD Alumni Basketball</p>
         <h1>{headline}</h1>
         {description && <p>{description}</p>}
         {showCountdown && <p>{countdownDays} {countdownDays === 1 ? 'day' : 'days'} until tip-off</p>}
+        {tentativeWindow && description !== tentativeWindow && (
+          <p>{visibleCampaign?.countdownLabel ? `${visibleCampaign.countdownLabel}: ` : 'Target dates: '}{tentativeWindow}</p>
+        )}
         <div className="hero-actions">
           {actions.map(({ to, label }, index) => <Link key={to} className={`btn ${index === 0 ? 'primary' : 'secondary'}`} to={to}>{label}</Link>)}
         </div>

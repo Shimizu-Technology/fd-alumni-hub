@@ -67,6 +67,32 @@ describe('PublicLayout', () => {
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: /Site menu/i })).not.toBeInTheDocument()
   })
+
+  it('renders both full and compact mobile header wordmarks while preserving the accessible brand name', () => {
+    vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockReturnValue({
+      status: 'available',
+      isUnavailable: false,
+      isChecking: false,
+      retry: vi.fn(async () => {}),
+      reportUnavailable: vi.fn(),
+      reportAvailable: vi.fn(),
+    })
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route element={<PublicLayout />}>
+            <Route index element={<div>Home Body</div>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    )
+
+    const brandLink = screen.getByRole('link', { name: 'FD Alumni Basketball Hub' })
+    expect(brandLink).toHaveAttribute('href', '/')
+    expect(container.querySelector('.brand-wordmark-full')).toHaveTextContent('FD Alumni Basketball Hub')
+    expect(container.querySelector('.brand-wordmark-short')).toHaveTextContent('FD Alumni Hub')
+  })
 })
 
 describe('seasonal navigation', () => {

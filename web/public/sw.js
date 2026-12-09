@@ -70,8 +70,19 @@ async function pruneOldShellAssets(cache, activeAssetPaths) {
   );
 }
 
-async function cacheShellWithAssets(cache, htmlResponse) {
+async function cacheShellWithAssets(cache, htmlResponse, options = {}) {
+  const { forcePrune = false } = options;
   const html = await htmlResponse.clone().text();
+  let previousHtml = null;
+  try {
+    const previousShell = await cache.match('/');
+    if (previousShell) {
+      previousHtml = await previousShell.text();
+    }
+  } catch {
+    previousHtml = null;
+  }
+  const htmlChanged = previousHtml === null || previousHtml !== html;
   const assetPaths = extractShellAssetUrls(html);
   await Promise.all(
     assetPaths.map(async (assetPath) => {
@@ -88,7 +99,9 @@ async function cacheShellWithAssets(cache, htmlResponse) {
     })
   );
   await cache.put('/', htmlResponse.clone());
-  await pruneOldShellAssets(cache, assetPaths);
+  if (forcePrune || htmlChanged) {
+    await pruneOldShellAssets(cache, assetPaths);
+  }
 }
 
 async function hasCompleteShell(cache, shellResponse) {
@@ -119,7 +132,7 @@ self.addEventListener('install', (event) => {
     try {
       const shellResponse = await fetchWithTimeout('/', NETWORK_TIMEOUT_MS);
       if (shellResponse && shellResponse.ok && shellResponse.type !== 'opaque') {
-        await cacheShellWithAssets(cache, shellResponse);
+        await cacheShellWithAssets(cache, shellResponse, { forcePrune: true });
       }
     } catch {
       // Fall through so static offline fallback assets are still cached when possible.

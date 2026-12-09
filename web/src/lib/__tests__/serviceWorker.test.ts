@@ -234,6 +234,53 @@ describe('public/sw.js offline caching', () => {
     expect(await shell.match('/assets/index-v1.css')).toBeUndefined()
   })
 
+  it('keeps cached lazy chunks and fonts in SHELL_CACHE across same-HTML online navigations, then prunes them on deploy', async () => {
+    let version = 1
+    const sw = loadServiceWorker(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (
+        url === '/'
+        || url === 'https://fd-alumni.shimizu-technology.com/'
+        || url.endsWith('/today')
+        || url.endsWith('/history')
+      ) {
+        return new Response(version === 1 ? SHELL_HTML_V1 : SHELL_HTML_V2, {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        })
+      }
+      return new Response(`asset:${url}`, { status: 200, headers: { 'Content-Type': 'application/javascript' } })
+    })
+
+    await sw.triggerLifecycle('install')
+    const shell = sw.cacheMap.get('fd-alumni-hub-shell-v3')!
+
+    // Cache a lazy route chunk and a Vite-emitted font via normal static asset fetches
+    await sw.dispatchFetch(
+      makeRequest('https://fd-alumni.shimizu-technology.com/assets/AdminRoutesApp-v1.js', { destination: 'script' }),
+    )
+    await sw.dispatchFetch(
+      makeRequest('https://fd-alumni.shimizu-technology.com/assets/barlow-v1.woff2', { destination: 'font' }),
+    )
+    expect(await shell.match('/assets/AdminRoutesApp-v1.js')).toBeDefined()
+    expect(await shell.match('/assets/barlow-v1.woff2')).toBeDefined()
+
+    // Routine online navigation with identical shell HTML must NOT evict lazy chunks or fonts
+    await sw.dispatchFetch(makeRequest('https://fd-alumni.shimizu-technology.com/today', { mode: 'navigate' }))
+    expect(await shell.match('/assets/AdminRoutesApp-v1.js')).toBeDefined()
+    expect(await shell.match('/assets/barlow-v1.woff2')).toBeDefined()
+    expect(await shell.match('/assets/index-v1.js')).toBeDefined()
+
+    // New deploy updates shell HTML -> stale bundles and old lazy chunks are pruned
+    version = 2
+    await sw.dispatchFetch(makeRequest('https://fd-alumni.shimizu-technology.com/history', { mode: 'navigate' }))
+    expect(await shell.match('/assets/index-v2.js')).toBeDefined()
+    expect(await shell.match('/assets/index-v2.css')).toBeDefined()
+    expect(await shell.match('/assets/AdminRoutesApp-v1.js')).toBeUndefined()
+    expect(await shell.match('/assets/barlow-v1.woff2')).toBeUndefined()
+    expect(await shell.match('/assets/index-v1.js')).toBeUndefined()
+  })
+
   it('uses stale-while-revalidate for same-origin static assets', async () => {
     let version = 1
     const sw = loadServiceWorker(async () => new Response(`console.log(${version})`, {
