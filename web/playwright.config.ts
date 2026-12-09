@@ -10,6 +10,7 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['github']] : 'list',
   use: {
     baseURL: BASE_URL,
+    serviceWorkers: 'block',
     trace: 'retain-on-failure',
   },
   projects: [

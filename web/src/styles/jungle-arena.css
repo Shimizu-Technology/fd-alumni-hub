@@ -920,7 +920,7 @@ textarea:focus-visible {
 .home-poll-copy span,
 .partner-strip span,
 .archive-mvp strong,
-.today-score-strip strong {
+.today-scoreboard-score {
   color: var(--fd-gold);
 }
 
@@ -938,10 +938,28 @@ textarea:focus-visible {
 .roster-columns li,
 .partner-strip div,
 .partner-strip a,
-.today-score-strip {
+.today-scoreboard-row {
   background: var(--surface-strong);
   border: 1px solid var(--line);
   color: var(--ink);
+}
+
+.today-scoreboard-team,
+.today-scoreboard-team a {
+  color: #fff;
+}
+
+.today-scoreboard-team a:hover {
+  color: var(--fd-gold);
+}
+
+.today-scoreboard-row--winner {
+  background: rgba(200, 155, 60, 0.16);
+  border-color: rgba(232, 185, 79, 0.55);
+}
+
+.today-scoreboard-row--winner .today-scoreboard-score {
+  color: var(--fd-gold-hi);
 }
 
 .team-line a,

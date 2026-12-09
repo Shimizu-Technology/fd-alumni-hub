@@ -182,3 +182,34 @@ it('hides recap tournament alerts in PublicLayout while keeping urgent alerts fo
   expect(screen.queryByText('General parking reminder')).not.toBeInTheDocument()
   expect(screen.getByText('2027 urgent safety alert')).toBeInTheDocument()
 })
+
+it('shows the no-champions readiness warning prominently in the preview/publish panel for tournament_recap', async () => {
+  const noChampionsWarning =
+    'No champions are recorded for this season yet — visitors will see the recap without champion cards until you add them.'
+  vi.spyOn(api, 'adminSiteMode').mockResolvedValue(configuration)
+  vi.spyOn(api, 'previewSiteMode').mockImplementation(async (settings) => ({
+    previewSiteMode: {
+      ...offlineSiteMode,
+      mode: settings.mode,
+      isPreview: true,
+      sections: { ...offlineSiteMode.sections, recap: settings.mode === 'tournament_recap' },
+      recap: {
+        headline: settings.recapHeadline || null,
+        summary: settings.recapSummary || null,
+        handoffBannerEnabled: settings.handoffBannerEnabled,
+      },
+    },
+    changes: { appearing: [], disappearing: [] },
+    warnings: settings.mode === 'tournament_recap' ? [noChampionsWarning] : [],
+  }))
+
+  render(<MemoryRouter><AdminSiteModePage /></MemoryRouter>)
+  await screen.findByRole('button', { name: /Tournament Recap/ })
+
+  fireEvent.click(screen.getByRole('button', { name: /Tournament Recap/ }))
+  fireEvent.change(screen.getByLabelText('Recap headline'), { target: { value: '2090 Recap' } })
+
+  const warningBox = await screen.findByRole('status', { name: 'Readiness warnings' })
+  expect(warningBox).toHaveTextContent('Before you publish')
+  expect(warningBox).toHaveTextContent(noChampionsWarning)
+})

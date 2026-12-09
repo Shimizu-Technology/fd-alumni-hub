@@ -60,6 +60,33 @@ class SiteModeResolverTest < ActiveSupport::TestCase
     assert_equal [ next_urgent.id ], recap_resolver.alerts.pluck(:id)
   end
 
+  test "emits a recap warning when no champions are recorded even if recap copy is provided" do
+    season = Tournament.create!(name: "No Champ Season", year: 2093, start_date: Date.current, end_date: Date.current, status: "completed", schedule_published_at: Time.current)
+
+    without_copy = SiteMode::Resolver.preview(mode: "tournament_recap", tournament_id: season.id)
+    assert_includes without_copy.readiness[:tournament_recap], SiteMode::Resolver::NO_CHAMPIONS_RECAP_WARNING
+    assert_includes without_copy.readiness[:tournament_recap], "Confirm the season's champions or add recap copy."
+
+    with_copy = SiteMode::Resolver.preview(
+      mode: "tournament_recap",
+      tournament_id: season.id,
+      recap_headline: "What a tournament",
+      recap_summary: "Packed stands all summer."
+    )
+    assert_equal [ SiteMode::Resolver::NO_CHAMPIONS_RECAP_WARNING ], with_copy.readiness[:tournament_recap]
+
+    TournamentChampion.create!(
+      tournament: season,
+      year: season.year,
+      edition_label: "2093 Maroon",
+      bracket: "maroon",
+      champion_label: "Class of 2017",
+      status: "completed"
+    )
+    with_champion = SiteMode::Resolver.preview(mode: "tournament_recap", tournament_id: season.id, recap_headline: "What a tournament")
+    assert_empty with_champion.readiness[:tournament_recap]
+  end
+
   test "migration rolls back and backfills only seasons with legacy public content" do
     connection = Tournament.connection
     connection.transaction(requires_new: true) do

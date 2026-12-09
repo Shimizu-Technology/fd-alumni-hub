@@ -278,9 +278,18 @@ function TodayGameCard({
   fallbackTicketUrl: string | null
 }) {
   const hasScore = game.homeScore !== null && game.awayScore !== null
+  const isFinal = game.status === 'final'
+  const awayWon = isFinal && (game.officialWinnerTeamId
+    ? game.officialWinnerTeamId === game.awayTeamId
+    : hasScore && (game.awayScore ?? 0) > (game.homeScore ?? 0))
+  const homeWon = isFinal && (game.officialWinnerTeamId
+    ? game.officialWinnerTeamId === game.homeTeamId
+    : hasScore && (game.homeScore ?? 0) > (game.awayScore ?? 0))
   const directTicketHref = safeHttpsHref(game.ticketUrl)
   const effectiveTicketHref = directTicketHref || safeHttpsHref(fallbackTicketUrl)
   const streamHref = safeHttpsHref(game.streamUrl)
+  const hasBoxScore = isFinal && Boolean(game.hasPublishedBoxScore)
+  const hasActions = Boolean(hasBoxScore || effectiveTicketHref || streamHref)
 
   return (
     <article className="today-game-card today-game-card--no-poll">
@@ -289,33 +298,42 @@ function TodayGameCard({
           <span>{formatGuamDateTime(game.startTime)}</span>
           <StatusBadge status={game.status} />
         </div>
-        <h3><TeamNameLink team={game.awayTeam} fallback="Away team" /> at <TeamNameLink team={game.homeTeam} fallback="Home team" /></h3>
-        {hasScore && (
-          <div className="today-score-strip" aria-label="Game score">
-            <span>{game.awayTeam?.displayName || 'Away'}</span>
-            <strong>{game.awayScore} – {game.homeScore}</strong>
-            <span>{game.homeTeam?.displayName || 'Home'}</span>
+        <h3 className="sr-only">
+          {game.awayTeam?.displayName || 'Away team'} at {game.homeTeam?.displayName || 'Home team'}
+        </h3>
+        <div className="today-scoreboard" role="group" aria-label="Game matchup">
+          <div className={`today-scoreboard-row${awayWon ? ' today-scoreboard-row--winner' : ''}`}>
+            <span className="today-scoreboard-team">
+              <TeamNameLink team={game.awayTeam} fallback="Away team" />
+              {awayWon && <span className="sr-only"> (Winner)</span>}
+            </span>
+            {hasScore && <strong className="today-scoreboard-score">{game.awayScore}</strong>}
           </div>
-        )}
-        {game.status === 'final' && game.officialWinnerTeamId && <p>{gameResultLabel(game)}</p>}
-        {game.status === 'final' && game.resultOutcome === 'overtime' && <p>Overtime</p>}
+          <div className={`today-scoreboard-row${homeWon ? ' today-scoreboard-row--winner' : ''}`}>
+            <span className="today-scoreboard-team">
+              <TeamNameLink team={game.homeTeam} fallback="Home team" />
+              {homeWon && <span className="sr-only"> (Winner)</span>}
+            </span>
+            {hasScore && <strong className="today-scoreboard-score">{game.homeScore}</strong>}
+          </div>
+        </div>
+        {isFinal && game.officialWinnerTeamId && <p>{gameResultLabel(game)}</p>}
+        {isFinal && game.resultOutcome === 'overtime' && <p>Overtime</p>}
         {game.statusNote && <p className="game-status-note">{game.statusNote}</p>}
         <p>{game.venue || DEFAULT_GAME_VENUE}</p>
-        <div className="game-actions">
-          <GameBoxScoreButton game={game} />
-          {effectiveTicketHref ? (
-            <a className="btn secondary small" href={effectiveTicketHref} target="_blank" rel="noreferrer">
-              {directTicketHref ? 'Tickets' : 'Tournament tickets'} <IconExternal />
-            </a>
-          ) : (
-            <span className="link-muted">Tickets pending</span>
-          )}
-          {streamHref ? (
-            <a className="btn primary small" href={streamHref} target="_blank" rel="noreferrer">Stream <IconExternal /></a>
-          ) : (
-            <span className="link-muted">Stream pending</span>
-          )}
-        </div>
+        {hasActions && (
+          <div className="game-actions">
+            <GameBoxScoreButton game={game} />
+            {effectiveTicketHref && (
+              <a className="btn secondary small" href={effectiveTicketHref} target="_blank" rel="noreferrer">
+                {directTicketHref ? 'Tickets' : 'Tournament tickets'} <IconExternal />
+              </a>
+            )}
+            {streamHref && (
+              <a className="btn primary small" href={streamHref} target="_blank" rel="noreferrer">Stream <IconExternal /></a>
+            )}
+          </div>
+        )}
         <RosterDetails game={game} />
       </div>
     </article>

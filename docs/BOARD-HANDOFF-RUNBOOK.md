@@ -86,10 +86,11 @@ All host-class finances live in **Host Year → Finance** (`/admin/campaign/fina
 
 ### Storm, Power-Outage & Delay Playbook
 1. Open **Tournament ops → Game Day** (`/admin/game-day`).
-2. Under **Site-wide storm & schedule alerts**, pick **Warning** (delay/schedule) or **Urgent** (typhoon/power outage), enter a clear title and message, optionally set an auto-expiry time, and click **Publish alert**.
-   - Active alerts appear immediately at the top of **every public page** and refresh automatically for visitors already on the site.
-3. For individual delayed/postponed games, set the game's status to `Delayed` or `Postponed` and enter a short **Status note** (e.g., `"Tip-off moved to 8:15 PM"`). That note displays directly on `/today` and `/bracket`.
-4. When play resumes, click **Hide** or **Delete** on the alert in `/admin/game-day`.
+2. Under **Post an urgent alert** (`Alerts & Guide` tab), pick **Warning** (delay/schedule) or **Urgent** (typhoon/power outage), select **Scope** (`<year> tournament` or `Site-wide`), enter a clear title and message, optionally set an auto-expiry time, and click **Publish alert**.
+   - Active alerts appear immediately at the top of public pages during Fundraising, Schedule Ready, and Tournament Live modes and refresh automatically for visitors already on the site.
+   - **Recap mode behavior:** Switching Site Mode to **Tournament Recap** automatically hides past-season and site-wide storm alerts while still keeping **Urgent** alerts for a newer upcoming or live season visible.
+3. For individual delayed/postponed games, set the game's status to `Delayed` or `Postponed` and enter a short **Public note** (e.g., `"Tip-off moved to 8:15 PM"`). That note displays directly on `/today` and `/bracket`.
+4. When play resumes, click **Remove alert** or **Delete** on the alert in `/admin/game-day`.
 
 ---
 

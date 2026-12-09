@@ -56,12 +56,15 @@ module SiteMode
       "fundraising"
     end
 
+    NO_CHAMPIONS_RECAP_WARNING =
+      "No champions are recorded for this season yet — visitors will see the recap without champion cards until you add them.".freeze
+
     def readiness
       {
         fundraising: missing("fundraisers" => "Choose an active host campaign."),
         schedule_ready: missing("schedule" => "Publish a season with scheduled games.", "teams" => "Add teams to the published season."),
         tournament_live: missing("tonight" => "Add games or a game-day note for today.", "standings" => "Post pool scores or standings.", "bracket" => "Add playoff slots."),
-        tournament_recap: missing("recap" => "Confirm the season's champions or add recap copy.")
+        tournament_recap: recap_readiness_warnings
       }
     end
 
@@ -104,6 +107,17 @@ module SiteMode
 
     def missing(requirements)
       requirements.filter_map { |section, warning| warning unless content.fetch(section) }
+    end
+
+    def recap_readiness_warnings
+      warnings = []
+      unless tournament && champion_records.exists?
+        warnings << NO_CHAMPIONS_RECAP_WARNING
+      end
+      unless content.fetch("recap")
+        warnings << "Confirm the season's champions or add recap copy."
+      end
+      warnings
     end
 
     def content

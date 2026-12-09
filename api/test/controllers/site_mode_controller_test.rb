@@ -159,6 +159,33 @@ class SiteModeControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, @season.schedule_revision
   end
 
+  test "preview warns when switching to tournament_recap with no champions recorded" do
+    get ADMIN, headers: headers_for(@admin)
+    assert_response :success
+
+    post "#{ADMIN}/preview",
+      params: { mode: "tournament_recap", tournamentId: @past.id, recapHeadline: "Season recap", recapSummary: "Highlights" },
+      headers: headers_for(@admin),
+      as: :json
+    assert_response :success
+    assert_includes json.fetch("warnings"), SiteMode::Resolver::NO_CHAMPIONS_RECAP_WARNING
+
+    TournamentChampion.create!(
+      tournament: @past,
+      year: @past.year,
+      edition_label: "#{@past.year} Maroon",
+      bracket: "maroon",
+      champion_label: "Class of 2016",
+      status: "completed"
+    )
+    post "#{ADMIN}/preview",
+      params: { mode: "tournament_recap", tournamentId: @past.id, recapHeadline: "Season recap", recapSummary: "Highlights" },
+      headers: headers_for(@admin),
+      as: :json
+    assert_response :success
+    assert_not_includes json.fetch("warnings"), SiteMode::Resolver::NO_CHAMPIONS_RECAP_WARNING
+  end
+
   private
 
   def create_season(year, status)

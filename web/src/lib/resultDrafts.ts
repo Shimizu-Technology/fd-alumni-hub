@@ -3,6 +3,8 @@ import { guamLocalDateTimeInputToIso, toLocalDateTimeInputValue } from './dateti
 import type { ScoreMutationPayload } from './scoreQueue'
 import type { Game, GameOutcome, GameStatus } from './types'
 
+export type FinalResultType = 'regulation' | 'overtime' | 'shootout' | 'forfeit'
+
 export const OUTCOME_LABELS: Record<GameOutcome, string> = {
   regulation: 'Regulation',
   overtime: 'Overtime',
@@ -12,7 +14,50 @@ export const OUTCOME_LABELS: Record<GameOutcome, string> = {
   cancelled: 'Cancelled',
 }
 
+export const GAME_STATUS_OPTIONS: Array<{ value: GameStatus; label: string }> = [
+  { value: 'scheduled', label: 'Scheduled' },
+  { value: 'live', label: 'Live' },
+  { value: 'delayed', label: 'Delayed' },
+  { value: 'final', label: 'Final' },
+  { value: 'postponed', label: 'Postponed' },
+  { value: 'cancelled', label: 'Cancelled' },
+]
+
+export const FINAL_RESULT_TYPE_OPTIONS: Array<{ value: FinalResultType; label: string }> = [
+  { value: 'regulation', label: 'Regulation' },
+  { value: 'overtime', label: 'Overtime' },
+  { value: 'shootout', label: 'Shootout' },
+  { value: 'forfeit', label: 'Forfeit' },
+]
+
+export const FINAL_RESULT_TYPES: GameOutcome[] = FINAL_RESULT_TYPE_OPTIONS.map((option) => option.value)
+
 export const ACTIVE_GAME_STATUSES: GameStatus[] = ['scheduled', 'live', 'delayed']
+
+function scorekeeperStatusPriority(status: GameStatus): number {
+  if (status === 'live') return 0
+  if (status === 'scheduled' || status === 'delayed') return 1
+  return 2
+}
+
+export function compareScorekeeperGames(a: Game, b: Game): number {
+  const priorityDiff = scorekeeperStatusPriority(a.status) - scorekeeperStatusPriority(b.status)
+  if (priorityDiff !== 0) return priorityDiff
+
+  const timeA = Date.parse(a.startTime)
+  const timeB = Date.parse(b.startTime)
+  if (Number.isFinite(timeA) && Number.isFinite(timeB) && timeA !== timeB) return timeA - timeB
+
+  const startDiff = a.startTime.localeCompare(b.startTime)
+  if (startDiff !== 0) return startDiff
+
+  const numA = a.gameNumber ?? ''
+  const numB = b.gameNumber ?? ''
+  const numDiff = numA.localeCompare(numB, undefined, { numeric: true })
+  if (numDiff !== 0) return numDiff
+
+  return a.id.localeCompare(b.id, undefined, { numeric: true })
+}
 
 export type ResultDraft = {
   game: Game
@@ -96,7 +141,10 @@ export function needsOfficialWinnerPicker(
 
 export function draftPayload(draft: ResultDraft, needsReason: boolean):
   { payload: ScoreMutationPayload; error?: never } | { payload?: never; error: string } {
-  const stopped = draft.outcome === 'postponed' || draft.outcome === 'cancelled'
+  const stopped = draft.status === 'postponed' || draft.status === 'cancelled' || draft.outcome === 'postponed' || draft.outcome === 'cancelled'
+  const stoppedStatus: 'postponed' | 'cancelled' = draft.status === 'postponed' || draft.status === 'cancelled'
+    ? draft.status
+    : (draft.outcome as 'postponed' | 'cancelled')
   const score = (value: string) => value.trim() === '' ? null : /^\d+$/.test(value.trim()) ? Number(value) : NaN
   const homeScore = stopped ? null : score(draft.homeScore)
   const awayScore = stopped ? null : score(draft.awayScore)
@@ -123,11 +171,11 @@ export function draftPayload(draft: ResultDraft, needsReason: boolean):
     payload: {
       homeScore,
       awayScore,
-      status: stopped ? draft.outcome as 'postponed' | 'cancelled' : draft.status,
-      resultOutcome: stopped || draft.status === 'final' ? draft.outcome : null,
+      status: stopped ? stoppedStatus : draft.status,
+      resultOutcome: stopped ? stoppedStatus : draft.status === 'final' ? draft.outcome : null,
       officialWinnerTeamId,
       statusNote: draft.note.trim() || null,
-      startTime: draft.outcome === 'postponed' && draft.start ? guamLocalDateTimeInputToIso(draft.start) : undefined,
+      startTime: stopped && stoppedStatus === 'postponed' && draft.start ? guamLocalDateTimeInputToIso(draft.start) : undefined,
       lockVersion: draft.game.lockVersion,
       reason: reason || undefined,
     },

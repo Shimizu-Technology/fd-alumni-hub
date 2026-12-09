@@ -356,7 +356,7 @@ const ALL_MODES: SiteModeName[] = ['fundraising', 'schedule_ready', 'tournament_
 test.describe('Phone home layout, overflow, CLS, and off-season states (390x844)', () => {
   for (const mode of ALL_MODES) {
     test(`home renders with zero horizontal overflow and CLS < 0.1 in ${mode} mode`, async ({ browser }) => {
-      const context = await browser.newContext({ viewport: MOBILE_VIEWPORT })
+      const context = await browser.newContext({ viewport: MOBILE_VIEWPORT, serviceWorkers: 'block' })
       const page = await context.newPage()
       const { pageErrors, consoleErrors } = attachErrorCollectors(page)
 
@@ -426,7 +426,7 @@ test.describe('Phone home layout, overflow, CLS, and off-season states (390x844)
   }
 
   test('off-season routes render clean alumni empty states with zero overflow at 390x844', async ({ browser }) => {
-    const context = await browser.newContext({ viewport: MOBILE_VIEWPORT })
+    const context = await browser.newContext({ viewport: MOBILE_VIEWPORT, serviceWorkers: 'block' })
     const page = await context.newPage()
     const { pageErrors, consoleErrors } = attachErrorCollectors(page)
 
@@ -460,7 +460,7 @@ test.describe('Phone home layout, overflow, CLS, and off-season states (390x844)
       const routes = ['/schedule', '/standings', '/teams', '/info']
 
       for (const path of routes) {
-        const context = await browser.newContext({ viewport: MOBILE_VIEWPORT })
+        const context = await browser.newContext({ viewport: MOBILE_VIEWPORT, serviceWorkers: 'block' })
         const page = await context.newPage()
         const { pageErrors, consoleErrors } = attachErrorCollectors(page)
 

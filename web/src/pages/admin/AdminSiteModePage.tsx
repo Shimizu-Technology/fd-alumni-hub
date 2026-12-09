@@ -329,7 +329,12 @@ function SiteModeEditor({
               </nav>
               <SiteModeHomePreview previewSiteMode={preview.previewSiteMode} />
             </div>
-            {preview.warnings.length > 0 && <div><h3>Missing content</h3><ul>{preview.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></div>}
+            {preview.warnings.length > 0 && (
+              <div className="season-warnings" role="status" aria-label="Readiness warnings">
+                <h3>Before you publish</h3>
+                <ul>{preview.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
+              </div>
+            )}
             <h3>What will change</h3>
             {preview.changes.appearing.length === 0 && preview.changes.disappearing.length === 0
               ? <p>Section visibility stays the same.</p>

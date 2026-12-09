@@ -294,7 +294,7 @@ function TournamentAlertsAdminPanel({ tournament, canPublish, canAlertSiteWide }
         <h2>Post an urgent alert</h2>
         {notice && <span role="status">{notice}</span>}
       </div>
-      <p className="muted">Use urgent alerts for typhoon delays, power outages, and sudden schedule changes. Choose who needs to see the banner.</p>
+      <p className="muted">Use urgent alerts for typhoon delays, power outages, and sudden schedule changes. Choose who needs to see the banner. Recap mode hides past-season and site-wide storm alerts while keeping urgent alerts for a newer upcoming or live season.</p>
 
       {(canPublish || canAlertSiteWide) && <form onSubmit={createAlert} className="stacked-form">
         <FormGrid>
@@ -308,7 +308,7 @@ function TournamentAlertsAdminPanel({ tournament, canPublish, canAlertSiteWide }
           <Field label="Scope">
             <select value={canPublish ? scope : 'sitewide'} onChange={(event) => setScope(event.target.value as 'tournament' | 'sitewide')}>
               {canPublish && <option value="tournament">{tournament?.year} tournament</option>}
-              {canAlertSiteWide && <option value="sitewide">Site-wide (all pages)</option>}
+              {canAlertSiteWide && <option value="sitewide">Site-wide (hidden in Recap mode)</option>}
             </select>
           </Field>
           <Field label="Title">
