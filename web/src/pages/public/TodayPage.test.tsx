@@ -140,3 +140,18 @@ it('renders per-row away/home scores with winner emphasis and hides pending tick
   expect(cards[1].querySelector('a[href="https://hafapass.com/e/fd-game"]')).not.toBeNull()
   expect(cards[1].querySelector('a[href="https://youtube.com/watch?v=live123"]')).not.toBeNull()
 })
+
+it('shows an offline saved-scores notice with timestamp when the browser goes offline', async () => {
+  vi.spyOn(api, 'publicToday').mockResolvedValue({
+    ...payload,
+    lastUpdatedAt: `${date}T19:42:00+10:00`,
+  })
+  render(<MemoryRouter initialEntries={[`/today?date=${date}`]}><TodayPage /></MemoryRouter>)
+  await screen.findByText('Chicken plate')
+
+  fireEvent(window, new Event('offline'))
+  expect(await screen.findByRole('status')).toHaveTextContent(/Offline · showing saved scores as of .* Guam time\./)
+
+  fireEvent(window, new Event('online'))
+  await waitFor(() => expect(screen.queryByText(/Offline · showing saved scores/)).not.toBeInTheDocument())
+})

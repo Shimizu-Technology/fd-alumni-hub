@@ -1861,8 +1861,16 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 .scorekeeper-fields textarea {
   min-height: 2.75rem;
   font-size: max(1rem, 16px);
+  width: 100%;
+  min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
+}
+
+.scorekeeper-toolbar input[type='date'],
+.scorekeeper-fields input[type='datetime-local'] {
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .scorekeeper-night h2,

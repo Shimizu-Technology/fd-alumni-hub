@@ -31,7 +31,10 @@ class MemoryCache {
   }
 
   async put(input: RequestInfo | URL, response: Response) {
-    this.store.set(this.keyFor(input), response.clone())
+    const key = this.keyFor(input)
+    // Refresh insertion order on update so oldest entries are pruned first.
+    this.store.delete(key)
+    this.store.set(key, response.clone())
   }
 
   async match(input: RequestInfo | URL) {
@@ -39,10 +42,18 @@ class MemoryCache {
     return found ? found.clone() : undefined
   }
 
-  constructor(private readonly fetcher: (url: string) => Promise<Response>) {}
+  async keys() {
+    return Array.from(this.store.keys()).map((url) => new Request(url))
+  }
+
+  async delete(input: RequestInfo | URL) {
+    return this.store.delete(this.keyFor(input))
+  }
+
+  constructor(private readonly fetcher: (url: string, init?: RequestInit) => Promise<Response>) {}
 }
 
-function loadServiceWorker(fetchImpl: (input: RequestInfo | URL) => Promise<Response>) {
+function loadServiceWorker(fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
   const swSource = readFileSync(resolve(process.cwd(), 'public/sw.js'), 'utf8')
   const listeners: Record<string, Array<LifecycleHandler | FetchHandler>> = {
     install: [],
@@ -56,7 +67,7 @@ function loadServiceWorker(fetchImpl: (input: RequestInfo | URL) => Promise<Resp
 
   const cachesMock = {
     open: async (name: string) => {
-      if (!cacheMap.has(name)) cacheMap.set(name, new MemoryCache((url) => fetchMock(url)))
+      if (!cacheMap.has(name)) cacheMap.set(name, new MemoryCache((url, init) => fetchMock(url, init)))
       return cacheMap.get(name)!
     },
     keys: async () => Array.from(cacheMap.keys()),
@@ -79,8 +90,11 @@ function loadServiceWorker(fetchImpl: (input: RequestInfo | URL) => Promise<Resp
     clients: { claim },
   }
 
-  const runner = new Function('self', 'caches', 'fetch', 'Response', 'URL', swSource)
-  runner(selfMock, cachesMock, fetchMock, Response, URL)
+  const runner = new Function(
+    'self', 'caches', 'fetch', 'Response', 'URL', 'AbortController', 'setTimeout', 'clearTimeout',
+    swSource,
+  )
+  runner(selfMock, cachesMock, fetchMock, Response, URL, AbortController, setTimeout, clearTimeout)
 
   async function triggerLifecycle(type: 'install' | 'activate') {
     const pending: Promise<unknown>[] = []
@@ -114,11 +128,25 @@ function makeRequest(url: string, init: RequestInit & { mode?: RequestMode; dest
   return req
 }
 
+const SHELL_HTML_V1 = '<!doctype html><html><head><link rel="stylesheet" href="/assets/index-v1.css"><script type="module" src="/assets/index-v1.js"></script></head><body><div id="root"></div></body></html>'
+const SHELL_HTML_V2 = '<!doctype html><html><head><link rel="stylesheet" href="/assets/index-v2.css"><script type="module" src="/assets/index-v2.js"></script></head><body><div id="root"></div></body></html>'
+
 describe('public/sw.js offline caching', () => {
-  it('pre-caches app shell assets gracefully on install and cleans stale caches on activate', async () => {
+  it('pre-caches shell HTML plus its hashed JS/CSS bundles on install and cleans stale caches on activate', async () => {
+    let online = true
     const sw = loadServiceWorker(async (input) => {
+      if (!online) throw new Error('Offline')
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
       if (url.endsWith('/icon-512.png')) throw new Error('Network hiccup')
+      if (url === '/' || url === 'https://fd-alumni.shimizu-technology.com/') {
+        return new Response(SHELL_HTML_V1, { status: 200, headers: { 'Content-Type': 'text/html' } })
+      }
+      if (url.endsWith('/assets/index-v1.js')) {
+        return new Response('console.log("app-v1")', { status: 200, headers: { 'Content-Type': 'application/javascript' } })
+      }
+      if (url.endsWith('/assets/index-v1.css')) {
+        return new Response('body{color:#fff}', { status: 200, headers: { 'Content-Type': 'text/css' } })
+      }
       return new Response(`asset:${url}`, { status: 200, headers: { 'Content-Type': 'text/html' } })
     })
 
@@ -130,6 +158,8 @@ describe('public/sw.js offline caching', () => {
     const shell = sw.cacheMap.get('fd-alumni-hub-shell-v3')
     expect(shell).toBeDefined()
     expect(await shell!.match('/')).toBeDefined()
+    expect(await shell!.match('/assets/index-v1.js')).toBeDefined()
+    expect(await shell!.match('/assets/index-v1.css')).toBeDefined()
     expect(await shell!.match('/offline.html')).toBeDefined()
     expect(await shell!.match('/manifest.json')).toBeDefined()
 
@@ -137,33 +167,71 @@ describe('public/sw.js offline caching', () => {
     expect(sw.claim).toHaveBeenCalledOnce()
     expect(sw.cacheMap.has('fd-alumni-hub-v2')).toBe(false)
     expect(sw.cacheMap.has('fd-alumni-hub-shell-v3')).toBe(true)
+
+    // First-visit offline reload immediately works without a prior second page load
+    online = false
+    const offlineNav = await sw.dispatchFetch(
+      makeRequest('https://fd-alumni.shimizu-technology.com/today', { mode: 'navigate' }),
+    )
+    expect(await offlineNav!.text()).toBe(SHELL_HTML_V1)
+    const offlineJs = await sw.dispatchFetch(
+      makeRequest('https://fd-alumni.shimizu-technology.com/assets/index-v1.js', { destination: 'script' }),
+    )
+    expect(await offlineJs!.text()).toBe('console.log("app-v1")')
+    const offlineCss = await sw.dispatchFetch(
+      makeRequest('https://fd-alumni.shimizu-technology.com/assets/index-v1.css', { destination: 'style' }),
+    )
+    expect(await offlineCss!.text()).toBe('body{color:#fff}')
   })
 
-  it('falls back to cached SPA shell "/" first on offline navigation, then "/offline.html"', async () => {
+  it('falls back to /offline.html instead of a blank page if any required shell bundle is missing from cache', async () => {
     let online = true
     const sw = loadServiceWorker(async (input) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
       if (!online) throw new Error('Offline')
       if (url.endsWith('/offline.html')) return new Response('<html>Offline Page</html>', { status: 200, headers: { 'Content-Type': 'text/html' } })
-      return new Response('<html>SPA Shell</html>', { status: 200, headers: { 'Content-Type': 'text/html' } })
+      if (url === '/' || url === 'https://fd-alumni.shimizu-technology.com/') {
+        return new Response(SHELL_HTML_V1, { status: 200, headers: { 'Content-Type': 'text/html' } })
+      }
+      // Simulate the main JS bundle failing to download during install
+      if (url.endsWith('/assets/index-v1.js')) throw new Error('Bundle fetch failed')
+      if (url.endsWith('/assets/index-v1.css')) return new Response('body{}', { status: 200, headers: { 'Content-Type': 'text/css' } })
+      return new Response('ok', { status: 200 })
     })
 
     await sw.triggerLifecycle('install')
-
     online = false
+
     const navResponse = await sw.dispatchFetch(
       makeRequest('https://fd-alumni.shimizu-technology.com/today', { mode: 'navigate' }),
     )
     expect(navResponse).not.toBeNull()
-    expect(await navResponse!.text()).toBe('<html>SPA Shell</html>')
+    expect(await navResponse!.text()).toBe('<html>Offline Page</html>')
+  })
 
-    // Remove cached '/' and verify fallback to '/offline.html'
-    sw.cacheMap.get('fd-alumni-hub-shell-v3')!.store.delete('https://fd-alumni.shimizu-technology.com/')
-    const offlineResponse = await sw.dispatchFetch(
-      makeRequest('https://fd-alumni.shimizu-technology.com/schedule', { mode: 'navigate' }),
-    )
-    expect(offlineResponse).not.toBeNull()
-    expect(await offlineResponse!.text()).toBe('<html>Offline Page</html>')
+  it('prunes old hashed /assets/* bundles when a newer shell HTML is cached on navigation', async () => {
+    let version = 1
+    const sw = loadServiceWorker(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url === '/' || url === 'https://fd-alumni.shimizu-technology.com/' || url.endsWith('/schedule')) {
+        return new Response(version === 1 ? SHELL_HTML_V1 : SHELL_HTML_V2, {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        })
+      }
+      return new Response(`bundle:${url}`, { status: 200, headers: { 'Content-Type': 'application/javascript' } })
+    })
+
+    await sw.triggerLifecycle('install')
+    const shell = sw.cacheMap.get('fd-alumni-hub-shell-v3')!
+    expect(await shell.match('/assets/index-v1.js')).toBeDefined()
+
+    version = 2
+    await sw.dispatchFetch(makeRequest('https://fd-alumni.shimizu-technology.com/schedule', { mode: 'navigate' }))
+    expect(await shell.match('/assets/index-v2.js')).toBeDefined()
+    expect(await shell.match('/assets/index-v2.css')).toBeDefined()
+    expect(await shell.match('/assets/index-v1.js')).toBeUndefined()
+    expect(await shell.match('/assets/index-v1.css')).toBeUndefined()
   })
 
   it('uses stale-while-revalidate for same-origin static assets', async () => {
@@ -181,43 +249,76 @@ describe('public/sw.js offline caching', () => {
     const second = await sw.dispatchFetch(makeRequest(assetUrl, { destination: 'script' }))
     expect(await second!.text()).toBe('console.log(1)')
 
-    // Background revalidation updated the cache for the next load
     const third = await sw.dispatchFetch(makeRequest(assetUrl, { destination: 'script' }))
     expect(await third!.text()).toBe('console.log(2)')
   })
 
-  it('caches allowlisted public tournament API endpoints across same-origin and Render cross-origin for offline fallback', async () => {
-    let online = true
-    const sw = loadServiceWorker(async (input) => {
-      if (!online) throw new Error('Gym signal lost')
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-      return new Response(JSON.stringify({ ok: true, url }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' },
+  it('caches allowlisted public tournament API endpoints across same-origin and Render cross-origin and falls back on timeout or offline', async () => {
+    vi.useFakeTimers()
+    try {
+      let mode: 'online' | 'offline' | 'hung' = 'online'
+      const sw = loadServiceWorker(async (input, init) => {
+        if (mode === 'offline') throw new Error('Gym signal lost')
+        if (mode === 'hung') {
+          return new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new DOMException('Timed out', 'AbortError')))
+          })
+        }
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        return new Response(JSON.stringify({ ok: true, url }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
       })
+
+      const endpoints = [
+        'https://fd-alumni-hub.onrender.com/api/v1/public/today?date=2026-07-03',
+        'https://fd-alumni-hub.onrender.com/api/v1/public/schedule?year=2026',
+        'https://fd-alumni-hub.onrender.com/api/v1/public/standings?year=2026',
+        'https://fd-alumni.shimizu-technology.com/api/v1/public/site-mode',
+        'https://fd-alumni.shimizu-technology.com/api/v1/public/home',
+        'https://fd-alumni.shimizu-technology.com/api/v1/public/tournaments',
+      ]
+
+      for (const url of endpoints) {
+        const liveRes = await sw.dispatchFetch(makeRequest(url))
+        expect(liveRes?.ok).toBe(true)
+      }
+
+      mode = 'offline'
+      for (const url of endpoints) {
+        const cachedRes = await sw.dispatchFetch(makeRequest(url))
+        expect(cachedRes?.ok).toBe(true)
+        const body = await cachedRes!.json()
+        expect(body).toEqual({ ok: true, url })
+      }
+
+      // Hung gym Wi-Fi falls back to cached response after 5s timeout
+      mode = 'hung'
+      const pending = sw.dispatchFetch(makeRequest(endpoints[0]))
+      await vi.advanceTimersByTimeAsync(5000)
+      const timedOutRes = await pending
+      expect(timedOutRes?.ok).toBe(true)
+      expect(await timedOutRes!.json()).toEqual({ ok: true, url: endpoints[0] })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('bounds the public API cache to 30 most recent entries', async () => {
+    const sw = loadServiceWorker(async (input) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      return new Response(JSON.stringify({ url }), { status: 200, headers: { 'Content-Type': 'application/json' } })
     })
 
-    const endpoints = [
-      'https://fd-alumni-hub.onrender.com/api/v1/public/today?date=2026-07-03',
-      'https://fd-alumni-hub.onrender.com/api/v1/public/schedule?year=2026',
-      'https://fd-alumni-hub.onrender.com/api/v1/public/standings?year=2026',
-      'https://fd-alumni.shimizu-technology.com/api/v1/public/site-mode',
-      'https://fd-alumni.shimizu-technology.com/api/v1/public/home',
-      'https://fd-alumni.shimizu-technology.com/api/v1/public/tournaments',
-    ]
-
-    for (const url of endpoints) {
-      const liveRes = await sw.dispatchFetch(makeRequest(url))
-      expect(liveRes?.ok).toBe(true)
+    for (let day = 1; day <= 35; day += 1) {
+      await sw.dispatchFetch(makeRequest(`https://fd-alumni-hub.onrender.com/api/v1/public/today?date=2027-07-${String(day).padStart(2, '0')}`))
     }
 
-    online = false
-    for (const url of endpoints) {
-      const cachedRes = await sw.dispatchFetch(makeRequest(url))
-      expect(cachedRes?.ok).toBe(true)
-      const body = await cachedRes!.json()
-      expect(body).toEqual({ ok: true, url })
-    }
+    const apiCache = sw.cacheMap.get('fd-alumni-hub-api-v1')!
+    expect(apiCache.store.size).toBe(30)
+    expect(await apiCache.match('https://fd-alumni-hub.onrender.com/api/v1/public/today?date=2027-07-01')).toBeUndefined()
+    expect(await apiCache.match('https://fd-alumni-hub.onrender.com/api/v1/public/today?date=2027-07-35')).toBeDefined()
   })
 
   it('never caches admin endpoints, non-GET requests, authorized requests, or non-allowlisted API paths', async () => {

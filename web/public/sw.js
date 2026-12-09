@@ -2,11 +2,14 @@ const SHELL_CACHE = 'fd-alumni-hub-shell-v3';
 const API_CACHE = 'fd-alumni-hub-api-v1';
 const ALLOWED_CACHES = new Set([SHELL_CACHE, API_CACHE]);
 const OFFLINE_URL = '/offline.html';
-const CORE_ASSETS = ['/', OFFLINE_URL, '/manifest.json', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
+const CORE_STATIC_ASSETS = [OFFLINE_URL, '/manifest.json', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
+const NETWORK_TIMEOUT_MS = 5000;
+const MAX_API_ENTRIES = 30;
 
 const PUBLIC_API_PATTERN = /^\/api\/v1\/public\/(site-mode|home|today|schedule|standings|tournaments)(?:\/|$)/;
 const STATIC_ASSET_EXTENSIONS = /\.(?:js|mjs|css|woff2?|ttf|otf|svg|png|jpe?g|webp|ico|json)$/i;
 const STATIC_DESTINATIONS = new Set(['script', 'style', 'font', 'image']);
+const SHELL_ASSET_TAG_PATTERN = /<(?:script|link)\b[^>]+(?:src|href)=["'](\/assets\/[^"'?#\s]+(?:\?[^"'\s]*)?)["'][^>]*>/gi;
 
 function hasAuthorizationHeader(request) {
   return Boolean(request.headers && request.headers.has('authorization'));
@@ -24,12 +27,106 @@ function isSameOriginStaticAsset(request, url) {
   return STATIC_ASSET_EXTENSIONS.test(url.pathname);
 }
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(SHELL_CACHE)
-      .then((cache) => Promise.all(CORE_ASSETS.map((asset) => cache.add(asset).catch(() => undefined))))
-      .then(() => self.skipWaiting())
+function extractShellAssetUrls(html) {
+  const urls = new Set();
+  if (typeof html !== 'string' || !html) return [];
+  SHELL_ASSET_TAG_PATTERN.lastIndex = 0;
+  let match = SHELL_ASSET_TAG_PATTERN.exec(html);
+  while (match) {
+    urls.add(match[1]);
+    match = SHELL_ASSET_TAG_PATTERN.exec(html);
+  }
+  return Array.from(urls);
+}
+
+async function fetchWithTimeout(input, timeoutMs = NETWORK_TIMEOUT_MS) {
+  if (typeof AbortController === 'undefined') {
+    return fetch(input);
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(input, { signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function pruneOldShellAssets(cache, activeAssetPaths) {
+  if (!activeAssetPaths.length || typeof cache.keys !== 'function') return;
+  const activeSet = new Set(activeAssetPaths.map((path) => new URL(path, self.location.origin).href));
+  const keys = await cache.keys();
+  await Promise.all(
+    keys
+      .filter((req) => {
+        try {
+          const url = new URL(req.url);
+          return url.origin === self.location.origin && url.pathname.startsWith('/assets/') && !activeSet.has(url.href);
+        } catch {
+          return false;
+        }
+      })
+      .map((req) => cache.delete(req))
   );
+}
+
+async function cacheShellWithAssets(cache, htmlResponse) {
+  const html = await htmlResponse.clone().text();
+  const assetPaths = extractShellAssetUrls(html);
+  await Promise.all(
+    assetPaths.map(async (assetPath) => {
+      try {
+        const existing = await cache.match(assetPath);
+        if (existing) return;
+        const assetResponse = await fetchWithTimeout(assetPath, NETWORK_TIMEOUT_MS);
+        if (assetResponse && assetResponse.ok && assetResponse.type !== 'opaque') {
+          await cache.put(assetPath, assetResponse.clone());
+        }
+      } catch {
+        // Leave missing assets uncached; offline navigation verifies completeness before serving '/'.
+      }
+    })
+  );
+  await cache.put('/', htmlResponse.clone());
+  await pruneOldShellAssets(cache, assetPaths);
+}
+
+async function hasCompleteShell(cache, shellResponse) {
+  try {
+    const html = await shellResponse.clone().text();
+    const requiredAssets = extractShellAssetUrls(html);
+    for (const assetPath of requiredAssets) {
+      const cachedAsset = await cache.match(assetPath);
+      if (!cachedAsset) return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function pruneApiCache(cache) {
+  if (typeof cache.keys !== 'function') return;
+  const keys = await cache.keys();
+  if (keys.length <= MAX_API_ENTRIES) return;
+  const excess = keys.slice(0, keys.length - MAX_API_ENTRIES);
+  await Promise.all(excess.map((req) => cache.delete(req)));
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(SHELL_CACHE);
+    try {
+      const shellResponse = await fetchWithTimeout('/', NETWORK_TIMEOUT_MS);
+      if (shellResponse && shellResponse.ok && shellResponse.type !== 'opaque') {
+        await cacheShellWithAssets(cache, shellResponse);
+      }
+    } catch {
+      // Fall through so static offline fallback assets are still cached when possible.
+    }
+    await Promise.all(CORE_STATIC_ASSETS.map((asset) => cache.add(asset).catch(() => undefined)));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (event) => {
@@ -61,9 +158,10 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       const cache = await caches.open(API_CACHE);
       try {
-        const response = await fetch(request);
+        const response = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
         if (response && response.ok && response.type !== 'opaque') {
           await cache.put(request, response.clone());
+          await pruneApiCache(cache);
         }
         return response;
       } catch {
@@ -82,18 +180,20 @@ self.addEventListener('fetch', (event) => {
     event.respondWith((async () => {
       const cache = await caches.open(SHELL_CACHE);
       try {
-        const response = await fetch(request);
+        const response = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
         if (response && response.ok && url.origin === self.location.origin && url.pathname !== OFFLINE_URL) {
           const contentType = response.headers?.get?.('content-type') || '';
           if (!contentType || contentType.includes('text/html')) {
-            await cache.put('/', response.clone());
+            event.waitUntil(cacheShellWithAssets(cache, response.clone()).catch(() => undefined));
           }
         }
         return response;
       } catch {
-        const shell = await caches.match('/');
-        if (shell) return shell;
-        const offline = await caches.match(OFFLINE_URL);
+        const shell = await cache.match('/');
+        if (shell && (await hasCompleteShell(cache, shell))) {
+          return shell;
+        }
+        const offline = await cache.match(OFFLINE_URL);
         if (offline) return offline;
         return new Response('Offline', { status: 503 });
       }

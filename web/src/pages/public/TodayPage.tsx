@@ -2,7 +2,7 @@ import { GameBoxScoreButton } from '../../components/GameBoxScoreDrawer'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../../lib/api'
-import { formatGuamDate, formatGuamDateTime, toLocalDateTimeInputValue } from '../../lib/datetime'
+import { formatGuamDate, formatGuamDateTime, formatGuamTime, toLocalDateTimeInputValue } from '../../lib/datetime'
 import { DEFAULT_GAME_VENUE, gameResultLabel } from '../../lib/games'
 import { useAsync } from '../../lib/hooks'
 import { safeHttpsHref, safePublicImageHref } from '../../lib/urls'
@@ -33,6 +33,18 @@ export function TodayPage() {
   const [voterToken] = useState(readOrCreateVoterToken)
   const [pollOverrides, setPollOverrides] = useState<Record<string, PredictionPoll>>({})
   const [voteError, setVoteError] = useState('')
+  const [online, setOnline] = useState(() => (typeof navigator === 'undefined' ? true : navigator.onLine))
+
+  useEffect(() => {
+    const handleOnline = () => setOnline(true)
+    const handleOffline = () => setOnline(false)
+    window.addEventListener('online', handleOnline)
+    window.addEventListener('offline', handleOffline)
+    return () => {
+      window.removeEventListener('online', handleOnline)
+      window.removeEventListener('offline', handleOffline)
+    }
+  }, [])
   const { data: result, loading, error, reload } = useAsync(async () => ({
     date, year, tournamentId,
     payload: await api.publicToday({ date, year: year ? Number(year) : null, tournamentId }, voterToken),
@@ -128,7 +140,13 @@ export function TodayPage() {
         <LoadingState label="Loading Tonight at The Jungle" />
       ) : (
         <>
-          {error && <p role="status">Live refresh failed. Showing the last loaded guide. <button className="btn secondary small" onClick={reload}>Retry</button></p>}
+          {!online && (
+            <p role="status">
+              Offline · showing saved scores
+              {data.lastUpdatedAt ? ` as of ${formatGuamTime(data.lastUpdatedAt)} Guam time` : ''}.
+            </p>
+          )}
+          {online && error && <p role="status">Live refresh failed. Showing the last loaded guide. <button className="btn secondary small" onClick={reload}>Retry</button></p>}
           <TonightGuide data={{ ...data, predictionPolls: polls, alerts: data.alerts?.filter((alert) => !layoutAlerts.some((shown) => shown.id === alert.id)) }} onJump={changeDate} onVote={vote} voteError={voteError} />
         </>
       )}
