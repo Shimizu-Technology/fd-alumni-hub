@@ -162,10 +162,13 @@ function PublicShell() {
     <div className="site-shell">
       <a className="skip-link" href="#main-content">Skip to main content</a>
       <header className="site-header">
-        <NavLink to="/" className="brand public-brand" onClick={() => setOpen(false)}>
+        <NavLink to="/" className="brand public-brand" aria-label="FD Alumni Basketball Hub" onClick={() => setOpen(false)}>
           <span className="brand-crest" aria-hidden="true"><img src="/brand/fd-crest.png" alt="" /></span>
           <span>
-            <strong>FD Alumni Basketball Hub</strong>
+            <strong className="brand-wordmark">
+              <span className="brand-wordmark-full">FD Alumni Basketball Hub</span>
+              <span className="brand-wordmark-short" aria-hidden="true">FD Alumni Hub</span>
+            </strong>
             <small>Central Tournament Hub</small>
           </span>
         </NavLink>

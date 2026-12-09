@@ -44,7 +44,16 @@
   --danger: #f87171;
   --success: #4ade80;
 
+  /* 6-Step Public Type Scale (body = 16px, metadata >= 12px) */
+  --type-display: clamp(2.25rem, 4.8vw, 3.75rem);
+  --type-h2: clamp(1.5rem, 2.4vw, 2rem);
+  --type-h3: 1.25rem;
+  --type-body: 1rem;
+  --type-sm: 0.875rem;
+  --type-xs: 0.75rem;
+
   font-family: var(--arena-sans);
+  font-size: var(--type-body);
   background: var(--paper);
   color: var(--ink);
 }
@@ -110,6 +119,11 @@ textarea:focus-visible {
     radial-gradient(640px 380px at 10% 8%, rgba(230, 184, 76, 0.11), transparent 62%),
     var(--paper);
   color: var(--ink);
+  font-size: var(--type-body);
+}
+
+.site-shell small {
+  font-size: var(--type-xs);
 }
 
 .site-shell::before {
@@ -129,7 +143,8 @@ textarea:focus-visible {
   height: 2.65rem;
   border-radius: 0.7rem;
   background: #fff;
-  box-shadow: 0 0 0 1px rgba(230, 184, 76, 0.48), 0 8px 20px rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(230, 184, 76, 0.48);
+  box-shadow: none;
 }
 
 .brand-crest img {
@@ -138,15 +153,22 @@ textarea:focus-visible {
 }
 
 .public-brand strong {
-  font-size: 1.35rem;
+  font-size: var(--type-h3);
   line-height: 1;
   color: #fff;
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.brand-wordmark-short {
+  display: none;
 }
 
 .brand small {
   color: var(--fd-gold);
-  font-size: 0.68rem;
-  letter-spacing: 0.14em;
+  font-size: var(--type-xs);
+  letter-spacing: 0.12em;
   margin-top: 2px;
 }
 
@@ -157,16 +179,18 @@ textarea:focus-visible {
 .desktop-nav a,
 .admin-link {
   color: var(--ink-muted);
-  font-size: 0.88rem;
+  font-size: var(--type-sm);
   font-weight: 700;
   padding: 0.52rem 0.92rem;
-  transition: background 160ms ease-out, color 160ms ease-out;
+  border: 1px solid transparent;
+  transition: background 160ms ease-out, color 160ms ease-out, border-color 160ms ease-out;
 }
 
 .desktop-nav a.active {
   color: #fff;
   background: var(--fd-maroon-800);
-  box-shadow: inset 0 0 0 1px var(--fd-gold-line);
+  border-color: var(--fd-gold-line);
+  box-shadow: none;
 }
 
 .desktop-nav a:hover,
@@ -181,17 +205,28 @@ textarea:focus-visible {
   color: var(--ink);
 }
 
+.site-footer strong {
+  font-size: var(--type-body);
+}
+
 .site-footer p {
   color: var(--ink-muted);
+  font-size: var(--type-sm);
 }
 
 .site-footer .site-credit {
   color: #8c7b83;
+  font-size: var(--type-xs);
 }
 
 .site-credit a,
 .footer-links {
   color: var(--fd-gold);
+}
+
+.footer-links,
+.footer-links a {
+  font-size: var(--type-sm);
 }
 
 /* Mobile Menu Drawer (Dark Arena) */
@@ -213,30 +248,35 @@ textarea:focus-visible {
 .mobile-menu-head strong {
   color: #fff;
   font-family: var(--arena-display);
-  font-size: 1.25rem;
+  font-size: var(--type-h3);
   text-transform: uppercase;
   letter-spacing: 0.02em;
 }
 
 .mobile-menu-head small {
   color: var(--fd-gold);
+  font-size: var(--type-xs);
 }
 
 .icon-button {
   background: var(--surface-strong);
   color: #fff;
-  box-shadow: inset 0 0 0 1px var(--line-strong);
+  border: 1px solid var(--line-strong);
+  box-shadow: none;
 }
 
 .mobile-menu-panel a {
   color: var(--ink);
+  font-size: var(--type-body);
   font-weight: 700;
+  border: 1px solid transparent;
 }
 
 .mobile-menu-panel a.active {
   background: var(--fd-maroon-800);
   color: #fff;
-  box-shadow: inset 0 0 0 1px var(--fd-gold-line);
+  border-color: var(--fd-gold-line);
+  box-shadow: none;
 }
 
 .mobile-admin-link {
@@ -250,11 +290,12 @@ textarea:focus-visible {
   .mobile-bottom-nav {
     background: rgba(12, 7, 9, 0.95);
     border-top: 1px solid var(--fd-gold-line);
-    box-shadow: 0 -10px 28px rgba(0, 0, 0, 0.55);
+    box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.45);
   }
 
   .mobile-bottom-nav-item {
     color: var(--ink-muted);
+    font-size: var(--type-xs);
   }
 
   .mobile-bottom-nav-item.active {
@@ -273,14 +314,20 @@ textarea:focus-visible {
 
 .btn {
   border-radius: 0.78rem;
+  font-size: var(--type-body);
   font-weight: 800;
   letter-spacing: 0.01em;
+}
+
+.btn.small {
+  font-size: var(--type-sm);
 }
 
 .btn.primary {
   background: var(--fd-gold);
   color: #190c10;
-  box-shadow: 0 10px 26px rgba(230, 184, 76, 0.22);
+  border: 1px solid rgba(244, 196, 78, 0.7);
+  box-shadow: none;
 }
 
 .btn.primary:hover {
@@ -291,6 +338,7 @@ textarea:focus-visible {
   background: rgba(255, 255, 255, 0.07);
   color: #fff;
   border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: none;
 }
 
 .btn.secondary:hover {
@@ -302,12 +350,14 @@ textarea:focus-visible {
   background: rgba(255, 255, 255, 0.06);
   color: #fff;
   border: 1px solid var(--line-strong);
+  box-shadow: none;
 }
 
 .btn.danger {
   background: rgba(239, 68, 68, 0.16);
   color: #fca5a5;
   border: 1px solid rgba(248, 113, 113, 0.42);
+  box-shadow: none;
 }
 
 .panel,
@@ -316,8 +366,16 @@ textarea:focus-visible {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 1.2rem;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.34);
+  box-shadow: none;
   color: var(--ink);
+}
+
+.state-card h2 {
+  font-size: var(--type-h3);
+}
+
+.state-card p {
+  font-size: var(--type-sm);
 }
 
 .error-state {
@@ -333,6 +391,7 @@ textarea:focus-visible {
 .eyebrow,
 .archive-kicker {
   color: var(--fd-gold);
+  font-size: var(--type-xs);
   letter-spacing: 0.14em;
   font-weight: 800;
 }
@@ -340,7 +399,7 @@ textarea:focus-visible {
 .site-shell .page-header {
   background: linear-gradient(135deg, rgba(110, 20, 45, 0.56) 0%, rgba(23, 14, 18, 0.96) 66%);
   border: 1px solid var(--fd-gold-line);
-  box-shadow: 0 22px 52px rgba(0, 0, 0, 0.42);
+  box-shadow: none;
 }
 
 .site-shell .page-header .eyebrow {
@@ -349,24 +408,25 @@ textarea:focus-visible {
 
 .site-shell .page-header h1 {
   color: #fff;
-  font-size: clamp(2.2rem, 5vw, 3.8rem);
+  font-size: var(--type-display);
   line-height: 0.96;
 }
 
 .site-shell .page-header p {
   color: var(--ink-2);
+  font-size: var(--type-body);
 }
 
 .section-heading h2 {
   color: #fff;
-  font-size: clamp(1.65rem, 2.8vw, 2.15rem);
+  font-size: var(--type-h2);
   line-height: 1;
 }
 
 .section-heading a,
 .section-heading span {
   color: var(--fd-gold);
-  font-size: 0.88rem;
+  font-size: var(--type-sm);
   font-weight: 700;
 }
 
@@ -377,6 +437,7 @@ textarea {
   background: #120b0e;
   border: 1px solid var(--line-strong);
   color: #fff;
+  font-size: var(--type-body);
 }
 
 input::placeholder,
@@ -411,7 +472,7 @@ textarea:focus-visible {
   border: 1px solid var(--fd-gold-line);
   border-radius: 1.35rem;
   padding: clamp(1.4rem, 3.2vw, 2.25rem);
-  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.48);
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -434,7 +495,7 @@ textarea:focus-visible {
 
 .hero-text h1 {
   color: #fff;
-  font-size: clamp(2.65rem, 5.4vw, 4.25rem);
+  font-size: var(--type-display);
   line-height: 0.94;
   margin-bottom: 0.65rem;
 }
@@ -442,13 +503,13 @@ textarea:focus-visible {
 .hero-text p.host-hero-tagline {
   color: var(--fd-gold);
   font-weight: 700;
-  font-size: 1.02rem;
+  font-size: var(--type-body);
   margin: 0 0 0.55rem;
 }
 
 .hero-text p:not(.eyebrow):not(.host-hero-tagline) {
   color: var(--ink-2);
-  font-size: 0.98rem;
+  font-size: var(--type-body);
   line-height: 1.56;
   margin: 0;
 }
@@ -476,7 +537,7 @@ textarea:focus-visible {
   gap: 0.3rem;
   min-height: 44px;
   padding: 0.25rem 0.15rem;
-  font-size: 0.9rem;
+  font-size: var(--type-sm);
   font-weight: 700;
   color: var(--ink-2);
   text-decoration: underline;
@@ -512,16 +573,26 @@ textarea:focus-visible {
 
 .hero-panel span {
   color: var(--fd-gold);
-  font-size: 0.7rem;
-  letter-spacing: 0.13em;
+  font-size: var(--type-xs);
+  letter-spacing: 0.12em;
 }
 
 .hero-panel strong {
+  color: #fff;
+  font-size: var(--type-h3);
+}
+
+.host-countdown-window {
+  font-family: var(--arena-display);
+  font-size: var(--type-h3);
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   color: #fff;
 }
 
 .hero-panel small {
   color: var(--ink-muted);
+  font-size: var(--type-xs);
 }
 
 .hero-panel-rule {
@@ -543,15 +614,15 @@ textarea:focus-visible {
 }
 
 .host-countdown-grid strong {
-  font-size: 1.65rem;
+  font-size: var(--type-h2);
   line-height: 1;
   color: #fff;
 }
 
 .host-countdown-grid small {
   color: var(--ink-muted);
-  font-size: 0.64rem;
-  letter-spacing: 0.12em;
+  font-size: var(--type-xs);
+  letter-spacing: 0.1em;
 }
 
 /* Hardwood Court Scoreboard Panel */
@@ -565,13 +636,13 @@ textarea:focus-visible {
 }
 
 .host-meter-head h2 {
-  font-size: clamp(1.75rem, 2.6vw, 2.35rem);
+  font-size: var(--type-h2);
   color: #fff;
   line-height: 1;
 }
 
 .host-meter-percent {
-  font-size: 2rem;
+  font-size: var(--type-h2);
   color: var(--fd-gold);
   line-height: 1;
 }
@@ -596,11 +667,12 @@ textarea:focus-visible {
   color: var(--ink-muted);
   padding-top: 0.7rem;
   border-top: 1px solid var(--line);
-  font-size: 0.85rem;
+  font-size: var(--type-sm);
 }
 
 .host-meter-foot small {
   color: #8c7b83;
+  font-size: var(--type-xs);
 }
 
 /* ==========================================================================
@@ -621,7 +693,7 @@ textarea:focus-visible {
   border: 1px solid var(--line);
   border-radius: 1.15rem;
   padding: 1.25rem;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 16px 38px rgba(0, 0, 0, 0.32);
+  box-shadow: none;
 }
 
 .host-event-card--golf {
@@ -630,7 +702,7 @@ textarea:focus-visible {
 }
 
 .host-event-card h3 {
-  font-size: 1.55rem;
+  font-size: var(--type-h3);
   line-height: 1.05;
   margin: 0.2rem 0 0;
   color: #fff;
@@ -643,12 +715,12 @@ textarea:focus-visible {
 .host-event-meta {
   color: var(--fd-gold);
   font-weight: 600;
-  font-size: 0.86rem;
+  font-size: var(--type-sm);
 }
 
 .host-event-description {
   color: var(--ink-2);
-  font-size: 0.93rem;
+  font-size: var(--type-body);
 }
 
 .division-pill {
@@ -656,9 +728,9 @@ textarea:focus-visible {
   align-items: center;
   padding: 0.24rem 0.65rem;
   border-radius: 999px;
-  font-size: 0.7rem;
+  font-size: var(--type-xs);
   font-weight: 800;
-  letter-spacing: 0.11em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
   background: var(--fd-gold-100);
   color: var(--fd-gold);
@@ -670,7 +742,7 @@ textarea:focus-visible {
   background: var(--fd-gold);
   color: #190c10;
   font-weight: 800;
-  font-size: 0.78rem;
+  font-size: var(--type-xs);
   padding: 0.28rem 0.75rem;
 }
 
@@ -706,7 +778,7 @@ textarea:focus-visible {
 }
 
 .host-events-grid--spotlight .host-event-card--completed h3 {
-  font-size: clamp(1.75rem, 3vw, 2.3rem);
+  font-size: var(--type-h2);
 }
 
 .host-events-grid--spotlight .fundraiser-card-description {
@@ -721,11 +793,12 @@ textarea:focus-visible {
 
 .host-post-head h3 {
   color: #fff;
-  font-size: 1.25rem;
+  font-size: var(--type-h3);
 }
 
 .host-post-head small {
   color: var(--ink-muted);
+  font-size: var(--type-xs);
 }
 
 .host-post-media {
@@ -748,11 +821,44 @@ textarea:focus-visible {
 
 .host-post-body p {
   color: var(--ink-2);
+  font-size: var(--type-body);
 }
 
 .host-donate-panel {
   background: linear-gradient(135deg, #1d1016, #140b0f);
   border: 1px solid var(--fd-gold-line);
+}
+
+.host-donate-panel .fundraiser-copy {
+  font-size: var(--type-body);
+}
+
+/* Recap Highlights / Season Archive Fallback Panel */
+.recap-archive-panel {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.recap-archive-panel .section-heading {
+  margin-bottom: 0;
+}
+
+.recap-archive-copy {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--type-body);
+  line-height: 1.55;
+}
+
+.recap-highlights-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+}
+
+.recap-highlight-card {
+  align-content: start;
+  gap: 0.3rem;
 }
 
 /* Fundraiser Detail Page */
@@ -768,7 +874,7 @@ textarea:focus-visible {
 
 .fundraiser-photo-grid figcaption {
   color: var(--ink-muted);
-  font-size: 0.85rem;
+  font-size: var(--type-sm);
 }
 
 /* ==========================================================================
@@ -779,6 +885,7 @@ textarea:focus-visible {
   background: rgba(255, 255, 255, 0.08);
   color: var(--ink-2);
   border: 1px solid var(--line);
+  font-size: var(--type-xs);
 }
 
 .status-live,
@@ -876,7 +983,38 @@ textarea:focus-visible {
   background: var(--surface);
   border: 1px solid var(--line);
   color: var(--ink);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.3);
+  box-shadow: none;
+}
+
+.compact-row span,
+.home-today-note span,
+.home-poll-copy span,
+.home-tipoff span,
+.tournament-alert-pill {
+  font-size: var(--type-xs);
+}
+
+.compact-row strong,
+.home-today-note strong,
+.home-today-note p,
+.home-poll-copy strong,
+.home-tipoff strong,
+.tournament-alert-copy strong,
+.home-host-year-callout p {
+  font-size: var(--type-body);
+}
+
+.compact-row small,
+.home-today-note small,
+.home-poll-copy small,
+.home-tipoff small,
+.tournament-alert-copy p,
+.home-host-year-callout a {
+  font-size: var(--type-sm);
+}
+
+.home-host-year-callout h2 {
+  font-size: var(--type-h2);
 }
 
 .compact-row:hover,
@@ -1232,16 +1370,26 @@ textarea:focus-visible {
   border: 1px solid var(--line);
 }
 
+.find-class h2 {
+  font-size: var(--type-h2);
+}
+
+.find-class-controls label {
+  font-size: var(--type-sm);
+}
+
 .find-class-controls select {
   background: #120b0e;
   border-color: var(--line-strong);
   color: #fff;
+  font-size: var(--type-body);
 }
 
 .heritage-options button {
   background: rgba(255, 255, 255, 0.06);
   border-color: var(--line-strong);
   color: var(--ink-2);
+  font-size: var(--type-sm);
 }
 
 .heritage-options button[aria-pressed='true'] {
@@ -1256,6 +1404,11 @@ textarea:focus-visible {
   color: #fff;
 }
 
+.class-legacy-card h3 {
+  font-size: var(--type-h2);
+  line-height: 1.05;
+}
+
 .class-legacy-card .eyebrow {
   color: var(--fd-gold);
 }
@@ -1264,10 +1417,13 @@ textarea:focus-visible {
   color: var(--fd-gold);
   border-color: var(--fd-gold-line);
   background: rgba(0, 0, 0, 0.24);
+  font-size: var(--type-sm);
 }
 
-.class-legacy-titles {
+.class-legacy-titles,
+.class-legacy-status {
   color: var(--ink-2);
+  font-size: var(--type-sm);
 }
 
 .rafters-banner {
@@ -1324,18 +1480,20 @@ textarea:focus-visible {
   background: linear-gradient(135deg, #4b0d1f 0%, #240912 60%, #170e12 100%);
   border: 1px solid var(--fd-gold-line);
   color: #fff;
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.45);
+  box-shadow: none;
 }
 
 .broadcast-strip h1 {
   color: #fff;
   font-family: var(--arena-display);
+  font-size: var(--type-h2);
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
 
 .broadcast-head a {
   color: var(--fd-gold-hi);
+  font-size: var(--type-sm);
 }
 
 .broadcast-head a:hover,
@@ -1359,6 +1517,7 @@ textarea:focus-visible {
   background: rgba(255, 255, 255, 0.14);
   border: 1px solid rgba(255, 255, 255, 0.18);
   color: #f7f3ee;
+  font-size: var(--type-xs);
 }
 
 .broadcast-status--live {
@@ -1369,17 +1528,19 @@ textarea:focus-visible {
 
 .broadcast-team span {
   color: #f7f3ee;
+  font-size: var(--type-sm);
 }
 
 .broadcast-score {
   color: var(--fd-gold-hi);
   font-family: var(--arena-display);
-  font-size: 1.35rem;
+  font-size: var(--type-h3);
   letter-spacing: 0.02em;
 }
 
 .broadcast-empty {
   color: var(--ink-2);
+  font-size: var(--type-body);
 }
 
 /* Bracket, Watch Hero & Offline/Notice High-Contrast Overrides */
@@ -1975,9 +2136,40 @@ textarea:focus-visible {
   }
 }
 
-@media (max-width: 520px) {
+@media (max-width: 720px) {
+  .site-footer .footer-links {
+    justify-content: flex-start;
+    gap: 0.25rem 0.9rem;
+  }
+
+  .site-footer .footer-links a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0.25rem 0.15rem;
+  }
+
+  .site-footer .site-credit a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+
+@media (max-width: 639px) {
+  .brand-wordmark-full {
+    display: none;
+  }
+
+  .brand-wordmark-short {
+    display: inline;
+  }
+
   .public-brand strong {
-    font-size: 1.08rem;
+    font-size: var(--type-h3);
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
   }
 }
 
@@ -1993,21 +2185,21 @@ textarea:focus-visible {
 
   .host-hero-card .eyebrow {
     margin-bottom: 0.35rem;
-    font-size: 0.72rem;
+    font-size: var(--type-xs);
   }
 
   .host-hero-card .hero-text h1 {
-    font-size: clamp(2rem, 8.5vw, 2.55rem);
+    font-size: var(--type-display);
     margin-bottom: 0.35rem;
   }
 
   .host-hero-card .hero-text p.host-hero-tagline {
-    font-size: 0.94rem;
+    font-size: var(--type-body);
     margin-bottom: 0.3rem;
   }
 
   .host-hero-card .hero-text p.host-hero-description {
-    font-size: 0.9rem;
+    font-size: var(--type-sm);
     line-height: 1.44;
     display: -webkit-box;
     -webkit-box-orient: vertical;
@@ -2034,7 +2226,7 @@ textarea:focus-visible {
 
   .host-hero-link {
     min-height: 44px;
-    font-size: 0.86rem;
+    font-size: var(--type-sm);
   }
 
   .host-hero-thumb {
@@ -2068,7 +2260,7 @@ textarea:focus-visible {
   }
 
   .host-countdown-grid strong {
-    font-size: 1.35rem;
+    font-size: var(--type-h3);
   }
 
   .host-meter-panel {
@@ -2077,11 +2269,11 @@ textarea:focus-visible {
   }
 
   .host-meter-head h2 {
-    font-size: clamp(1.45rem, 6.2vw, 1.85rem);
+    font-size: var(--type-h2);
   }
 
   .host-meter-percent {
-    font-size: 1.65rem;
+    font-size: var(--type-h2);
   }
 }
 

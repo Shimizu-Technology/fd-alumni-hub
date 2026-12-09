@@ -267,7 +267,6 @@ export function FindYourClassCard({ championRecords, hostClassYear }: {
         </label>
       </div>
       <div className="class-legacy-card">
-        <p className="eyebrow">Class Legacy Card</p>
         <h3 aria-live="polite">Class of {year}</h3>
         <div className="class-legacy-badges">
           <strong>{titlesLabel}</strong>

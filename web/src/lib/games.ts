@@ -3,8 +3,16 @@ import type { Division, Game, RelatedGameSummary, Tournament, Team } from './typ
 
 export const DEFAULT_GAME_VENUE = 'The Jungle'
 
+const TENTATIVE_DATE_PATTERN = /\b(?:tentative|tbd|tba|target)\b/i
+
+export function isTentativeDateText(value?: string | null): boolean {
+  return Boolean(value && TENTATIVE_DATE_PATTERN.test(value))
+}
+
 export function formatTournamentWindow(tournament?: Pick<Tournament, 'startDate' | 'endDate'> | null) {
-  if (!tournament?.startDate || !tournament?.endDate) return 'Dates pending'
+  if (!tournament?.startDate && !tournament?.endDate) return 'Dates pending'
+  if (!tournament.endDate) return formatGuamDate(tournament.startDate!, { year: 'numeric' })
+  if (!tournament.startDate) return formatGuamDate(tournament.endDate, { year: 'numeric' })
 
   if (tournament.startDate === tournament.endDate) {
     return formatGuamDate(tournament.endDate, { year: 'numeric' })

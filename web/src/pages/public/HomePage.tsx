@@ -98,6 +98,7 @@ export function HomePage() {
   ))
   const isLive = mode === 'tournament_live'
   const champions = (data?.championRecords || []).filter((record) => record.championLabel)
+  const recapYear = siteMode.tournament?.year || data?.tournament?.year || champions[0]?.year || null
 
   const gameDayPanel = data && (sections.tonight || (isLive && activeAlerts.length > 0)) && (
     <Panel className="home-tonight-panel">
@@ -175,9 +176,51 @@ export function HomePage() {
       )}
       {sections.recap && champions.length > 0 && (
         <Panel>
-          <div className="section-heading"><h2>Champions</h2></div>
+          <div className="section-heading">
+            <h2>Champions</h2>
+            <Link to={recapYear ? `/history/${recapYear}` : '/history'}>
+              {recapYear ? `${recapYear} season archive` : 'Tournament history'} <IconArrowRight size={15} />
+            </Link>
+          </div>
           <div className="compact-list">
-            {champions.map((record) => <div className="compact-row" key={record.id}><span>{record.label}</span><strong>{record.championLabel}</strong>{record.score && <small>{record.score}</small>}</div>)}
+            {champions.map((record) => (
+              <Link className="compact-row" key={record.id} to={`/history/${record.year}`}>
+                <span>{record.label}</span>
+                <strong>{record.championLabel}</strong>
+                {record.score && <small>{record.score}</small>}
+              </Link>
+            ))}
+          </div>
+        </Panel>
+      )}
+      {mode === 'tournament_recap' && champions.length === 0 && (
+        <Panel className="recap-archive-panel">
+          <div className="section-heading">
+            <h2>{recapYear ? `${recapYear} Season Archive` : 'Season Archive'}</h2>
+            <Link to={recapYear ? `/history/${recapYear}` : '/history'}>
+              {recapYear ? `Explore ${recapYear} archive` : 'Explore history'} <IconArrowRight size={15} />
+            </Link>
+          </div>
+          <p className="recap-archive-copy">
+            {recapYear
+              ? `Final results, bracket history, and photos from the ${recapYear} tournament live in the public archive.`
+              : 'Browse past tournament results, champion banners, and game-night photos across FD Alumni Basketball history.'}
+          </p>
+          <div className="recap-highlights-grid">
+            {recapYear && (
+              <Link to={`/history/${recapYear}`} className="compact-row recap-highlight-card">
+                <strong>{recapYear} Season Archive</strong>
+                <small>Bracket results, scores, and coverage from the season</small>
+              </Link>
+            )}
+            <Link to="/history" className="compact-row recap-highlight-card">
+              <strong>Tournament History</strong>
+              <small>Every champion banner and class title count since 1974</small>
+            </Link>
+            <Link to="/gallery" className="compact-row recap-highlight-card">
+              <strong>Photo Gallery</strong>
+              <small>Game-night action and championship moments from The Jungle</small>
+            </Link>
           </div>
         </Panel>
       )}
@@ -246,7 +289,6 @@ function HomeLoadingSkeleton() {
       <div className="host-arena-hero-grid" aria-hidden="true">
         <div className="home-skeleton-hero">
           <div className="page-stack">
-            <span className="home-skeleton-bar home-skeleton-bar--eyebrow" />
             <span className="home-skeleton-bar home-skeleton-bar--title" />
             <span className="home-skeleton-bar home-skeleton-bar--line" />
             <span className="home-skeleton-bar home-skeleton-bar--line-short" />
@@ -254,7 +296,7 @@ function HomeLoadingSkeleton() {
           <span className="home-skeleton-bar home-skeleton-bar--cta" />
         </div>
         <div className="home-skeleton-meter">
-          <span className="home-skeleton-bar home-skeleton-bar--eyebrow" />
+          <span className="home-skeleton-bar home-skeleton-bar--title" />
           <span className="home-skeleton-bar home-skeleton-bar--court" />
           <span className="home-skeleton-bar home-skeleton-bar--line-short" />
         </div>
