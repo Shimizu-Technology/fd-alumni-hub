@@ -23,12 +23,14 @@ function formatTitle(record: TournamentChampion) {
   return `${record.year}${edition}${division} Champs${score}`
 }
 
-function saveLegacyImage(year: number, summary: string, titleYears: number[]) {
+type LegacyImageResult = 'shared' | 'downloaded' | 'cancelled' | 'unavailable'
+
+function renderLegacyCanvas(year: number, summary: string, titleYears: number[]): HTMLCanvasElement | null {
   const canvas = document.createElement('canvas')
   canvas.width = 800
   canvas.height = 1000
   const ctx = canvas.getContext('2d')
-  if (!ctx) return false
+  if (!ctx) return null
 
   const maroon = '#42101f'
   const gold = '#c89b3c'
@@ -81,19 +83,81 @@ function saveLegacyImage(year: number, summary: string, titleYears: number[]) {
   ctx.font = 'bold 19px system-ui'
   ctx.fillText('FD ALUMNI BASKETBALL · THE JUNGLE', 400, 918, 672)
 
-  const url = canvas.toDataURL('image/png')
-  if (!url.startsWith('data:image/png')) return false
+  return canvas
+}
+
+function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob | null> {
+  return new Promise((resolve) => {
+    if (typeof canvas.toBlob !== 'function') {
+      resolve(null)
+      return
+    }
+    canvas.toBlob((blob) => resolve(blob), 'image/png')
+  })
+}
+
+function isAbortError(error: unknown): boolean {
+  return Boolean(
+    error
+    && typeof error === 'object'
+    && 'name' in error
+    && (error as { name?: unknown }).name === 'AbortError',
+  )
+}
+
+async function shareOrDownloadLegacyImage(
+  year: number,
+  summary: string,
+  titleYears: number[],
+  shareMessage: string,
+): Promise<LegacyImageResult> {
+  const canvas = renderLegacyCanvas(year, summary, titleYears)
+  if (!canvas) return 'unavailable'
+
+  const blob = await canvasToPngBlob(canvas)
+  if (!blob) return 'unavailable'
+
+  const fileName = `fd-class-of-${year}-legacy.png`
+  const file = new File([blob], fileName, { type: 'image/png' })
+
+  if (
+    typeof navigator !== 'undefined'
+    && typeof navigator.share === 'function'
+    && typeof navigator.canShare === 'function'
+    && navigator.canShare({ files: [file] })
+  ) {
+    try {
+      await navigator.share({
+        files: [file],
+        title: `FD Class of ${year} Legacy Card`,
+        text: shareMessage,
+      })
+      return 'shared'
+    } catch (error) {
+      if (isAbortError(error)) return 'cancelled'
+      // Fall back to direct download if Web Share fails for a non-cancel reason.
+    }
+  }
+
+  const objectUrl = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+    ? URL.createObjectURL(blob)
+    : null
+  const href = objectUrl ?? canvas.toDataURL('image/png')
+  if (!objectUrl && !href.startsWith('data:image/png')) return 'unavailable'
 
   const download = document.createElement('a')
-  download.href = url
-  download.download = `fd-class-of-${year}-legacy.png`
+  download.href = href
+  download.download = fileName
   document.body.append(download)
   try {
     download.click()
   } finally {
     download.remove()
+    if (objectUrl && typeof URL.revokeObjectURL === 'function') {
+      URL.revokeObjectURL(objectUrl)
+    }
   }
-  return true
+  return 'downloaded'
 }
 
 export function FindYourClassCard({ championRecords, hostClassYear }: {
@@ -127,9 +191,18 @@ export function FindYourClassCard({ championRecords, hostClassYear }: {
     setStatus('')
   }
 
-  function saveCard() {
+  async function saveCard() {
     try {
-      if (saveLegacyImage(year, titlesLabel, titleYears)) {
+      const outcome = await shareOrDownloadLegacyImage(year, titlesLabel, titleYears, shareMessage)
+      if (outcome === 'shared') {
+        setStatus('Card image shared.')
+        return
+      }
+      if (outcome === 'cancelled') {
+        setStatus('')
+        return
+      }
+      if (outcome === 'downloaded') {
         setStatus('Card image ready — check your downloads.')
         return
       }

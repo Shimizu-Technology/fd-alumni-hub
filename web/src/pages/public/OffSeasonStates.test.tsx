@@ -153,7 +153,7 @@ describe('Off-season unpublished states', () => {
 
   it('hides in-season links from desktop nav, mobile drawer, and footer in fundraising mode when schedule is unpublished', async () => {
     mockAvailableBackend()
-    vi.spyOn(api, 'publicSiteMode').mockResolvedValue({
+    const siteModeSpy = vi.spyOn(api, 'publicSiteMode').mockResolvedValue({
       siteMode: {
         ...offlineSiteMode,
         mode: 'fundraising',
@@ -183,7 +183,10 @@ describe('Off-season unpublished states', () => {
       alerts: [],
     })
 
-    renderInPublicLayout('/', <div>Home</div>)
+    renderInPublicLayout('/info', <div>Tournament Info</div>)
+
+    expect(await screen.findByText('Tournament Info')).toBeInTheDocument()
+    expect(siteModeSpy).toHaveBeenCalled()
 
     const primary = within(screen.getByRole('navigation', { name: 'Primary navigation' }))
     expect(await primary.findByRole('link', { name: 'History' })).toBeInTheDocument()

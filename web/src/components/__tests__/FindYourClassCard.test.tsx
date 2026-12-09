@@ -1,8 +1,34 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { staticChampionRecords } from '../../lib/staticChampions'
 import { FindYourClassCard } from '../FindYourClassCard'
+
+function mockCanvasForPng() {
+  const ctx = {
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 0,
+    globalAlpha: 1,
+    textAlign: 'center',
+    font: '',
+    fillRect: vi.fn(),
+    strokeRect: vi.fn(),
+    save: vi.fn(),
+    restore: vi.fn(),
+    beginPath: vi.fn(),
+    arc: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    bezierCurveTo: vi.fn(),
+    stroke: vi.fn(),
+    fillText: vi.fn(),
+  }
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as unknown as CanvasRenderingContext2D)
+  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
+    callback(new Blob(['png-bytes'], { type: 'image/png' }))
+  })
+}
 
 afterEach(() => {
   cleanup()
@@ -61,12 +87,73 @@ it('links to a safely encoded WhatsApp share with the selected class URL', () =>
   expect(url.searchParams.get('text')).toContain(`${window.location.origin}/classes/06`)
 })
 
-it.each(['returns null', 'throws'])('reports that image export is unavailable when canvas %s', (failure) => {
+it.each(['returns null', 'throws'])('reports that image export is unavailable when canvas %s', async (failure) => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => {
     if (failure === 'throws') throw new Error('Canvas unavailable')
     return null
   })
   render(<MemoryRouter><FindYourClassCard /></MemoryRouter>)
   fireEvent.click(screen.getByRole('button', { name: 'Save Card Image' }))
-  expect(screen.getByRole('status')).toHaveTextContent('Card image unavailable on this device.')
+  await waitFor(() => {
+    expect(screen.getByRole('status')).toHaveTextContent('Card image unavailable on this device.')
+  })
+})
+
+it('shares the PNG card file through navigator.share({ files }) when supported', async () => {
+  mockCanvasForPng()
+  const shareMock = vi.fn().mockResolvedValue(undefined)
+  const canShareMock = vi.fn().mockReturnValue(true)
+  Object.defineProperty(navigator, 'share', { value: shareMock, configurable: true })
+  Object.defineProperty(navigator, 'canShare', { value: canShareMock, configurable: true })
+
+  render(<MemoryRouter><FindYourClassCard hostClassYear={2006} /></MemoryRouter>)
+  fireEvent.click(screen.getByRole('button', { name: 'Save Card Image' }))
+
+  await waitFor(() => {
+    expect(screen.getByRole('status')).toHaveTextContent('Card image shared.')
+  })
+  expect(canShareMock).toHaveBeenCalledTimes(1)
+  expect(shareMock).toHaveBeenCalledTimes(1)
+  const payload = shareMock.mock.calls[0]?.[0] as { files: File[]; title: string; text: string }
+  expect(payload.files).toHaveLength(1)
+  expect(payload.files[0].name).toBe('fd-class-of-2006-legacy.png')
+  expect(payload.files[0].type).toBe('image/png')
+  expect(payload.title).toBe('FD Class of 2006 Legacy Card')
+})
+
+it('handles Web Share AbortError cleanly without setting an error status', async () => {
+  mockCanvasForPng()
+  const abortError = new DOMException('User cancelled share', 'AbortError')
+  const shareMock = vi.fn().mockRejectedValue(abortError)
+  const canShareMock = vi.fn().mockReturnValue(true)
+  Object.defineProperty(navigator, 'share', { value: shareMock, configurable: true })
+  Object.defineProperty(navigator, 'canShare', { value: canShareMock, configurable: true })
+
+  render(<MemoryRouter><FindYourClassCard hostClassYear={2017} /></MemoryRouter>)
+  fireEvent.click(screen.getByRole('button', { name: 'Save Card Image' }))
+
+  await waitFor(() => {
+    expect(shareMock).toHaveBeenCalledTimes(1)
+  })
+  expect(screen.getByRole('status')).toHaveTextContent('')
+})
+
+it('falls back to anchor download when navigator.share with files is unsupported', async () => {
+  mockCanvasForPng()
+  Object.defineProperty(navigator, 'share', { value: undefined, configurable: true })
+  Object.defineProperty(navigator, 'canShare', { value: undefined, configurable: true })
+
+  const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:fd-legacy-card')
+  const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+  const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+
+  render(<MemoryRouter><FindYourClassCard hostClassYear={2017} /></MemoryRouter>)
+  fireEvent.click(screen.getByRole('button', { name: 'Save Card Image' }))
+
+  await waitFor(() => {
+    expect(screen.getByRole('status')).toHaveTextContent('Card image ready — check your downloads.')
+  })
+  expect(createObjectUrlSpy).toHaveBeenCalledTimes(1)
+  expect(clickSpy).toHaveBeenCalledTimes(1)
+  expect(revokeObjectUrlSpy).toHaveBeenCalledWith('blob:fd-legacy-card')
 })

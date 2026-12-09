@@ -42,8 +42,10 @@ export function StandingsPage() {
 
   const scoredPoolGames = data?.scoreCoverage.scoredPoolGames ?? data?.scoreCoverage.scoredGames ?? 0
   const totalPoolGames = data?.scoreCoverage.totalPoolGames ?? data?.scoreCoverage.totalGames ?? 0
-  const isOffSeason = (!year && siteModeResolved && siteMode.mode === 'fundraising' && !siteMode.schedulePublished && (data?.standings.length ?? 0) === 0)
+  const isOffSeason = !(error && !data) && (
+    (!year && siteModeResolved && siteMode.mode === 'fundraising' && !siteMode.schedulePublished && (data?.standings.length ?? 0) === 0)
     || Boolean(data && !data.tournament && data.standings.length === 0 && !(data.divisionStandings?.length))
+  )
 
   return (
     <div className="page-stack">
@@ -61,20 +63,20 @@ export function StandingsPage() {
         </Panel>
       )}
 
-      {isOffSeason ? (
-        <OffSeasonEmptyState
-          title="Division standings aren’t posted yet"
-          description="Pool play records and division rankings will appear here once the tournament schedule is published and games go final."
-        />
-      ) : loading && !data ? (
-        <LoadingState label="Loading standings" />
-      ) : error && !data ? (
+      {error && !data ? (
         <SectionUnavailable
           title="Standings are temporarily unavailable"
           description="Could not load division standings from the API right now."
           onRetry={reload}
           action={<Link className="btn secondary" to="/history">Browse champion history</Link>}
         />
+      ) : isOffSeason ? (
+        <OffSeasonEmptyState
+          title="Division standings aren’t posted yet"
+          description="Pool play records and division rankings will appear here once the tournament schedule is published and games go final."
+        />
+      ) : loading && !data ? (
+        <LoadingState label="Loading standings" />
       ) : (
         <>
           {error && (
