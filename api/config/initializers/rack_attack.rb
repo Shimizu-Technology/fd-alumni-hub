@@ -23,19 +23,22 @@ class Rack::Attack
 
   # Per-IP + poll throttle: blocks ballot stuffing on one poll while staying safe for gym Wi-Fi / CGNAT.
   throttle("public/prediction-votes/ip+poll", limit: 15, period: 1.minute) do |req|
-    if req.post? && (match = PREDICTION_VOTE_PATH.match(req.path.to_s))
+    path = req.path.to_s.squeeze("/")
+    if req.post? && (match = PREDICTION_VOTE_PATH.match(path))
       "#{req.ip}:#{match[1]}"
     end
   end
 
   # Per-IP aggregate prediction vote throttle across all polls.
   throttle("public/prediction-votes/ip", limit: 30, period: 1.minute) do |req|
-    req.ip if req.post? && PREDICTION_VOTE_PATH.match?(req.path.to_s)
+    path = req.path.to_s.squeeze("/")
+    req.ip if req.post? && PREDICTION_VOTE_PATH.match?(path)
   end
 
   # Catch-all throttle for any public write endpoint under /api/v1/public/.
   throttle("public/writes/ip", limit: 60, period: 1.minute) do |req|
-    req.ip if req.path.to_s.downcase.start_with?("/api/v1/public/") && PUBLIC_WRITE_METHODS.include?(req.request_method)
+    path = req.path.to_s.squeeze("/").downcase
+    req.ip if path.start_with?("/api/v1/public/") && PUBLIC_WRITE_METHODS.include?(req.request_method)
   end
 
   self.throttled_responder = lambda do |request|

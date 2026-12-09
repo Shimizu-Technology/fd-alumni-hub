@@ -21,8 +21,8 @@ class SentryInitializerTest < ActiveSupport::TestCase
   test "configure! passes safe defaults when SENTRY_DSN is present" do
     captured_config = Struct.new(
       :dsn, :environment, :enabled_environments, :send_default_pii,
-      :traces_sample_rate, :breadcrumbs_logger, :excluded_exceptions, :before_send
-    ).new(nil, nil, nil, nil, nil, nil, [], nil)
+      :traces_sample_rate, :breadcrumbs_logger, :excluded_exceptions, :before_send, :before_send_transaction
+    ).new(nil, nil, nil, nil, nil, nil, [], nil, nil)
 
     original_init = Sentry.method(:init)
     Sentry.define_singleton_method(:init) do |&block|
@@ -47,6 +47,7 @@ class SentryInitializerTest < ActiveSupport::TestCase
     assert_includes captured_config.excluded_exceptions, "ActionController::RoutingError"
     assert_includes captured_config.excluded_exceptions, "ActiveRecord::RecordNotFound"
     assert_respond_to captured_config.before_send, :call
+    assert_respond_to captured_config.before_send_transaction, :call
   ensure
     Sentry.define_singleton_method(:init, original_init)
   end

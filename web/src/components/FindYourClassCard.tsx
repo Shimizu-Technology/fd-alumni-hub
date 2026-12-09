@@ -185,7 +185,10 @@ export function FindYourClassCard({ championRecords, hostClassYear }: {
     return merged.sort((a, b) => b.year - a.year || a.position - b.position)
   }, [championRecords])
 
-  const wins = records.filter((record) => record.status === 'completed' && record.championComponents.includes(key))
+  const wins = useMemo(
+    () => records.filter((record) => record.status === 'completed' && record.championComponents.includes(key)),
+    [records, key],
+  )
   const primaryCount = wins.filter((record) => record.primary).length
   const titleYears = useMemo(() => [...new Set(wins.map((record) => record.year))], [wins])
   const titleYearsKey = titleYears.join(',')
