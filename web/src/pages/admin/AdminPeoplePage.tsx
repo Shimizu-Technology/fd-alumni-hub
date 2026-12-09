@@ -503,7 +503,7 @@ export function AdminPeoplePage() {
       onConfirm: async () => {
         await mutate(() => api.revokePermissionScope(scope), 'Scoped access removed.')
         window.setTimeout(() => {
-          document.querySelector<HTMLElement>('.admin-editor-drawer')?.focus({ preventScroll: true })
+          document.querySelector<HTMLElement>('.admin-editor-drawer .admin-editor-dialog')?.focus({ preventScroll: true })
         }, 0)
       },
     })

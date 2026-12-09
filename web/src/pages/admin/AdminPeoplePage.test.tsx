@@ -68,13 +68,21 @@ it('uses a directory table and edit drawer with themed confirmation dialogs for 
   const drawer = await screen.findByRole('dialog', { name: 'Mara' })
   expect(drawer).toHaveAttribute('aria-modal', 'true')
 
-  fireEvent.click(within(drawer).getByRole('button', { name: /Remove this season/ }))
+  const removeButton = within(drawer).getByRole('button', { name: /Remove this season/ })
+  removeButton.focus()
+  vi.mocked(api.adminPermissionGrants).mockResolvedValueOnce({
+    ...directory,
+    users: [{ ...directory.users[0], grants: [] }],
+  })
+  fireEvent.click(removeButton)
   const removeDialog = await screen.findByRole('alertdialog', { name: 'Remove scoped access?' })
   expect(within(removeDialog).getByText(/Their account/)).toBeInTheDocument()
   fireEvent.click(within(removeDialog).getByRole('button', { name: 'Remove access' }))
   await screen.findByText('Scoped access removed.')
   expect(api.revokePermissionScope).toHaveBeenCalledWith({ email: 'mara@example.test', scopeType: 'tournament', scopeId: '1' })
   expect(api.updateUserAccess).not.toHaveBeenCalled()
+  await waitFor(() => expect(drawer.contains(document.activeElement)).toBe(true))
+  expect(document.activeElement).not.toBe(document.body)
 
   fireEvent.click(within(drawer).getByRole('button', { name: 'Deactivate account' }))
   const deactivateDialog = await screen.findByRole('alertdialog', { name: 'Deactivate account?' })

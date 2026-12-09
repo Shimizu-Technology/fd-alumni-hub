@@ -3536,7 +3536,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   .admin-shell .game-day-page .row-actions {
     flex-wrap: wrap;
   }
-  .admin-shell .game-day-page {
+  html:has(.admin-shell .game-day-page) {
     scroll-padding-bottom: 7.5rem;
   }
   .admin-shell .game-day-page .night-editor-actions {
