@@ -1,9 +1,11 @@
 class Tournament < ApplicationRecord
   STATUSES = %w[upcoming live completed cancelled].freeze
+  ROSTER_PUBLICATION_POLICIES = %w[private legacy_public].freeze
 
   belongs_to :host_class_cohort, class_name: "ClassCohort", optional: true
 
   has_one :host_campaign, dependent: :restrict_with_error
+  has_one :hafapass_binding, class_name: "HafapassTournamentBinding", dependent: :restrict_with_error
   has_many :standings, dependent: :destroy
   has_many :games, dependent: :destroy, inverse_of: :tournament
   has_many :teams, dependent: :destroy
@@ -21,6 +23,7 @@ class Tournament < ApplicationRecord
   validates :year, presence: true, numericality: { only_integer: true }
   validates :start_date, :end_date, presence: true
   validates :status, inclusion: { in: STATUSES }
+  validates :roster_publication_policy, inclusion: { in: ROSTER_PUBLICATION_POLICIES }
   validates :enable_player_stats, inclusion: { in: [ true, false ] }
   validates :name, uniqueness: { scope: :year }
 
@@ -34,6 +37,11 @@ class Tournament < ApplicationRecord
   scope :with_games, -> { joins(:games).distinct }
 
   scope :with_public_schedule, -> { completed.or(where.not(schedule_published_at: nil)) }
+
+  def roster_publication_policy=(policy)
+    super
+    self.roster_publication_policy_origin = "explicit"
+  end
 
   def publicly_visible_schedule?
     schedule_published_at.present? || status == "completed"

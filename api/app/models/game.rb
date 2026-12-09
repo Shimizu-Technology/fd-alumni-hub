@@ -55,6 +55,7 @@ class Game < ApplicationRecord
   validate :next_game_is_valid
   validate :feeder_games_remain_compatible, on: :update
   validate :tournament_id_immutable, on: :update
+  validate :top_performer_entries_json_shape
 
   def phase=(value)
     @explicit_phase_assigned = true
@@ -423,6 +424,13 @@ class Game < ApplicationRecord
 
     if division_id.present? && feeder_games.where.not(division_id: [ nil, division_id ]).exists?
       errors.add(:division_id, "must match the division of incoming feeder games")
+    end
+  end
+
+  def top_performer_entries_json_shape
+    unless top_performer_entries_json.is_a?(Array)
+      errors.add(:top_performer_entries_json, "must be an array")
+      nil
     end
   end
 end

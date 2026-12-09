@@ -1,10 +1,22 @@
 class RosterEntry < ApplicationRecord
+  SOURCE_STATUSES = %w[active inactive].freeze
+  CLEARANCE_STATUSES = %w[cleared pending ineligible].freeze
+  PUBLICATION_STATUSES = %w[private published unpublished].freeze
+
   belongs_to :team
+  belongs_to :published_by, class_name: "User", optional: true
   has_many :player_game_stats
 
   before_validation :normalize_fields
 
-  validates :name, presence: true, uniqueness: { scope: :team_id, case_sensitive: false }
+  validates :name, presence: true
+  validates :expected_hafapass_player_id, uniqueness: true, allow_nil: true
+  validates :source_status, inclusion: { in: SOURCE_STATUSES }, allow_nil: true
+  validates :clearance_status, inclusion: { in: CLEARANCE_STATUSES }, allow_nil: true
+  validates :publication_status, inclusion: { in: PUBLICATION_STATUSES }
+  validates :publication_hold, inclusion: { in: [ true, false ] }
+  validates :mapping_conflict, inclusion: { in: [ true, false ] }
+  validate :unlinked_name_unique_within_team, if: -> { expected_hafapass_player_id.nil? && team_id.present? && name.present? }
 
   scope :active, -> { where(active: true) }
   scope :ordered, -> { order(:sort_order, :jersey_number, :name, :id) }
@@ -31,5 +43,15 @@ class RosterEntry < ApplicationRecord
     self.jersey_number = jersey_number.to_s.strip.presence
     self.position = position.to_s.strip.presence
     self.nickname = nickname.to_s.strip.presence
+    self.expected_hafapass_player_id = expected_hafapass_player_id.to_s.strip.presence
+    self.source_status = source_status.to_s.strip.downcase.presence
+    self.clearance_status = clearance_status.to_s.strip.downcase.presence
+  end
+
+  def unlinked_name_unique_within_team
+    peers = RosterEntry.where(team_id: team_id, expected_hafapass_player_id: nil)
+      .where("lower(btrim(name)) = lower(btrim(CAST(? AS text)))", name)
+    peers = peers.where.not(id: id) if persisted?
+    errors.add(:name, "has already been taken") if peers.exists?
   end
 end
