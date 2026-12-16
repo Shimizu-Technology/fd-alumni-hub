@@ -9,6 +9,7 @@ import type { Article, Game, Team, TournamentChampion } from '../../lib/types'
 import { EmptyState, LoadingState, PageHeader, Panel, SectionUnavailable, StatusBadge } from '../../components/ui'
 import { IconArrowRight, IconExternal } from '../../components/Icons'
 import { ArticleThumb } from '../../components/ArticleThumb'
+import { softenShoutedTitle } from '../../lib/titleCase'
 
 export function ClassProfilePage() {
   const { classKey = '' } = useParams()
@@ -212,7 +213,7 @@ function CoverageList({ articles }: { articles: Article[] }) {
           <ArticleThumb src={article.imageUrl} source={article.source} year={article.tournamentYear} />
           <div>
             <span>{article.source}</span>
-            <h2>{article.title}</h2>
+            <h2>{softenShoutedTitle(article.title)}</h2>
             {article.excerpt && <p>{article.excerpt}</p>}
             <small>Open source <IconExternal /></small>
           </div>

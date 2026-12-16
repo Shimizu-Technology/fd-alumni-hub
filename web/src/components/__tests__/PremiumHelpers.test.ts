@@ -49,3 +49,13 @@ describe('isRealArticleImage', () => {
     expect(isRealArticleImage(null)).toBe(false)
   })
 })
+
+describe('softenShoutedTitle', () => {
+  it('title-cases all-caps headlines and keeps acronyms and class years', async () => {
+    const { softenShoutedTitle } = await import('../../lib/titleCase')
+    expect(softenShoutedTitle("YOUTH PREVAILS: '25 SNAGS FIRST ALUMNI CROWN")).toBe("Youth Prevails: '25 Snags First Alumni Crown")
+    expect(softenShoutedTitle('FD ALUMNI TOURNAMENT TIPS OFF')).toBe('FD Alumni Tournament Tips Off')
+    expect(softenShoutedTitle("CLASS OF '91 MAKES FD ALUMNI HOOPS HISTORY")).toBe("Class of '91 Makes FD Alumni Hoops History")
+    expect(softenShoutedTitle('FD Basketball Night of Champions')).toBe('FD Basketball Night of Champions')
+  })
+})

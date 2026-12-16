@@ -7,6 +7,7 @@ import type { Article } from '../../lib/types'
 import { EmptyState, LoadingState, PageHeader, SectionUnavailable } from '../../components/ui'
 import { ArticleBadges } from '../../components/ArchiveBadges'
 import { ArticleThumb } from '../../components/ArticleThumb'
+import { softenShoutedTitle } from '../../lib/titleCase'
 import { IconExternal } from '../../components/Icons'
 
 function articleYear(article: Article): number | null {
@@ -88,7 +89,7 @@ export function NewsPage() {
                   {article.source}
                   {article.publishedAt ? ` · ${formatGuamDate(article.publishedAt)}` : article.tournamentYear ? ` · ${article.tournamentYear}` : ''}
                 </span>
-                <h2>{article.title}</h2>
+                <h2>{softenShoutedTitle(article.title)}</h2>
                 <ArticleBadges article={article} />
                 {article.game && <small>{gameOptionLabel(article.game)}</small>}
                 {article.excerpt && <p>{article.excerpt}</p>}
