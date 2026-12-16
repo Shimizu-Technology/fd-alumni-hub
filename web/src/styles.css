@@ -911,16 +911,12 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
   }
 }
 
-.hero-reveal {
-  animation: fdHeroReveal 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
 .reveal-block--settle {
   animation: fdHeroReveal 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @media (prefers-reduced-motion: reduce), (max-height: 540px) {
-  .hero-reveal, .reveal-block--settle { animation: none; }
+  .reveal-block--settle { animation: none; }
 }
 
 .host-hero-tagline {

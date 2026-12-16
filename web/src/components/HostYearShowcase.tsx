@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import { formatGuamDate, formatGuamDateTime } from '../lib/datetime'
 import { formatTournamentWindow, isTentativeDateText } from '../lib/games'
 import { safeHttpsHref } from '../lib/urls'
-import { useMotionOk } from '../hooks/useMotionOk'
 import { HardwoodCourtMeter } from './HardwoodCourtMeter'
 import { EmptyState } from './ui'
 import { IconArrowRight, IconCalendar, IconExternal } from './Icons'
@@ -71,7 +70,6 @@ function UnmatchedHafapassCard({ event, stale }: { event: HafapassEventSummary; 
 }
 
 export function HostYearShowcase({ data, afterHero }: { data: HostYearResponse; afterHero?: ReactNode }) {
-  const motionOk = useMotionOk()
   const { campaign, posts, hafapass } = data
   const countdownTarget = campaign.countdownTargetAt
   const isTentativeDate = isTentativeDateText(campaign.countdownLabel) || isTentativeDateText(campaign.tournament?.name)
@@ -156,7 +154,7 @@ export function HostYearShowcase({ data, afterHero }: { data: HostYearResponse; 
   return (
     <div className="page-stack host-year-page hub-home">
       <div className={campaign.meter.enabled ? 'host-arena-hero-grid hub-opening' : 'host-arena-hero-single hub-opening'}>
-        <section className={`hero-card public-hero-card host-hero-card ${motionOk ? 'hero-reveal' : ''}`}>
+        <section className="hero-card public-hero-card host-hero-card">
           <div className="hero-text">
             <h1 className="hub-display">{campaign.title}</h1>
             {campaign.tagline && <p className="host-hero-tagline">{campaign.tagline}</p>}
