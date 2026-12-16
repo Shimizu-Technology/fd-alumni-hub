@@ -16,6 +16,11 @@ describe('fundraiserDateStamp', () => {
     expect(fundraiserDateStamp({ startsAt: null, dateLabel: 'Target: Spring 2027 (Date TBA)' })).toMatchObject({ main: 'Spring', sub: '2027', detail: 'Date TBA' })
     expect(fundraiserDateStamp({ startsAt: null, dateLabel: 'December 2026 · Design & Drop TBA' })).toMatchObject({ main: 'Dec', sub: '2026', detail: 'Design & Drop TBA' })
   })
+  it('keeps both years in an organizer-supplied date range', () => {
+    expect(fundraiserDateStamp({ startsAt: null, dateLabel: 'December 2026 – January 2027' })).toMatchObject({
+      main: 'December 2026 – January 2027', sub: null,
+    })
+  })
 })
 
 describe('pickHomePhoto', () => {
@@ -56,6 +61,7 @@ describe('softenShoutedTitle', () => {
     expect(softenShoutedTitle("YOUTH PREVAILS: '25 SNAGS FIRST ALUMNI CROWN")).toBe("Youth Prevails: '25 Snags First Alumni Crown")
     expect(softenShoutedTitle('FD ALUMNI TOURNAMENT TIPS OFF')).toBe('FD Alumni Tournament Tips Off')
     expect(softenShoutedTitle("CLASS OF '91 MAKES FD ALUMNI HOOPS HISTORY")).toBe("Class of '91 Makes FD Alumni Hoops History")
+    expect(softenShoutedTitle('SAN JOSÉ WINS TITLE')).toBe('San José Wins Title')
     expect(softenShoutedTitle('FD Basketball Night of Champions')).toBe('FD Basketball Night of Champions')
   })
 })

@@ -8,7 +8,7 @@ import { HardwoodCourtMeter } from './HardwoodCourtMeter'
 import { EmptyState } from './ui'
 import { IconArrowRight, IconCalendar, IconExternal } from './Icons'
 import { formatTicketPrice, isClosedFundraiser, ticketStateLabel } from './CampaignEventCard'
-import { FundraiserList } from './FundraiserList'
+import { FundraiserList, fundraiserListImage } from './FundraiserList'
 import type { HafapassEventSummary, HostYearResponse } from '../lib/types'
 
 type CountdownParts = {
@@ -118,7 +118,7 @@ export function HostYearShowcase({ data, afterHero }: { data: HostYearResponse; 
   const pastEvents = data.events.filter(isClosedFundraiser).reverse()
   const shownEventImages = new Set(
     data.events
-      .map((event) => safeHttpsHref(event.imageUrl) || (event.status === 'completed' ? safeHttpsHref(event.recapPhotos?.[0]?.url) : null))
+      .map(fundraiserListImage)
       .filter((href): href is string => Boolean(href)),
   )
 

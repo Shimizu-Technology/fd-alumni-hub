@@ -18,9 +18,9 @@ function sourceMark(source?: string | null) {
  * typographic card (source and year) instead of a fake placeholder tile.
  */
 export function ArticleThumb({ src, source, year }: { src?: string | null; source?: string | null; year?: number | string | null }) {
-  const [failed, setFailed] = useState(false)
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
 
-  if (!isRealArticleImage(src) || failed) {
+  if (!isRealArticleImage(src) || src === failedSrc) {
     return (
       <div className="article-type-card" aria-hidden="true">
         <span className="article-type-source">{sourceMark(source)}</span>
@@ -29,5 +29,5 @@ export function ArticleThumb({ src, source, year }: { src?: string | null; sourc
     )
   }
 
-  return <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+  return <img src={src} alt="" loading="lazy" decoding="async" onError={() => setFailedSrc(src)} />
 }

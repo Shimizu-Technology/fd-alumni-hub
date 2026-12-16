@@ -6,10 +6,10 @@ const SMALL_WORDS = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'in', 'o
  * the page keeps its hierarchy; the words stay exactly the same.
  */
 export function softenShoutedTitle(title: string): string {
-  const letters = title.replace(/[^A-Za-z]/g, '')
+  const letters = title.replace(/[^\p{L}]/gu, '')
   if (letters.length < 8 || letters !== letters.toUpperCase()) return title
   let first = true
-  return title.replace(/[A-Za-z][A-Za-z'’]*/g, (word, offset: number) => {
+  return title.replace(/\p{L}[\p{L}\p{M}'’]*/gu, (word, offset: number) => {
     const bare = word.replace(/['’].*$/, '')
     const isFirst = first
     first = false

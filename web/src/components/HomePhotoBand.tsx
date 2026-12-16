@@ -44,9 +44,10 @@ export function HomePhotoBand({ heroImageUrl }: { heroImageUrl?: string | null }
     () => (campaignImage ? Promise.resolve(null) : api.publicMedia({ archive: true, limit: 60, mediaType: 'photo' })),
     [campaignImage],
   )
-  const [failed, setFailed] = useState(false)
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const photo = campaignImage ? null : pickHomePhoto(data?.mediaAssets || [])
-  const src = failed ? null : campaignImage || safeHttpsHref(photo?.imageUrl)
+  const candidateSrc = campaignImage || safeHttpsHref(photo?.imageUrl)
+  const src = candidateSrc === failedSrc ? null : candidateSrc
   const showFallback = !src && !loading
   const title = src ? photo?.title || 'The Jungle' : 'The Jungle · FD Gym'
 
@@ -61,7 +62,7 @@ export function HomePhotoBand({ heroImageUrl }: { heroImageUrl?: string | null }
             decoding="async"
             width={1382}
             height={921}
-            onError={() => setFailed(true)}
+            onError={() => setFailedSrc(src)}
           />
         )}
         {src && photo && <span className="home-photo-credit">{photoCredit(photo)}</span>}

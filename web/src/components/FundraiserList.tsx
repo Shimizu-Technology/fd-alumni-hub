@@ -46,8 +46,9 @@ export function fundraiserDateStamp(event: Pick<PublicCampaignEvent, 'startsAt' 
   const cleaned = label.replace(/^target:\s*/i, '')
   const [lead, ...rest] = cleaned.split(/\s+·\s+|\s*\(/)
   const detail = rest.join(' · ').replace(/\)\s*$/, '').trim() || null
-  const yearMatch = lead.match(/\b(19|20)\d{2}\b/)
-  const year = yearMatch ? yearMatch[0] : null
+  const years = lead.match(/\b(?:19|20)\d{2}\b/g) || []
+  if (years.length > 1) return { main: lead, sub: null, detail, dateTime: null }
+  const year = years[0] || null
   const withoutYear = (year ? lead.replace(year, '') : lead).replace(/[,\s]+$/, '').trim()
   const main = withoutYear
     .split(/(\s+[–-]\s+)/)
@@ -77,6 +78,11 @@ export function FundraiserList({ events, variant = 'upcoming' }: { events: Publi
   )
 }
 
+export function fundraiserListImage(event: PublicCampaignEvent) {
+  if (event.status !== 'completed') return null
+  return safeHttpsHref(event.imageUrl) || safeHttpsHref(event.recapPhotos?.[0]?.url)
+}
+
 function FundraiserRow({ event }: { event: PublicCampaignEvent }) {
   const detailHref = `/fundraisers/${encodeURIComponent(event.id)}`
   const completed = event.status === 'completed'
@@ -84,7 +90,7 @@ function FundraiserRow({ event }: { event: PublicCampaignEvent }) {
   const stamp = fundraiserDateStamp(event)
   const venue = event.venue || event.hafapass?.venueName
   const status = fundraiserStatus(event)
-  const imageHref = completed ? safeHttpsHref(event.imageUrl) || safeHttpsHref(event.recapPhotos?.[0]?.url) : null
+  const imageHref = fundraiserListImage(event)
   const meta = [stamp.detail, venue].filter(Boolean).join(' · ')
 
   return (

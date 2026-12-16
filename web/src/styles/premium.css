@@ -386,8 +386,6 @@
   scroll-snap-type: x proximity;
   border-bottom: 1px solid var(--hair);
   padding-bottom: 0;
-  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent);
-  mask-image: linear-gradient(90deg, #000 calc(100% - 2rem), transparent);
 }
 
 .site-shell .gallery-filters::-webkit-scrollbar,
@@ -1510,7 +1508,8 @@
   margin: 0;
 }
 
-.site-shell .site-main .gallery-card > div > a {
+.site-shell .site-main .gallery-card > div > a,
+.site-shell .site-main .media-gallery-grid .video-card-copy > a {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
