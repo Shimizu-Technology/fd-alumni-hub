@@ -6,6 +6,8 @@ import { gameOptionLabel } from '../../lib/games'
 import type { Article } from '../../lib/types'
 import { EmptyState, LoadingState, PageHeader, SectionUnavailable } from '../../components/ui'
 import { ArticleBadges } from '../../components/ArchiveBadges'
+import { ArticleThumb } from '../../components/ArticleThumb'
+import { softenShoutedTitle } from '../../lib/titleCase'
 import { IconExternal } from '../../components/Icons'
 
 function articleYear(article: Article): number | null {
@@ -81,13 +83,13 @@ export function NewsPage() {
         <div className="article-grid">
           {articles.map((article) => (
             <a key={article.id} className="article-card" href={article.url} target="_blank" rel="noreferrer">
-              <ArticleImage src={article.imageUrl} />
+              <ArticleThumb src={article.imageUrl} source={article.source} year={articleYear(article)} />
               <div>
                 <span>
                   {article.source}
                   {article.publishedAt ? ` · ${formatGuamDate(article.publishedAt)}` : article.tournamentYear ? ` · ${article.tournamentYear}` : ''}
                 </span>
-                <h2>{article.title}</h2>
+                <h2>{softenShoutedTitle(article.title)}</h2>
                 <ArticleBadges article={article} />
                 {article.game && <small>{gameOptionLabel(article.game)}</small>}
                 {article.excerpt && <p>{article.excerpt}</p>}
@@ -99,12 +101,4 @@ export function NewsPage() {
       )}
     </div>
   )
-}
-
-function ArticleImage({ src }: { src?: string | null }) {
-  const [failed, setFailed] = useState(false)
-
-  if (!src || failed) return <div className="image-placeholder">FD</div>
-
-  return <img src={src} alt="" loading="lazy" onError={() => setFailed(true)} />
 }

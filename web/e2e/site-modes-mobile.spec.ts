@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { offlineSiteMode, type SiteModeName } from '../src/lib/siteMode'
 
 const MOBILE_VIEWPORT = { width: 390, height: 844 }
+const DESKTOP_VIEWPORT = { width: 1440, height: 900 }
 
 function attachErrorCollectors(page: Page) {
   const pageErrors: string[] = []
@@ -328,6 +329,13 @@ async function mockApiForMode(page: Page, mode: SiteModeName, delayMs = 0) {
       json: { tournament: payload.tournament, teams: [], divisions: ['Maroon'], schedulePublished: mode !== 'fundraising' },
     }),
   )
+  await page.route('**/api/v1/public/media-assets*', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      json: { tournament: payload.tournament, mediaAssets: [] },
+    }),
+  )
   await page.route('**/api/v1/public/info*', (route) =>
     route.fulfill({
       status: 200,
@@ -353,10 +361,14 @@ async function mockApiForMode(page: Page, mode: SiteModeName, delayMs = 0) {
 
 const ALL_MODES: SiteModeName[] = ['fundraising', 'schedule_ready', 'tournament_live', 'tournament_recap']
 
-test.describe('Phone home layout, overflow, CLS, and off-season states (390x844)', () => {
-  for (const mode of ALL_MODES) {
-    test(`home renders with zero horizontal overflow and CLS < 0.1 in ${mode} mode`, async ({ browser }) => {
-      const context = await browser.newContext({ viewport: MOBILE_VIEWPORT, serviceWorkers: 'block' })
+const HOME_LAYOUT_CASES = [MOBILE_VIEWPORT, DESKTOP_VIEWPORT].flatMap(
+  (viewport) => ALL_MODES.map((mode) => ({ mode, viewport })),
+)
+
+test.describe('Home layout, overflow, CLS, and off-season states', () => {
+  for (const { mode, viewport } of HOME_LAYOUT_CASES) {
+    test(`home renders with zero horizontal overflow and CLS < 0.1 in ${mode} mode at ${viewport.width}x${viewport.height}`, async ({ browser }) => {
+      const context = await browser.newContext({ viewport, serviceWorkers: 'block' })
       const page = await context.newPage()
       const { pageErrors, consoleErrors } = attachErrorCollectors(page)
 
@@ -397,7 +409,9 @@ test.describe('Phone home layout, overflow, CLS, and off-season states (390x844)
         await expect(page.locator('.host-hero-card .btn.primary')).toHaveCount(1)
         await expect(page.getByText('1 post')).toBeVisible()
         const meterTop = await page.locator('.host-meter-panel').evaluate((el) => el.getBoundingClientRect().top)
-        expect(meterTop, 'Fundraising meter top should sit inside the first 390x844 screen').toBeLessThan(740)
+        if (viewport === MOBILE_VIEWPORT) {
+          expect(meterTop, 'Fundraising meter top should sit inside the first 390x844 screen').toBeLessThan(740)
+        }
         await expect(page.locator('.host-meter-panel.host-meter--filled')).toBeVisible()
       } else if (mode === 'schedule_ready') {
         await expect(page.getByRole('heading', { name: /2027 Tournament Schedule/i })).toBeVisible()
@@ -432,11 +446,28 @@ test.describe('Phone home layout, overflow, CLS, and off-season states (390x844)
 
       expect(metrics.overflow, `horizontal overflow in ${mode} mode`).toBeLessThanOrEqual(1)
       expect(metrics.cls, `CLS in ${mode} mode (${JSON.stringify(metrics.entries)})`).toBeLessThan(0.1)
-      expect(metrics.wordmarkShortVisible, `compact header wordmark visible at 390px in ${mode}`).toBe(true)
-      expect(metrics.wordmarkOverflow, `header wordmark does not truncate in ${mode}`).toBeLessThanOrEqual(0)
-      expect(metrics.footerLinkHeights.length).toBeGreaterThan(0)
-      for (const link of metrics.footerLinkHeights) {
-        expect(link.height, `footer link "${link.text}" touch height in ${mode}`).toBeGreaterThanOrEqual(44)
+      if (mode === 'tournament_live' || mode === 'fundraising') {
+        await page.evaluate(() => document.fonts.ready.then(() => undefined))
+        const row = page.locator(mode === 'tournament_live' ? '.home-tonight-panel > .section-heading' : '.host-meter-head')
+        const heights = await row.evaluate((row) => {
+          const title = row.querySelector('h2')!
+          const final = row.getBoundingClientRect().height
+          // Exercise the wider fallback used while the condensed display font is in flight.
+          title.style.fontFamily = 'var(--arena-sans)'
+          const fallback = row.getBoundingClientRect().height
+          title.style.removeProperty('font-family')
+          return { final, fallback }
+        })
+        expect(heights.fallback, 'the heading row reserves the same height before the display font loads')
+          .toBeCloseTo(heights.final)
+      }
+      if (viewport === MOBILE_VIEWPORT) {
+        expect(metrics.wordmarkShortVisible, `compact header wordmark visible at 390px in ${mode}`).toBe(true)
+        expect(metrics.wordmarkOverflow, `header wordmark does not truncate in ${mode}`).toBeLessThanOrEqual(0)
+        expect(metrics.footerLinkHeights.length).toBeGreaterThan(0)
+        for (const link of metrics.footerLinkHeights) {
+          expect(link.height, `footer link "${link.text}" touch height in ${mode}`).toBeGreaterThanOrEqual(44)
+        }
       }
       expect(metrics.eyebrowCount, `no eyebrow labels above home headings in ${mode}`).toBe(0)
       expect(pageErrors, `page errors in ${mode} mode`).toEqual([])
@@ -446,7 +477,7 @@ test.describe('Phone home layout, overflow, CLS, and off-season states (390x844)
   }
 
   test('recap mode with zero champion records renders Season Archive & Highlights cleanly at 390x844 and 1440x900', async ({ browser }) => {
-    for (const viewport of [MOBILE_VIEWPORT, { width: 1440, height: 900 }]) {
+    for (const viewport of [MOBILE_VIEWPORT, DESKTOP_VIEWPORT]) {
       const context = await browser.newContext({ viewport, serviceWorkers: 'block' })
       const page = await context.newPage()
       const { pageErrors, consoleErrors } = attachErrorCollectors(page)

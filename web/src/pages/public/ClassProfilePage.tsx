@@ -6,8 +6,10 @@ import { DEFAULT_GAME_VENUE, gameResultLabel } from '../../lib/games'
 import { classDisplayLabel, classKeyFromRoute, classRouteKey, publicSourceLabel } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
 import type { Article, Game, Team, TournamentChampion } from '../../lib/types'
-import { EmptyState, LoadingState, PageHeader, Panel, SectionUnavailable, StatCard, StatusBadge } from '../../components/ui'
+import { EmptyState, LoadingState, PageHeader, Panel, SectionUnavailable, StatusBadge } from '../../components/ui'
 import { IconArrowRight, IconExternal } from '../../components/Icons'
+import { ArticleThumb } from '../../components/ArticleThumb'
+import { softenShoutedTitle } from '../../lib/titleCase'
 
 export function ClassProfilePage() {
   const { classKey = '' } = useParams()
@@ -79,16 +81,24 @@ export function ClassProfilePage() {
         }
       />
 
-      <div className="stats-grid four class-compact-stats">
-        <StatCard label="Titles" value={profile.titleCount} detail={titleDetail} tone="maroon" />
-        <StatCard label="Team entries" value={profile.teamCount} detail={profile.latestTournamentYear ? `Latest ${profile.latestTournamentYear}` : 'No team rows yet'} />
-        <StatCard label="Games tracked" value={data.games.length} detail={`${finalGames.length} final`} tone="gold" />
-        <StatCard label="Coverage" value={data.articles.length} detail="linked articles" />
-      </div>
+      <section className="class-banner-row" aria-label={`${profile.displayName || classDisplayLabel(profile.classKey)} record`}>
+        <div className="class-banner" aria-hidden="true">
+          <span className="class-banner-year">{components.map((component) => `'${component}`).join(' ')}</span>
+          <span className="class-banner-titles">
+            {profile.titleYears.length ? profile.titleYears.slice(0, 4).join(' · ') : 'FD'}
+          </span>
+        </div>
+        <dl className="class-record">
+          <div className="class-record-item class-record-item--gold"><dt>Titles</dt><dd>{profile.titleCount}</dd><small>{titleDetail}</small></div>
+          <div className="class-record-item"><dt>Team entries</dt><dd>{profile.teamCount}</dd><small>{profile.latestTournamentYear ? `Latest ${profile.latestTournamentYear}` : 'No team rows yet'}</small></div>
+          <div className="class-record-item"><dt>Games tracked</dt><dd>{data.games.length}</dd><small>{`${finalGames.length} final`}</small></div>
+          <div className="class-record-item"><dt>Coverage</dt><dd>{data.articles.length}</dd><small>linked articles</small></div>
+        </dl>
+      </section>
 
-      <Panel className="class-profile-note">
-        <strong>{components.length > 1 ? 'Combined class record' : 'Individual class record'}</strong>
+      <div className="class-profile-note">
         <p>
+          <strong>{components.length > 1 ? 'Combined class record.' : 'Individual class record.'}</strong>{' '}
           {components.length > 1
             ? `${profile.displayName} is preserved as its original team entry, and shared titles also credit ${components.map(classDisplayLabel).join(' and ')}.`
             : 'This page includes solo titles plus shared-team credits for every combined entry that represented this class.'}
@@ -98,7 +108,7 @@ export function ClassProfilePage() {
             {components.map((component) => <Link key={component} to={`/classes/${classRouteKey(component)}`}>{classDisplayLabel(component)}</Link>)}
           </div>
         )}
-      </Panel>
+      </div>
 
       <div className={showRelatedPanel ? 'split-grid class-profile-split' : 'page-stack'}>
         <Panel>
@@ -200,10 +210,10 @@ function CoverageList({ articles }: { articles: Article[] }) {
     <div className="article-grid class-coverage-grid">
       {articles.slice(0, 6).map((article) => (
         <a key={article.id} className="article-card" href={article.url} target="_blank" rel="noreferrer">
-          {article.imageUrl ? <img src={article.imageUrl} alt="" loading="lazy" /> : <div className="image-placeholder">FD</div>}
+          <ArticleThumb src={article.imageUrl} source={article.source} year={article.tournamentYear} />
           <div>
             <span>{article.source}</span>
-            <h2>{article.title}</h2>
+            <h2>{softenShoutedTitle(article.title)}</h2>
             {article.excerpt && <p>{article.excerpt}</p>}
             <small>Open source <IconExternal /></small>
           </div>

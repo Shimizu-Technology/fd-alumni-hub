@@ -3,7 +3,7 @@ import { api } from '../../lib/api'
 import { useAsync } from '../../lib/hooks'
 import { groupSponsorsByTier } from '../../lib/sponsors'
 import { safeHttpsHref } from '../../lib/urls'
-import { LoadingState, PageHeader, Panel, SectionUnavailable } from '../../components/ui'
+import { LoadingState, PageHeader, SectionUnavailable } from '../../components/ui'
 import { IconArrowRight, IconExternal } from '../../components/Icons'
 
 const sponsorPreviewTiers = [
@@ -17,6 +17,8 @@ export function SponsorsPage() {
   const { data, loading, error, reload } = useAsync(() => api.publicSponsors(), [])
 
   const groups = groupSponsorsByTier(data?.sponsors || [])
+  const tournamentYear = data?.tournament?.year
+  const hostClass = data?.tournament?.hostClassLabel
 
   return (
     <div className="page-stack">
@@ -35,26 +37,30 @@ export function SponsorsPage() {
           onRetry={reload}
         />
       ) : groups.length === 0 ? (
-        <Panel className="sponsor-placeholder">
-          <div className="section-heading">
-            <div>
-              <h2>Partner with the FD Alumni Tournament</h2>
-              <p>Confirmed sponsors will appear here with logos and partner links as 2027 packages are finalized. Interested businesses and alumni families can connect with the host class board.</p>
+        <section className="sponsor-ask sponsor-placeholder-open" aria-labelledby="sponsor-ask-heading">
+          <div>
+            <h2 id="sponsor-ask-heading" className="sponsor-ask-lead">Partner with the FD Alumni Tournament</h2>
+            <p>
+              Confirmed sponsors will appear here with logos and partner links as {tournamentYear ? `${tournamentYear} ` : ''}packages are finalized.
+              Interested businesses and alumni families can connect with the {hostClass ? `${hostClass} ` : 'host class '}board.
+            </p>
+            <div className="hero-actions">
+              <Link className="btn primary" to="/">View Host Year Hub <IconArrowRight size={15} /></Link>
+              <Link className="btn secondary" to="/info">Tournament Info</Link>
             </div>
           </div>
-          <div className="sponsor-tiers-preview">
-            {sponsorPreviewTiers.map((tier) => (
-              <div key={tier.name} className="sponsor-tier-preview-card">
-                <strong>{tier.name}</strong>
-                <p>{tier.detail}</p>
-              </div>
-            ))}
+          <div>
+            <dl className="sponsor-levels">
+              {sponsorPreviewTiers.map((tier) => (
+                <div key={tier.name}>
+                  <dt>{tier.name}</dt>
+                  <dd>{tier.detail}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="sponsor-levels-note">Sponsorship levels for {tournamentYear || 'the coming tournament'}. Packages are being finalized.</p>
           </div>
-          <div className="hero-actions">
-            <Link className="btn primary" to="/">View Host Year Hub <IconArrowRight size={15} /></Link>
-            <Link className="btn secondary" to="/info">Tournament Info</Link>
-          </div>
-        </Panel>
+        </section>
       ) : (
         groups.map((group) => (
           <section key={group.tier} className={`sponsor-tier sponsor-tier--${group.tier}`} aria-labelledby={`sponsor-tier-${group.tier}`}>

@@ -1,0 +1,1896 @@
+/* ==========================================================================
+   FD Alumni Hub: premium pass, "Night at The Jungle" (Dec 2026)
+   Loaded after jungle-arena.css. Public shell only (.site-shell); the admin
+   workspace (.admin-shell) is untouched.
+   System: court-line rules instead of boxes, scoreboard numerals, quiet text
+   labels instead of pills, mixed-case headings with caps kept for the home
+   headline and numerals.
+   ========================================================================== */
+
+.site-shell {
+  --night: #0c0709;
+  --rafter: #1a0710;
+  --rafter-2: #2a0811;
+  --hair: rgba(255, 240, 232, 0.12);
+  --hair-strong: rgba(255, 240, 232, 0.2);
+  --chalk: #f7f3ee;
+  --chalk-2: #dad1d5;
+  --chalk-muted: #b3a4ab;
+  --court-gold: #e6b84c;
+  --court-maroon: #8a1939;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --arena-sans: 'Plus Jakarta Sans', 'Plus Jakarta Sans Fallback', ui-sans-serif, system-ui, sans-serif;
+  font-family: var(--arena-sans);
+  overflow-x: clip;
+  background:
+    radial-gradient(900px 420px at 85% -80px, rgba(152, 29, 63, 0.32), transparent 65%),
+    var(--night);
+}
+
+.site-shell .site-main {
+  width: min(1180px, calc(100% - 2.5rem));
+}
+
+.site-shell .page-stack {
+  gap: clamp(2.25rem, 5vw, 3.75rem);
+}
+
+/* --------------------------------------------------------------------------
+   Type: mixed case by default; caps only where the scoreboard voice belongs.
+   -------------------------------------------------------------------------- */
+
+.site-shell .hero-text h1,
+.site-shell .page-header h1,
+.site-shell .section-heading h2,
+.site-shell .host-meter-head h2,
+.site-shell .archive-hero h2,
+.site-shell .team-profile-hero h2,
+.site-shell .find-class h2,
+.site-shell .jungle-rafters h2,
+.site-shell .host-event-card h3,
+.site-shell .class-legacy-card h3,
+.site-shell .mobile-menu-head strong {
+  text-transform: none;
+  letter-spacing: -0.005em;
+}
+
+.site-shell h1,
+.site-shell .page-header h1,
+.site-shell .hero-text h1 {
+  font-family: var(--arena-display);
+  font-weight: 700;
+  line-height: 0.95;
+  text-wrap: balance;
+}
+
+.site-shell .section-heading h2,
+.site-shell .info-feature-card h2,
+.site-shell .info-list-card h2 {
+  font-family: var(--arena-display);
+  font-weight: 700;
+  font-size: var(--type-h2);
+  line-height: 1;
+  letter-spacing: 0;
+  text-wrap: balance;
+}
+
+/* The one display-caps headline on the home page */
+.site-shell .hero-text .hub-display {
+  text-transform: uppercase;
+  font-weight: 800;
+  letter-spacing: 0.005em;
+  font-size: var(--type-display);
+  line-height: 0.88;
+}
+
+.site-shell .eyebrow,
+.site-shell .archive-kicker {
+  font-size: var(--type-xs);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--court-gold);
+}
+
+.site-shell .brand small {
+  letter-spacing: 0.14em;
+}
+
+.site-shell p {
+  text-wrap: pretty;
+}
+
+/* --------------------------------------------------------------------------
+   Header, footer and the phone tab bar
+   -------------------------------------------------------------------------- */
+
+.site-shell .site-header {
+  background: rgba(12, 7, 9, 0.9);
+  border-bottom-color: var(--hair);
+}
+
+.site-shell .public-brand strong {
+  font-family: var(--arena-display);
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  font-size: var(--type-h3);
+}
+
+.site-shell .desktop-nav a {
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+  padding: 0.6rem 0.85rem;
+  position: relative;
+}
+
+.site-shell .desktop-nav a.active,
+.site-shell .desktop-nav a:hover {
+  background: transparent;
+  color: #fff;
+}
+
+.site-shell .desktop-nav a::after {
+  content: '';
+  position: absolute;
+  left: 0.85rem;
+  right: 0.85rem;
+  bottom: 0.2rem;
+  height: 2px;
+  background: var(--court-gold);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 200ms var(--ease-out);
+}
+
+.site-shell .desktop-nav a.active::after {
+  transform: scaleX(1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .site-shell .desktop-nav a:hover::after {
+    transform: scaleX(1);
+  }
+}
+
+.site-shell .site-footer {
+  background: #080406;
+  border-top: 1px solid var(--hair);
+}
+
+.site-shell .footer-links a {
+  color: var(--chalk-2);
+  text-decoration: underline;
+  text-decoration-color: rgba(230, 184, 76, 0.5);
+  text-underline-offset: 0.25em;
+}
+
+@media (max-width: 768px) {
+  .site-shell .mobile-bottom-nav {
+    background: rgba(12, 7, 9, 0.96);
+    border-top: 1px solid var(--hair-strong);
+    box-shadow: none;
+  }
+
+  .site-shell .mobile-bottom-nav-item.active {
+    background: transparent;
+    color: var(--court-gold);
+    box-shadow: inset 0 2px 0 var(--court-gold);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Buttons: one gold action, quiet outlined secondaries, press feedback
+   -------------------------------------------------------------------------- */
+
+.site-shell .btn {
+  border-radius: 0.5rem;
+  transition: transform 160ms var(--ease-out), background-color 160ms var(--ease-out), border-color 160ms var(--ease-out);
+}
+
+.site-shell .btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.site-shell .btn.secondary {
+  background: transparent;
+  border-color: var(--hair-strong);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .site-shell .btn.secondary:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(230, 184, 76, 0.5);
+  }
+}
+
+/* --------------------------------------------------------------------------
+   No boxes: panels, page headers and state cards sit on the ground,
+   separated by a court line.
+   -------------------------------------------------------------------------- */
+
+.site-shell .site-main .panel,
+.site-shell .site-main .page-header,
+.site-shell .site-main .hero-card {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+.site-shell .site-main .hero-card::before,
+.site-shell .site-main .public-hero-card::before {
+  display: none;
+}
+
+.site-shell .site-main .state-card {
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--hair);
+  border-radius: 0;
+  padding: 1.5rem 0 0;
+  text-align: left;
+}
+
+.site-shell .site-main .error-state {
+  border-top-color: rgba(248, 113, 113, 0.5);
+}
+
+/* Court line: a hairline with the centre-circle mark at its start. */
+.site-shell .section-heading {
+  position: relative;
+  align-items: end;
+  padding-top: 1.35rem;
+  margin-bottom: 1.25rem;
+  border-top: 1px solid var(--hair-strong);
+}
+
+.site-shell .section-heading::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid var(--court-gold);
+  background: var(--night);
+}
+
+.site-shell .hub-section--rafter .section-heading::before {
+  background: var(--rafter);
+}
+
+.site-shell .section-heading a,
+.site-shell .section-heading span {
+  font-size: var(--type-sm);
+  white-space: nowrap;
+}
+
+.site-shell .section-heading span {
+  color: var(--chalk-muted);
+  font-weight: 600;
+}
+
+/* Page header: a title on the ground; the next section brings its own court line */
+.site-shell .site-main .page-header {
+  display: grid;
+  gap: 1rem;
+  align-items: end;
+  padding-bottom: 0;
+  border-bottom: 0;
+  margin-bottom: 0;
+}
+
+@media (min-width: 900px) {
+  .site-shell .site-main .page-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+.site-shell .site-main .page-header h1 {
+  font-size: var(--type-display);
+  max-width: 16ch;
+  margin-top: 0.35rem;
+}
+
+.site-shell .site-main .page-header p:not(.eyebrow) {
+  color: var(--chalk-2);
+  max-width: 60ch;
+  margin-bottom: 0;
+}
+
+.site-shell .site-main .page-header .page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+/* --------------------------------------------------------------------------
+   Labels, not pills
+   -------------------------------------------------------------------------- */
+
+.site-shell .site-main .division-pill,
+.site-shell .site-main .status-badge,
+.site-shell .site-main .host-price-pill,
+.site-shell .site-main .archive-pill,
+.site-shell .site-main .tournament-alert-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--chalk-muted);
+  font-family: var(--arena-sans);
+  font-size: var(--type-sm);
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+  line-height: 1.3;
+}
+
+/* Status words are lowercase in the data; flex boxes ignore ::first-letter */
+.site-shell .site-main .status-badge,
+.site-shell .site-main .team-game-row span.status-badge,
+.site-shell .site-main .compact-row span.status-badge {
+  text-transform: capitalize;
+}
+
+.site-shell .site-main .status-badge::before,
+.site-shell .site-main .archive-pill::before,
+.site-shell .fund-status::before {
+  content: '';
+  width: 0.55rem;
+  height: 2px;
+  background: currentColor;
+  flex: none;
+}
+
+.site-shell .site-main .status-badge.live,
+.site-shell .site-main .status-live { color: #ff8a8a; }
+.site-shell .site-main .status-badge.completed,
+.site-shell .site-main .status-badge.status-completed,
+.site-shell .site-main .status-completed,
+.site-shell .site-main .status-final { color: #7fd9a4; }
+.site-shell .site-main .status-badge.upcoming,
+.site-shell .site-main .status-scheduled,
+.site-shell .site-main .status-planned { color: var(--court-gold); }
+.site-shell .site-main .status-badge.cancelled { color: #f3a0a0; }
+.site-shell .site-main .host-price-pill,
+.site-shell .site-main .fundraiser-raised { color: var(--court-gold); }
+.site-shell .site-main .archive-pill--maroon { color: #f08fa8; }
+.site-shell .site-main .archive-pill--gold { color: var(--court-gold); }
+.site-shell .site-main .archive-pill--platinum { color: #cfd6e0; }
+
+.site-shell .host-event-badges,
+.site-shell .ticket-card-badges,
+.site-shell .archive-chip-row,
+.site-shell .class-legacy-badges {
+  gap: 0.35rem 1rem;
+  flex-wrap: wrap;
+}
+
+/* Filter chips become a quiet segmented row (scrolls when it overflows) */
+.site-shell .gallery-filters,
+.site-shell .heritage-options {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.25rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+  border-bottom: 1px solid var(--hair);
+  padding-bottom: 0;
+}
+
+.site-shell .gallery-filters::-webkit-scrollbar,
+.site-shell .heritage-options::-webkit-scrollbar {
+  display: none;
+}
+
+.site-shell .gallery-filters .btn,
+.site-shell .heritage-options button {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  min-height: 44px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--chalk-muted);
+  padding: 0.5rem 0.85rem;
+  font-weight: 700;
+  box-shadow: none;
+  border-bottom: 2px solid transparent;
+}
+
+.site-shell .gallery-filters .btn.primary,
+.site-shell .heritage-options button[aria-pressed='true'],
+.site-shell .heritage-options button.active {
+  background: transparent;
+  color: #fff;
+  box-shadow: none;
+  border-bottom-color: var(--court-gold);
+}
+
+/* --------------------------------------------------------------------------
+   Scoreboard numbers: stat tiles become one record line
+   -------------------------------------------------------------------------- */
+
+.site-shell .site-main .stats-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  border-top: 1px solid var(--hair);
+  border-bottom: 1px solid var(--hair);
+}
+
+@media (min-width: 760px) {
+  .site-shell .site-main .stats-grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .site-shell .site-main .stats-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.site-shell .site-main .stats-grid.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.site-shell .site-main .stat-card {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 1rem 0.9rem 1.1rem;
+  box-shadow: none;
+  display: grid;
+  align-content: start;
+  gap: 0.15rem;
+  border-left: 1px solid var(--hair);
+}
+
+.site-shell .site-main .stats-grid > .stat-card:first-child,
+.site-shell .site-main .stats-grid.four > .stat-card:nth-child(3) {
+  border-left: 0;
+  padding-left: 0;
+}
+
+@media (max-width: 759px) {
+  .site-shell .site-main .stats-grid.four > .stat-card:nth-child(n + 3) {
+    border-top: 1px solid var(--hair);
+  }
+}
+
+@media (min-width: 760px) {
+  .site-shell .site-main .stats-grid.four > .stat-card:nth-child(3) {
+    border-left: 1px solid var(--hair);
+    padding-left: 0.9rem;
+  }
+}
+
+.site-shell .site-main .stat-card span {
+  order: 2;
+  color: var(--chalk-2);
+  font-size: var(--type-sm);
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.site-shell .site-main .stat-card strong {
+  order: 1;
+  font-family: var(--arena-display);
+  font-weight: 700;
+  font-size: var(--type-display);
+  line-height: 1;
+  letter-spacing: 0;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.site-shell .site-main .stat-card.stat-maroon strong,
+.site-shell .site-main .stat-card.stat-gold strong {
+  color: var(--court-gold);
+}
+
+.site-shell .site-main .stat-card small {
+  order: 3;
+  color: var(--chalk-muted);
+}
+
+/* --------------------------------------------------------------------------
+   Lists: hairline rows instead of bordered tiles
+   -------------------------------------------------------------------------- */
+
+.site-shell .site-main .compact-list,
+.site-shell .site-main .title-history-list,
+.site-shell .site-main .class-team-list,
+.site-shell .site-main .team-game-list,
+.site-shell .site-main .timeline-list,
+.site-shell .site-main .class-link-list {
+  display: grid;
+  gap: 0;
+  border-top: 1px solid var(--hair);
+}
+
+.site-shell .site-main .compact-row,
+.site-shell .site-main .title-history-row,
+.site-shell .site-main .class-team-list > a,
+.site-shell .site-main .team-game-row,
+.site-shell .site-main .timeline-row,
+.site-shell .site-main .class-link-list > a,
+.site-shell .site-main .home-tipoff {
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--hair);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0.95rem 0;
+  min-height: 44px;
+  transition: background-color 160ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .site-shell .site-main a.compact-row:hover,
+  .site-shell .site-main a.title-history-row:hover,
+  .site-shell .site-main .class-team-list > a:hover,
+  .site-shell .site-main a.timeline-row:hover,
+  .site-shell .site-main .class-link-list > a:hover,
+  .site-shell .site-main a.home-tipoff:hover {
+    background: linear-gradient(90deg, rgba(230, 184, 76, 0.06), transparent 70%);
+  }
+}
+
+.site-shell .site-main .compact-row span,
+.site-shell .site-main .home-tipoff span,
+.site-shell .site-main .class-team-list > a span,
+.site-shell .site-main .team-game-row span {
+  color: var(--court-gold);
+  font-size: var(--type-sm);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+.site-shell .site-main .compact-row strong,
+.site-shell .site-main .home-tipoff strong {
+  font-size: var(--type-body);
+  color: #fff;
+}
+
+.site-shell .site-main .title-history-row strong {
+  font-family: var(--arena-display);
+  font-size: var(--type-h3);
+  font-weight: 700;
+}
+
+.site-shell .home-tipoff-grid {
+  display: grid;
+  gap: 0;
+  border-top: 1px solid var(--hair);
+}
+
+@media (min-width: 900px) {
+  .site-shell .home-tipoff-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: 2rem;
+  }
+}
+
+/* Season resource links: a row of text links, not a stack of buttons */
+.site-shell .site-main nav.hero-actions[aria-label='Season resources'] {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+  gap: 0 2rem;
+  border-top: 1px solid var(--hair);
+}
+
+.site-shell .site-main nav.hero-actions[aria-label='Season resources'] .btn {
+  justify-content: space-between;
+  border: 0;
+  border-bottom: 1px solid var(--hair);
+  border-radius: 0;
+  background: none;
+  padding: 0.9rem 0;
+  font-size: var(--type-body);
+  color: #fff;
+}
+
+.site-shell .site-main nav.hero-actions[aria-label='Season resources'] .btn::after {
+  content: '→';
+  color: var(--court-gold);
+}
+
+/* --------------------------------------------------------------------------
+   Opening: home in every mode
+   -------------------------------------------------------------------------- */
+
+.site-shell .site-main .hero-card {
+  color: #fff;
+}
+
+.site-shell .site-main .hero-card::after {
+  opacity: 0.08;
+  inset: auto -2rem -1rem auto;
+}
+
+.site-shell .site-main .public-hero-card .hero-text h1 {
+  font-size: var(--type-display);
+  max-width: 14ch;
+}
+
+.site-shell .site-main .hero-text > p {
+  color: var(--chalk-2);
+  max-width: 56ch;
+}
+
+.site-shell .host-arena-hero-grid.hub-opening {
+  gap: clamp(1.75rem, 4vw, 3.5rem);
+  align-items: end;
+}
+
+@media (min-width: 981px) {
+  .site-shell .host-arena-hero-grid.hub-opening {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  }
+}
+
+.site-shell .host-hero-card {
+  position: relative;
+  isolation: isolate;
+}
+
+.site-shell .site-main .host-hero-card::after {
+  display: none;
+}
+
+.site-shell .host-hero-tagline {
+  color: var(--court-gold);
+  font-weight: 700;
+  font-size: var(--type-body);
+  margin: 0.85rem 0 0;
+}
+
+.site-shell .host-hero-description {
+  color: var(--chalk-2);
+  margin: 0.6rem 0 0;
+  max-width: 52ch;
+}
+
+.site-shell .host-hero-actions {
+  margin-top: 1.35rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+
+.site-shell .host-hero-secondary-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.1rem;
+}
+
+.site-shell .host-hero-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  color: var(--chalk);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: rgba(230, 184, 76, 0.55);
+  text-underline-offset: 0.28em;
+}
+
+/* Tip-off line: scoreboard text on a court line, no box */
+.site-shell .site-main .host-countdown-panel {
+  margin-top: 1.5rem;
+  padding: 0.85rem 0 0;
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--hair-strong);
+  border-radius: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+}
+
+.site-shell .site-main .host-countdown-panel > span {
+  color: var(--chalk-muted);
+  font-size: var(--type-sm);
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.site-shell .site-main .host-countdown-panel strong,
+.site-shell .site-main .host-countdown-window {
+  font-family: var(--arena-display);
+  font-weight: 700;
+  font-size: var(--type-h2);
+  color: #fff;
+  letter-spacing: 0.01em;
+}
+
+.site-shell .site-main .host-countdown-grid {
+  display: flex;
+  gap: 1rem;
+}
+
+.site-shell .site-main .host-countdown-grid > div {
+  background: none;
+  border: 0;
+  padding: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem;
+}
+
+/* --------------------------------------------------------------------------
+   Signature: the court meter (the court is the object, no frame)
+   -------------------------------------------------------------------------- */
+
+.site-shell .site-main .host-meter-panel {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.site-shell .host-meter-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.site-shell .site-main .host-meter-head h2 {
+  font-family: var(--arena-display);
+  font-weight: 700;
+  font-size: var(--type-h2);
+  line-height: 1;
+  color: #fff;
+}
+
+.site-shell .site-main .host-meter-percent {
+  font-family: var(--arena-display);
+  font-weight: 800;
+  font-size: var(--type-display);
+  line-height: 0.85;
+  color: var(--court-gold);
+}
+
+.site-shell .host-meter-court {
+  border-radius: 0.4rem;
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.site-shell .host-meter-track {
+  height: 4px;
+  border-radius: 0;
+  background: var(--hair);
+}
+
+.site-shell .host-meter-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  color: var(--chalk-2);
+  font-size: var(--type-sm);
+}
+
+.site-shell .host-meter-foot small {
+  color: var(--chalk-muted);
+}
+
+/* --------------------------------------------------------------------------
+   Photo band (gallery photo with the gallery's credit)
+   -------------------------------------------------------------------------- */
+
+.site-shell .home-photo-band {
+  margin: 0 calc(50% - 50vw);
+  width: 100vw;
+  position: relative;
+}
+
+.site-shell .home-photo-frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  max-height: 78vh;
+  background:
+    linear-gradient(135deg, rgba(138, 25, 57, 0.35), transparent 60%),
+    #140a0e;
+  overflow: hidden;
+}
+
+@media (min-width: 900px) {
+  .site-shell .home-photo-frame {
+    aspect-ratio: 21 / 8;
+  }
+}
+
+.site-shell .home-photo-frame > img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+}
+
+/* The gallery's credit, set on the photo so the caption never changes height */
+.site-shell .home-photo-credit {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 2.5rem max(1.25rem, calc((100vw - 1180px) / 2)) 0.65rem;
+  background: linear-gradient(180deg, transparent, rgba(8, 4, 6, 0.82));
+  color: #f7f3ee;
+  font-size: var(--type-xs);
+  font-weight: 600;
+  line-height: 1.35;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+/* Photo slot waiting on the board: a typographic Jungle mark in the same frame */
+.site-shell .home-photo-frame--slot {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 1px), rgba(230, 184, 76, 0.08) calc(12.5% - 1px) 12.5%),
+    linear-gradient(180deg, var(--rafter-2), var(--rafter) 70%, #12050b);
+}
+
+.site-shell .home-photo-slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.75rem, 3vw, 1.75rem);
+}
+
+.site-shell .home-photo-slot-crest {
+  width: clamp(3.5rem, 12vw, 7.5rem);
+  height: auto;
+  opacity: 0.9;
+}
+
+.site-shell .home-photo-slot-title {
+  font-family: var(--arena-display);
+  font-weight: 800;
+  font-size: var(--type-display);
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+.site-shell .home-photo-caption {
+  width: min(1180px, calc(100% - 2.5rem));
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 44px;
+  font-size: var(--type-sm);
+  color: var(--chalk-muted);
+}
+
+.site-shell .home-photo-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--chalk);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.site-shell .home-photo-link {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 44px;
+  color: var(--court-gold);
+  font-weight: 700;
+}
+
+/* --------------------------------------------------------------------------
+   Alternate ground: rafter maroon band
+   -------------------------------------------------------------------------- */
+
+.site-shell .hub-section--rafter {
+  position: relative;
+  isolation: isolate;
+  padding-block: clamp(2.25rem, 5vw, 3.5rem);
+}
+
+.site-shell .hub-section--rafter::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(50% - 50vw);
+  z-index: -1;
+  background:
+    linear-gradient(180deg, var(--rafter-2), var(--rafter) 55%, #12050b);
+  border-block: 1px solid rgba(230, 184, 76, 0.16);
+}
+
+/* --------------------------------------------------------------------------
+   Fundraiser calendar: date stamp, name, place, one line, link
+   -------------------------------------------------------------------------- */
+
+.site-shell .fund-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--hair);
+}
+
+.site-shell .fund-row {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: 0 1.1rem;
+  padding: 1.25rem 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+.site-shell .fund-row--with-media {
+  grid-template-columns: 4.5rem minmax(0, 1fr) 5.5rem;
+}
+
+@media (min-width: 900px) {
+  .site-shell .fund-row {
+    grid-template-columns: 7rem minmax(0, 1fr);
+    gap: 0 2rem;
+    padding: 1.5rem 0;
+  }
+
+  .site-shell .fund-row--with-media {
+    grid-template-columns: 7rem minmax(0, 1fr) 10rem;
+  }
+}
+
+.site-shell .fund-stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  color: var(--court-gold);
+  padding-top: 0.1rem;
+}
+
+.site-shell .fund-stamp-main {
+  font-family: var(--arena-display);
+  font-weight: 800;
+  font-size: var(--type-h2);
+  line-height: 0.85;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.site-shell .fund-stamp-main--word {
+  font-size: var(--type-h2);
+  line-height: 0.95;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.site-shell .fund-stamp-sub {
+  margin-top: 0.35rem;
+  color: var(--chalk-muted);
+  font-size: var(--type-xs);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.site-shell .fund-body {
+  min-width: 0;
+}
+
+.site-shell .fund-kind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.9rem;
+  margin: 0 0 0.35rem;
+  color: var(--chalk-muted);
+  font-size: var(--type-sm);
+  font-weight: 700;
+}
+
+.site-shell .fund-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.site-shell .fund-status--completed { color: #7fd9a4; }
+.site-shell .fund-status--live { color: #ff9b9b; }
+.site-shell .fund-status--cancelled { color: #f3a0a0; }
+.site-shell .fund-status--upcoming { color: var(--court-gold); }
+.site-shell .fund-price { color: var(--chalk); }
+
+.site-shell .fund-title {
+  margin: 0;
+  font-family: var(--arena-sans);
+  font-size: var(--type-h3);
+  line-height: 1.25;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  text-wrap: balance;
+}
+
+.site-shell .fund-title a {
+  color: #fff;
+}
+
+.site-shell .fund-meta {
+  margin: 0.3rem 0 0;
+  color: var(--chalk-2);
+  font-size: var(--type-sm);
+}
+
+.site-shell .fund-raised {
+  margin: 0.5rem 0 0;
+  font-family: var(--arena-display);
+  font-weight: 700;
+  font-size: var(--type-h3);
+  line-height: 1;
+  color: var(--court-gold);
+}
+
+.site-shell .fund-line {
+  margin: 0.5rem 0 0;
+  color: var(--chalk-muted);
+  font-size: var(--type-sm);
+  line-height: 1.55;
+  max-width: 68ch;
+  overflow-wrap: anywhere;
+}
+
+.site-shell .fund-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+  margin-top: 0.5rem;
+}
+
+.site-shell .fund-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  color: var(--court-gold);
+  font-weight: 700;
+  font-size: var(--type-sm);
+}
+
+.site-shell .fund-media {
+  align-self: start;
+  border-radius: 0.35rem;
+  overflow: hidden;
+  aspect-ratio: 4 / 5;
+  background: #1a0d12;
+}
+
+.site-shell .fund-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* --------------------------------------------------------------------------
+   Donate / sponsor and class updates
+   -------------------------------------------------------------------------- */
+
+.site-shell .hub-donate-body {
+  display: grid;
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .site-shell .hub-donate-body {
+    grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+    gap: 3rem;
+  }
+}
+
+.site-shell .fundraiser-copy {
+  color: var(--chalk-2);
+  line-height: 1.65;
+  margin: 0;
+  max-width: 64ch;
+}
+
+.site-shell .host-posts-list {
+  display: grid;
+  gap: 0;
+  border-top: 1px solid var(--hair);
+}
+
+.site-shell .site-main .host-post-card {
+  padding: 1.25rem 0;
+  border-bottom: 1px solid var(--hair);
+  display: grid;
+  gap: 0.5rem;
+}
+
+.site-shell .host-post-card h3 {
+  margin: 0;
+  font-size: var(--type-h3);
+  color: #fff;
+}
+
+/* Sections that carried their own card chrome */
+.site-shell .site-main .host-donate-panel,
+.site-shell .site-main .host-post-card,
+.site-shell .site-main .find-class {
+  background: none;
+  border-left: 0;
+  border-right: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.site-shell .site-main .host-donate-panel,
+.site-shell .site-main .host-post-card {
+  border-top: 0;
+}
+
+.site-shell .site-main .host-post-card {
+  border-bottom: 1px solid var(--hair);
+}
+
+.site-shell .site-main .host-post-head {
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+  text-align: left;
+}
+
+.site-shell .site-main .host-post-media {
+  background: none;
+  border: 0;
+  padding: 0;
+  justify-content: flex-start;
+}
+
+.site-shell .site-main .class-legacy-badges strong {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--court-gold);
+  font-size: var(--type-sm);
+}
+
+.site-shell .host-post-body p {
+  margin: 0.35rem 0 0;
+  color: var(--chalk-2);
+  line-height: 1.65;
+  max-width: 68ch;
+}
+
+/* --------------------------------------------------------------------------
+   Find your class (home + history): rafters-banner card, no nested boxes
+   -------------------------------------------------------------------------- */
+
+.site-shell .site-main .find-class {
+  border-top: 1px solid var(--hair-strong);
+  padding-top: 1.5rem;
+}
+
+.site-shell .site-main .class-legacy-card {
+  background:
+    linear-gradient(180deg, rgba(138, 25, 57, 0.55), rgba(42, 8, 17, 0.9)),
+    #1a0710;
+  border: 0;
+  border-top: 3px solid var(--court-gold);
+  border-radius: 0 0 0.4rem 0.4rem;
+  box-shadow: none;
+}
+
+.site-shell .site-main .class-legacy-card h3 {
+  font-family: var(--arena-display);
+  font-size: var(--type-h2);
+  font-weight: 700;
+}
+
+/* --------------------------------------------------------------------------
+   Alerts
+   -------------------------------------------------------------------------- */
+
+.site-shell .tournament-alert-banner {
+  border-radius: 0;
+  border: 0;
+  border-left: 3px solid var(--court-gold);
+  background: rgba(230, 184, 76, 0.07);
+}
+
+.site-shell .tournament-alert-banner--urgent {
+  border-left-color: #ff8a8a;
+  background: rgba(255, 138, 138, 0.08);
+}
+
+.site-shell .site-main .tournament-alert-pill {
+  color: var(--court-gold);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: var(--type-xs);
+}
+
+.site-shell .home-today-note {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--hair);
+  background: none;
+  border-radius: 0;
+}
+
+.site-shell .home-today-note-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 2rem;
+}
+
+.site-shell .home-today-note-grid span {
+  display: block;
+  color: var(--chalk-muted);
+  font-size: var(--type-sm);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Live scoreboard strip (Tournament Live opening)
+   -------------------------------------------------------------------------- */
+
+.site-shell .site-main .broadcast-strip {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  box-shadow: none;
+}
+
+.site-shell .site-main .broadcast-game {
+  background: linear-gradient(180deg, rgba(138, 25, 57, 0.32), rgba(20, 8, 12, 0.8));
+  border: 0;
+  border-top: 3px solid var(--court-gold);
+  border-radius: 0 0 0.4rem 0.4rem;
+}
+
+/* Game state reads like a scoresheet line: a mark and a word, no chip */
+.site-shell .site-main .broadcast-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--chalk-2);
+  font-size: var(--type-sm);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.site-shell .site-main .broadcast-status--live {
+  background: none;
+  color: #ff9b9b;
+}
+
+.site-shell .site-main .broadcast-status--live::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* Tonight note: a ruled block, not a card */
+.site-shell .site-main .home-today-note {
+  border: 0;
+  border-left: 3px solid var(--court-gold);
+  border-radius: 0;
+  background: none;
+  padding: 0.25rem 0 0.25rem 1rem;
+  margin: 0;
+}
+
+/* Season opening: one gold action; the rest read as text links */
+.site-shell .site-main .public-hero-card .hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.4rem;
+}
+
+.site-shell .site-main .public-hero-card .hero-actions .btn.secondary {
+  width: auto;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--chalk);
+  text-decoration: underline;
+  text-decoration-color: rgba(230, 184, 76, 0.55);
+  text-underline-offset: 0.28em;
+}
+
+@media (max-width: 760px) {
+  .site-shell .site-main .public-hero-card .hero-actions .btn.primary {
+    flex: 1 0 100%;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   News and coverage: typographic card when there is no real image
+   -------------------------------------------------------------------------- */
+
+.site-shell .site-main .article-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  border-top: 1px solid var(--hair);
+}
+
+@media (min-width: 900px) {
+  .site-shell .site-main .article-grid:not(.class-coverage-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 2.5rem;
+  }
+}
+
+.site-shell .site-main .article-card {
+  display: grid;
+  grid-template-columns: 6.5rem minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+  padding: 1.1rem 0;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--hair);
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.site-shell .site-main .article-card > img,
+.site-shell .site-main .article-card > .article-type-card {
+  width: 100%;
+  aspect-ratio: 1;
+  height: auto;
+  object-fit: cover;
+  border-radius: 0.3rem;
+}
+
+.site-shell .site-main .article-card > img {
+  background: var(--rafter);
+}
+
+.site-shell .article-type-card {
+  display: grid;
+  align-content: space-between;
+  padding: 0.6rem;
+  background:
+    linear-gradient(160deg, #3d0918, #1a0710 70%);
+  border-top: 2px solid var(--court-gold);
+  color: #fff;
+  overflow: hidden;
+}
+
+.site-shell .article-type-source,
+.site-shell .site-main .article-card .article-type-source {
+  font-family: var(--arena-display);
+  font-weight: 800;
+  font-size: var(--type-h3);
+  line-height: 0.95;
+  color: #fff;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  overflow-wrap: anywhere;
+}
+
+.site-shell .article-type-year,
+.site-shell .site-main .article-card .article-type-year {
+  font-family: var(--arena-display);
+  font-weight: 700;
+  font-size: var(--type-body);
+  letter-spacing: 0;
+  color: var(--court-gold);
+}
+
+.site-shell .site-main .article-card > div {
+  padding: 0;
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.site-shell .site-main .article-card > .article-type-card {
+  padding: 0.55rem 0.6rem;
+  gap: 0;
+}
+
+.site-shell .site-main .article-card span {
+  color: var(--chalk-muted);
+  font-size: var(--type-sm);
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.site-shell .site-main .article-card h2 {
+  margin: 0;
+  font-family: var(--arena-sans);
+  font-size: var(--type-body);
+  line-height: 1.3;
+  font-weight: 800;
+  letter-spacing: -0.005em;
+  text-transform: none;
+  color: #fff;
+}
+
+.site-shell .site-main .article-card p {
+  margin: 0;
+  color: var(--chalk-muted);
+  font-size: var(--type-sm);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.site-shell .site-main .article-card small {
+  color: var(--court-gold);
+  font-weight: 700;
+}
+
+/* --------------------------------------------------------------------------
+   Gallery: photos lead, credit under each, no card chrome
+   -------------------------------------------------------------------------- */
+
+.site-shell .site-main .media-gallery-grid {
+  gap: 2rem 1.5rem;
+}
+
+.site-shell .site-main .gallery-card,
+.site-shell .site-main .video-embed-card {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.site-shell .site-main .gallery-card img {
+  border-radius: 0.35rem;
+  aspect-ratio: 3 / 2;
+  width: 100%;
+  object-fit: cover;
+}
+
+.site-shell .site-main .gallery-card > div {
+  padding: 0.7rem 0 0;
+}
+
+.site-shell .site-main .gallery-card span {
+  color: var(--chalk-muted);
+  font-size: var(--type-xs);
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+
+.site-shell .site-main .gallery-card h2 {
+  font-family: var(--arena-sans);
+  font-size: var(--type-body);
+  line-height: 1.3;
+  font-weight: 800;
+  text-transform: none;
+  letter-spacing: 0;
+  margin: 0.2rem 0;
+}
+
+.site-shell .site-main .gallery-card p {
+  color: var(--chalk-muted);
+  font-size: var(--type-sm);
+  margin: 0;
+}
+
+.site-shell .site-main .gallery-card > div > a,
+.site-shell .site-main .media-gallery-grid .video-card-copy > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 44px;
+  color: var(--court-gold);
+  font-weight: 700;
+  font-size: var(--type-sm);
+}
+
+/* --------------------------------------------------------------------------
+   Sponsors
+   -------------------------------------------------------------------------- */
+
+.site-shell .sponsor-ask {
+  display: grid;
+  gap: 2rem;
+}
+
+@media (min-width: 900px) {
+  .site-shell .sponsor-ask {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+    gap: 4rem;
+    align-items: start;
+  }
+}
+
+.site-shell .sponsor-ask-lead {
+  font-family: var(--arena-display);
+  font-weight: 700;
+  font-size: var(--type-h2);
+  line-height: 1.02;
+  color: #fff;
+  margin: 0;
+  text-wrap: balance;
+}
+
+.site-shell .sponsor-ask p {
+  color: var(--chalk-2);
+  line-height: 1.65;
+  max-width: 56ch;
+}
+
+.site-shell .sponsor-levels {
+  margin: 0;
+  border-top: 1px solid var(--hair);
+}
+
+.site-shell .sponsor-levels > div {
+  display: grid;
+  gap: 0.3rem 2rem;
+  padding: 1.1rem 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+@media (min-width: 640px) {
+  .site-shell .sponsor-levels > div {
+    grid-template-columns: 12rem minmax(0, 1fr);
+  }
+}
+
+.site-shell .sponsor-levels dt {
+  font-family: var(--arena-display);
+  font-weight: 700;
+  font-size: var(--type-h3);
+  line-height: 1.05;
+  color: var(--court-gold);
+}
+
+.site-shell .sponsor-levels dd {
+  margin: 0;
+  color: var(--chalk-2);
+}
+
+.site-shell .sponsor-levels-note {
+  margin: 0.85rem 0 0;
+  color: var(--chalk-muted);
+  font-size: var(--type-sm);
+}
+
+.site-shell .site-main .sponsor-card {
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--hair);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* --------------------------------------------------------------------------
+   Info, tickets, fundraiser detail: rules and whitespace
+   -------------------------------------------------------------------------- */
+
+.site-shell .site-main .info-feature-card,
+.site-shell .site-main .info-list-card,
+.site-shell .site-main .notice-panel,
+.site-shell .site-main .door-info-panel,
+.site-shell .site-main .tickets-empty-panel,
+.site-shell .site-main .ticket-card,
+.site-shell .site-main .title-leaderboard-card,
+.site-shell .site-main .sponsor-placeholder,
+.site-shell .site-main .recap-highlight-card {
+  background: none;
+  border: 0;
+  border-top: 1px solid var(--hair-strong);
+  border-radius: 0;
+  box-shadow: none;
+  padding: 1.25rem 0 0;
+}
+
+.site-shell .site-main .notice-panel.rules-note-panel {
+  border-top: 0;
+  border-left: 3px solid var(--court-gold);
+  padding: 0.25rem 0 0.25rem 1rem;
+}
+
+.site-shell .site-main .ticket-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+}
+
+.site-shell .site-main .ticket-card {
+  padding-bottom: 1.25rem;
+}
+
+.site-shell .site-main .ticket-card h3 {
+  font-size: var(--type-h3);
+  margin: 0.35rem 0;
+}
+
+.site-shell .fundraiser-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--court-gold);
+  font-weight: 700;
+}
+
+.site-shell .site-main .fundraiser-detail-header {
+  display: grid;
+  gap: 1.75rem;
+  align-items: start;
+  padding-bottom: 2rem;
+  border-bottom: 1px solid var(--hair);
+}
+
+@media (min-width: 900px) {
+  .site-shell .site-main .fundraiser-detail-header {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    gap: 3.5rem;
+  }
+}
+
+.site-shell .site-main .fundraiser-detail-header h1 {
+  font-size: var(--type-display);
+  margin: 0.5rem 0 0.75rem;
+  max-width: 18ch;
+}
+
+.site-shell .site-main .fundraiser-cover {
+  width: 100%;
+  border-radius: 0.4rem;
+}
+
+.site-shell .site-main .fundraiser-recap h3 {
+  font-size: var(--type-h3);
+  color: #fff;
+}
+
+.site-shell .site-main .fundraiser-recap .section-heading .host-price-pill {
+  font-family: var(--arena-display);
+  font-size: var(--type-h2);
+  font-weight: 700;
+  color: var(--court-gold);
+}
+
+/* --------------------------------------------------------------------------
+   Class page: a rafter banner and one scoreboard record line
+   -------------------------------------------------------------------------- */
+
+.site-shell .class-banner-row {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: stretch;
+}
+
+@media (min-width: 760px) {
+  .site-shell .class-banner-row {
+    grid-template-columns: 8.5rem minmax(0, 1fr);
+    gap: 2.5rem;
+  }
+}
+
+.site-shell .class-banner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 9.5rem;
+  padding: 1rem 0.4rem 2rem;
+  background: linear-gradient(180deg, #8a1939, #5a0f25 70%, #3d0918);
+  border-top: 4px solid var(--court-gold);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% calc(100% - 1.1rem), 0 100%);
+  color: #fff;
+  text-align: center;
+}
+
+.site-shell .class-banner-year {
+  font-family: var(--arena-display);
+  font-weight: 800;
+  font-size: var(--type-display);
+  line-height: 0.9;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+
+.site-shell .class-banner-titles {
+  font-family: var(--arena-display);
+  font-weight: 700;
+  font-size: var(--type-sm);
+  color: var(--court-gold);
+  letter-spacing: 0.04em;
+}
+
+.site-shell .class-record {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-top: 1px solid var(--hair);
+  align-self: center;
+}
+
+@media (min-width: 760px) {
+  .site-shell .class-record {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.site-shell .class-record-item {
+  display: grid;
+  align-content: start;
+  gap: 0.1rem;
+  padding: 0.85rem 0.75rem 0.9rem 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+.site-shell .class-record-item dt {
+  order: 2;
+  color: var(--chalk-2);
+  font-size: var(--type-sm);
+  font-weight: 700;
+}
+
+.site-shell .class-record-item dd {
+  order: 1;
+  margin: 0;
+  font-family: var(--arena-display);
+  font-weight: 700;
+  font-size: var(--type-display);
+  line-height: 1;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.site-shell .class-record-item--gold dd {
+  color: var(--court-gold);
+}
+
+.site-shell .class-record-item small {
+  order: 3;
+  color: var(--chalk-muted);
+  font-size: var(--type-sm);
+}
+
+.site-shell .site-main .class-profile-note {
+  border: 0;
+  border-left: 3px solid var(--court-maroon);
+  padding: 0.1rem 0 0.1rem 1rem;
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.site-shell .site-main .class-profile-note p {
+  margin: 0;
+  color: var(--chalk-2);
+  font-weight: 500;
+  max-width: 70ch;
+}
+
+.site-shell .site-main .class-profile-note strong {
+  color: #fff;
+  font-size: inherit;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* History: the Rafters sit on a full-bleed rafter band, not in a box */
+.site-shell .site-main .jungle-rafters {
+  position: relative;
+  isolation: isolate;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: clamp(2rem, 5vw, 3rem) 0;
+}
+
+.site-shell .site-main .jungle-rafters::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(50% - 50vw);
+  z-index: -1;
+  background: linear-gradient(180deg, var(--rafter-2), var(--rafter) 60%, #12050b);
+  border-block: 1px solid rgba(230, 184, 76, 0.16);
+}
+
+/* --------------------------------------------------------------------------
+   Phones
+   -------------------------------------------------------------------------- */
+
+@media (max-width: 760px) {
+  .site-shell .site-main {
+    width: calc(100% - 2.5rem);
+  }
+
+  .site-shell .home-tonight-panel > .section-heading,
+  .site-shell .host-meter-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 0.5rem;
+  }
+
+  .site-shell .home-tonight-panel > .section-heading h2,
+  .site-shell .host-meter-head h2 {
+    /* Keep room for the wider fallback heading while the display font loads. */
+    display: grid;
+    align-content: center;
+    min-block-size: 2em;
+  }
+
+  .site-shell .site-main .page-header h1 {
+    font-size: var(--type-display);
+  }
+
+  .site-shell .site-main .article-card {
+    grid-template-columns: 5.25rem minmax(0, 1fr);
+  }
+
+  .site-shell .article-type-source,
+  .site-shell .site-main .article-card .article-type-source {
+    font-size: var(--type-body);
+  }
+}
+
+@media (max-width: 520px) {
+  .site-shell .fund-row,
+  .site-shell .fund-row--with-media {
+    grid-template-columns: 3.75rem minmax(0, 1fr);
+  }
+
+  .site-shell .fund-media {
+    grid-column: 2;
+    width: min(100%, 10rem);
+    margin-top: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-shell .btn,
+  .site-shell .desktop-nav a::after {
+    transition: none;
+  }
+
+  .site-shell .btn:active:not(:disabled) {
+    transform: none;
+  }
+}

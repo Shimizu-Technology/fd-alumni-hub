@@ -1,14 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { formatGuamDate, formatGuamDateTime } from '../lib/datetime'
 import { formatTournamentWindow, isTentativeDateText } from '../lib/games'
 import { safeHttpsHref } from '../lib/urls'
-import { useMotionOk } from '../hooks/useMotionOk'
 import { HardwoodCourtMeter } from './HardwoodCourtMeter'
-import { RevealOnScroll } from './RevealOnScroll'
-import { EmptyState, Panel } from './ui'
+import { EmptyState } from './ui'
 import { IconArrowRight, IconCalendar, IconExternal } from './Icons'
-import { CampaignEventCard, formatTicketPrice, isClosedFundraiser, ticketStateLabel } from './CampaignEventCard'
+import { formatTicketPrice, isClosedFundraiser, ticketStateLabel } from './CampaignEventCard'
+import { FundraiserList, fundraiserListImage } from './FundraiserList'
 import type { HafapassEventSummary, HostYearResponse } from '../lib/types'
 
 type CountdownParts = {
@@ -39,39 +38,38 @@ function UnmatchedHafapassCard({ event, stale }: { event: HafapassEventSummary; 
   const visibleState = !stale || event.ticketState === 'cancelled' ? event.ticketState : null
 
   return (
-    <article className="host-event-card panel">
-      <div className="host-event-body">
-        <div className="host-event-badges">
-          <span className="division-pill">{event.isPass ? 'Tournament pass' : 'HåfaPass event'}</span>
+    <li className="fund-row fund-row--hafapass">
+      <div className="fund-stamp" aria-hidden="true"><IconCalendar size={20} /></div>
+      <div className="fund-body">
+        <p className="fund-kind">
+          <span>{event.isPass ? 'Tournament pass' : 'HåfaPass event'}</span>
           {visibleState && (
-            <span className={`status-badge ${visibleState === 'on_sale' ? 'live' : visibleState === 'cancelled' || visibleState === 'sold_out' ? 'cancelled' : 'upcoming'}`}>
+            <span className={`fund-status fund-status--${visibleState === 'on_sale' ? 'live' : visibleState === 'cancelled' || visibleState === 'sold_out' ? 'cancelled' : 'upcoming'}`}>
               {ticketStateLabel(visibleState)}
             </span>
           )}
-          {priceLabel && <span className="host-price-pill">{priceLabel}</span>}
-        </div>
-        <h3>{event.title}</h3>
-        <p className="host-event-meta">
-          <IconCalendar size={15} />
-          <span>{event.startsAt ? formatGuamDateTime(event.startsAt) : 'Schedule on HåfaPass'}</span>
-          {event.venueName && <span> · {event.venueName}</span>}
+          {priceLabel && <span className="fund-price">{priceLabel}</span>}
         </p>
-        {event.shortDescription && <p className="host-event-description">{event.shortDescription}</p>}
+        <h3 className="fund-title">{event.title}</h3>
+        <p className="fund-meta">
+          {event.startsAt ? formatGuamDateTime(event.startsAt) : 'Schedule on HåfaPass'}
+          {event.venueName && ` · ${event.venueName}`}
+        </p>
+        {event.shortDescription && <p className="fund-line">{event.shortDescription}</p>}
         {stale && <p className="muted-note">{event.availabilityLabel || 'Check availability on HåfaPass'}</p>}
         {buyHref && (
-          <div className="host-event-actions">
+          <div className="fund-actions">
             <a className="btn secondary small" href={buyHref} target="_blank" rel="noreferrer">
               {visibleState === 'sold_out' ? 'View on HåfaPass' : 'Buy on HåfaPass'} <IconExternal size={14} />
             </a>
           </div>
         )}
       </div>
-    </article>
+    </li>
   )
 }
 
-export function HostYearShowcase({ data }: { data: HostYearResponse }) {
-  const motionOk = useMotionOk()
+export function HostYearShowcase({ data, afterHero }: { data: HostYearResponse; afterHero?: ReactNode }) {
   const { campaign, posts, hafapass } = data
   const countdownTarget = campaign.countdownTargetAt
   const isTentativeDate = isTentativeDateText(campaign.countdownLabel) || isTentativeDateText(campaign.tournament?.name)
@@ -118,7 +116,7 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
   const pastEvents = data.events.filter(isClosedFundraiser).reverse()
   const shownEventImages = new Set(
     data.events
-      .map((event) => safeHttpsHref(event.imageUrl) || (event.status === 'completed' ? safeHttpsHref(event.recapPhotos?.[0]?.url) : null))
+      .map(fundraiserListImage)
       .filter((href): href is string => Boolean(href)),
   )
 
@@ -154,11 +152,11 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
   ]
 
   return (
-    <div className="page-stack host-year-page">
-      <div className={campaign.meter.enabled ? 'host-arena-hero-grid' : 'host-arena-hero-single'}>
-        <section className={`hero-card public-hero-card host-hero-card ${motionOk ? 'hero-reveal' : ''}`}>
+    <div className="page-stack host-year-page hub-home">
+      <div className={campaign.meter.enabled ? 'host-arena-hero-grid hub-opening' : 'host-arena-hero-single hub-opening'}>
+        <section className="hero-card public-hero-card host-hero-card">
           <div className="hero-text">
-            <h1>{campaign.title}</h1>
+            <h1 className="hub-display">{campaign.title}</h1>
             {campaign.tagline && <p className="host-hero-tagline">{campaign.tagline}</p>}
             {campaign.description && <p className="host-hero-description">{campaign.description}</p>}
 
@@ -189,7 +187,7 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
           </div>
 
           <div className="hero-panel host-countdown-panel">
-            {heroImageHref && (
+            {heroImageHref && !afterHero && (
               <img className="host-hero-thumb" src={heroImageHref} alt="" />
             )}
             <span>{campaign.countdownLabel || 'Countdown to tip-off'}</span>
@@ -218,22 +216,11 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
         {campaign.meter.enabled && <HardwoodCourtMeter key={campaign.id} meter={campaign.meter} />}
       </div>
 
-      {pastEvents.length > 0 && (
-        <section className="host-section">
-          <div className="section-heading">
-            <h2>Completed &amp; past fundraisers</h2>
-          </div>
-          <div className={`host-events-grid ${pastEvents.length === 1 ? 'host-events-grid--spotlight' : 'host-events-grid--two'}`}>
-            {pastEvents.map((event) => (
-              <CampaignEventCard key={event.id} event={event} />
-            ))}
-          </div>
-        </section>
-      )}
+      {afterHero}
 
-      <section id="upcoming-fundraisers" className="host-section">
+      <section id="upcoming-fundraisers" className="host-section hub-section hub-section--rafter" aria-labelledby="upcoming-fundraisers-heading">
         <div className="section-heading">
-          <h2>Upcoming fundraisers &amp; events</h2>
+          <h2 id="upcoming-fundraisers-heading">Upcoming fundraisers &amp; events</h2>
           <span>{upcomingEvents.length} scheduled</span>
         </div>
 
@@ -243,44 +230,50 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
             description="Check back soon for upcoming host nights and golf registration."
           />
         ) : (
-          <div className="host-events-grid host-events-grid--two">
-            {upcomingEvents.map((event, index) => (
-              <RevealOnScroll key={event.id} delayMs={Math.min(index * 55, 220)}>
-                <CampaignEventCard event={event} />
-              </RevealOnScroll>
-            ))}
-          </div>
+          <FundraiserList events={upcomingEvents} />
         )}
       </section>
-      {(campaign.donationInstructions || donateHref) && (
-        <Panel className="host-donate-panel">
-          <div className="section-heading"><h2>Ways to donate &amp; sponsor</h2></div>
-          {campaign.donationInstructions && <p className="fundraiser-copy">{campaign.donationInstructions}</p>}
-          <div className="hero-actions">
-            {donateHref && <a className="btn primary small" href={donateHref} target="_blank" rel="noreferrer">Give online <IconExternal size={14} /></a>}
-            <Link className="btn secondary small" to="/sponsors">Explore sponsorship <IconArrowRight size={14} /></Link>
+
+      {pastEvents.length > 0 && (
+        <section className="host-section hub-section" aria-labelledby="past-fundraisers-heading">
+          <div className="section-heading">
+            <h2 id="past-fundraisers-heading">Completed &amp; past fundraisers</h2>
           </div>
-        </Panel>
+          <FundraiserList events={pastEvents} variant="past" />
+        </section>
       )}
 
-      {hafapass.events.length > 0 && (
-        <section className="host-section">
-          <div className="section-heading">
-            <h2>More tickets on HåfaPass</h2>
-            {hafapass.stale && <span className="muted-note">Check availability on HåfaPass</span>}
-          </div>
-          <div className="host-events-grid">
-            {hafapass.events.map((event) => (
-              <UnmatchedHafapassCard key={event.id} event={event} stale={hafapass.stale} />
-            ))}
+      {(campaign.donationInstructions || donateHref) && (
+        <section className="host-section hub-section host-donate-panel" aria-labelledby="donate-heading">
+          <div className="section-heading"><h2 id="donate-heading">Ways to donate &amp; sponsor</h2></div>
+          <div className="hub-donate-body">
+            {campaign.donationInstructions && <p className="fundraiser-copy">{campaign.donationInstructions}</p>}
+            <div className="hero-actions">
+              {donateHref && <a className="btn primary small" href={donateHref} target="_blank" rel="noreferrer">Give online <IconExternal size={14} /></a>}
+              <Link className="btn secondary small" to="/sponsors">Explore sponsorship <IconArrowRight size={14} /></Link>
+            </div>
           </div>
         </section>
       )}
 
-      {posts.length > 0 && (
-        <section className="host-section">
+      {hafapass.events.length > 0 && (
+        <section className="host-section hub-section" aria-labelledby="hafapass-more-heading">
           <div className="section-heading">
-            <h2>Class updates &amp; recaps</h2>
+            <h2 id="hafapass-more-heading">More tickets on HåfaPass</h2>
+            {hafapass.stale && <span className="muted-note">Check availability on HåfaPass</span>}
+          </div>
+          <ol className="fund-list">
+            {hafapass.events.map((event) => (
+              <UnmatchedHafapassCard key={event.id} event={event} stale={hafapass.stale} />
+            ))}
+          </ol>
+        </section>
+      )}
+
+      {posts.length > 0 && (
+        <section className="host-section hub-section" aria-labelledby="class-updates-heading">
+          <div className="section-heading">
+            <h2 id="class-updates-heading">Class updates &amp; recaps</h2>
             <span>{posts.length === 1 ? '1 post' : `${posts.length} posts`}</span>
           </div>
           <div className="host-posts-list">
@@ -288,30 +281,28 @@ export function HostYearShowcase({ data }: { data: HostYearResponse }) {
               const postImageHref = safeHttpsHref(post.imageUrl)
               const showPostImage = Boolean(postImageHref && !shownEventImages.has(postImageHref))
               return (
-                <RevealOnScroll key={post.id}>
-                  <Panel className="host-post-card">
-                    <div className="host-post-head">
-                      <div>
-                        {post.pinned && <span className="division-pill">Pinned</span>}
-                        <h3>{post.title}</h3>
-                      </div>
-                      <small>
+                <article key={post.id} className="host-post-card">
+                  <div className="host-post-head">
+                    <p className="fund-kind">
+                      {post.pinned && <span className="fund-status fund-status--live">Pinned</span>}
+                      <span>
                         {post.publishedAt ? formatGuamDateTime(post.publishedAt) : ''}
                         {post.authorName ? ` · ${post.authorName}` : ''}
-                      </small>
+                      </span>
+                    </p>
+                    <h3>{post.title}</h3>
+                  </div>
+                  {showPostImage && postImageHref && (
+                    <div className="host-post-media">
+                      <img src={postImageHref} alt="" loading="lazy" />
                     </div>
-                    {showPostImage && postImageHref && (
-                      <div className="host-post-media">
-                        <img src={postImageHref} alt="" loading="lazy" />
-                      </div>
-                    )}
-                    <div className="host-post-body">
-                      {post.body.split(/\n{2,}/).map((paragraph, index) => (
-                        <p key={index}>{paragraph}</p>
-                      ))}
-                    </div>
-                  </Panel>
-                </RevealOnScroll>
+                  )}
+                  <div className="host-post-body">
+                    {post.body.split(/\n{2,}/).map((paragraph, index) => (
+                      <p key={index}>{paragraph}</p>
+                    ))}
+                  </div>
+                </article>
               )
             })}
           </div>

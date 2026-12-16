@@ -107,15 +107,42 @@ describe('HostYearShowcase deduplication', () => {
     const postImages = Array.from(container.querySelectorAll('.host-post-media img')).map((el) => el.getAttribute('src'))
     expect(postImages).toEqual(['https://cdn.example.com/recap-only.jpg'])
   })
+
+  it('keeps a post image shared with an upcoming fundraiser whose row has no image', () => {
+    const data: HostYearResponse = {
+      ...baseHostYear,
+      events: baseHostYear.events.map((event) => ({ ...event, status: 'planned' })),
+    }
+    const { container } = render(<MemoryRouter><HostYearShowcase data={data} /></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: /Upcoming fundraisers/i })).toBeInTheDocument()
+    expect(container.querySelector('.fund-list--upcoming .fund-media')).toBeNull()
+    const postImages = Array.from(container.querySelectorAll('.host-post-media img')).map((el) => el.getAttribute('src'))
+    expect(postImages).toEqual(['https://cdn.example.com/flyer.jpg', 'https://cdn.example.com/recap-only.jpg'])
+  })
 })
 
 describe('Public UX polish pages', () => {
-  it('renders partner tiers and Host Year CTA on SponsorsPage when empty', async () => {
+  it('uses generic tournament and host-class wording when sponsorship metadata is absent', async () => {
     vi.spyOn(api, 'publicSponsors').mockResolvedValue({ tournament: null, sponsors: [] })
     render(<MemoryRouter><SponsorsPage /></MemoryRouter>)
     expect(await screen.findByRole('heading', { name: /Partner with the FD Alumni Tournament/i })).toBeInTheDocument()
+    expect(screen.getByText(/as packages are finalized/)).toHaveTextContent('connect with the host class board')
+    expect(screen.getByText('Sponsorship levels for the coming tournament. Packages are being finalized.')).toBeInTheDocument()
     expect(screen.getByText('Title & Diamond')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /View Host Year Hub/i })).toHaveAttribute('href', '/')
+  })
+
+  it('uses the published tournament year and host class in the sponsor invitation', async () => {
+    vi.spyOn(api, 'publicSponsors').mockResolvedValue({
+      tournament: {
+        id: '2030', name: 'FD Alumni', year: 2030, startDate: '2030-06-20',
+        endDate: '2030-07-12', status: 'upcoming', hostClassLabel: 'Class of 2020',
+      },
+      sponsors: [],
+    })
+    render(<MemoryRouter><SponsorsPage /></MemoryRouter>)
+    expect(await screen.findByText(/as 2030 packages are finalized/)).toHaveTextContent('Class of 2020 board')
+    expect(screen.getByText(/Sponsorship levels for 2030/)).toBeInTheDocument()
   })
 
   it('sorts underscore schedule graphics after action photos in GalleryPage', async () => {

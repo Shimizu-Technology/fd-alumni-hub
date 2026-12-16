@@ -27,7 +27,13 @@ export function isClosedFundraiser(event: PublicCampaignEvent) {
   return event.status === 'completed' || event.status === 'cancelled'
 }
 
-export function FundraiserBadges({ event }: { event: PublicCampaignEvent }) {
+export function eventKindLabel(kind: PublicCampaignEvent['kind']) {
+  return eventKinds[kind]
+}
+
+export type FundraiserStatusTone = 'completed' | 'cancelled' | 'live' | 'upcoming'
+
+export function fundraiserStatus(event: PublicCampaignEvent): { label: string; tone: FundraiserStatusTone; price: string | null } {
   const hp = event.hafapass
   const ticketState = hp && (!hp.stale || hp.ticketState === 'cancelled') ? hp.ticketState : undefined
   const completed = event.status === 'completed'
@@ -37,15 +43,20 @@ export function FundraiserBadges({ event }: { event: PublicCampaignEvent }) {
     : ticketState === 'on_sale' ? 'Tickets on sale'
     : event.status === 'sold_out' || ticketState === 'sold_out' ? 'Sold out'
     : 'Upcoming'
-  const tone = completed ? 'status-completed' : cancelled ? 'cancelled' : ticketState === 'on_sale' ? 'live' : 'upcoming'
+  const tone: FundraiserStatusTone = completed ? 'completed' : cancelled ? 'cancelled' : ticketState === 'on_sale' ? 'live' : 'upcoming'
   const price = !completed && !cancelled && hp && !hp.stale ? formatTicketPrice(hp.minAllInPriceCents) : null
+  return { label, tone, price }
+}
+
+export function FundraiserBadges({ event }: { event: PublicCampaignEvent }) {
+  const { label, tone, price } = fundraiserStatus(event)
 
   return (
-    <div className="host-event-badges">
-      <span className="division-pill">{eventKinds[event.kind]}</span>
-      <span className={`status-badge ${tone}`}>{label}</span>
-      {price && <span className="host-price-pill">{price}</span>}
-    </div>
+    <p className="fund-kind">
+      <span>{eventKinds[event.kind]}</span>
+      <span className={`fund-status fund-status--${tone}`}>{label}</span>
+      {price && <span className="fund-price">{price}</span>}
+    </p>
   )
 }
 

@@ -1,6 +1,7 @@
 import { FindYourClassCard } from '../../components/FindYourClassCard'
 import { LiveScoreboardStrip } from '../../components/LiveScoreboardStrip'
 import { HostYearShowcase } from '../../components/HostYearShowcase'
+import { HomePhotoBand } from '../../components/HomePhotoBand'
 import { SeasonHero } from '../../components/SeasonHero'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
@@ -11,6 +12,7 @@ import { useAsync } from '../../lib/hooks'
 import { readOrCreateVoterToken } from '../../lib/voter'
 import { formatGuamDate, formatGuamDateTime, formatGuamTime } from '../../lib/datetime'
 import { DEFAULT_GAME_VENUE } from '../../lib/games'
+import { softenShoutedTitle } from '../../lib/titleCase'
 import { staticChampionRecords } from '../../lib/staticChampions'
 import { Panel } from '../../components/ui'
 import { IconArrowRight } from '../../components/Icons'
@@ -151,13 +153,17 @@ export function HomePage() {
   return (
     <div key="home-content" className="page-stack">
       {mode === 'fundraising' && sections.fundraisers && data?.hostYear ? (
-        <HostYearShowcase key={data.hostYear.campaign.id} data={data.hostYear} />
+        <HostYearShowcase key={data.hostYear.campaign.id} data={data.hostYear} afterHero={<HomePhotoBand heroImageUrl={data.hostYear.campaign.heroImageUrl} />} />
       ) : isLive ? (
         <LiveScoreboardStrip games={scoreboardGames} showEmpty />
       ) : (
-        <SeasonHero siteMode={siteMode} tournament={mode === 'fundraising' ? data?.upcomingOrLiveTournament || siteMode.tournament : siteMode.tournament} />
+        <>
+          <SeasonHero siteMode={siteMode} tournament={mode === 'fundraising' ? data?.upcomingOrLiveTournament || siteMode.tournament : siteMode.tournament} />
+          <HomePhotoBand />
+        </>
       )}
       {isLive && gameDayPanel}
+      {isLive && <HomePhotoBand />}
       {mode === 'schedule_ready' && sections.schedule && (
         <Panel>
           <div className="section-heading"><h2>Upcoming tip-offs</h2><Link to="/schedule">Full schedule <IconArrowRight size={15} /></Link></div>
@@ -269,7 +275,7 @@ export function HomePage() {
               <div className="compact-list">
                 {data.latestNews.map((article) => (
                   <a key={article.id} className="compact-row" href={article.url} target="_blank" rel="noreferrer">
-                    <span>{article.source}</span><strong>{article.title}</strong>
+                    <span>{article.source}</span><strong>{softenShoutedTitle(article.title)}</strong>
                     {article.excerpt && <small>{article.excerpt}</small>}
                   </a>
                 ))}
