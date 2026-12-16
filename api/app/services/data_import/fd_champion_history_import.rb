@@ -28,6 +28,10 @@ module DataImport
         self.class.lock_archive!
         records.each_with_index do |source, index|
           champion = champion_for(source)
+          if champion.new_record? || champion.tournament_id.nil? || champion.tournament_inferred_from_year?
+            champion.tournament = tournament_for(Integer(source.fetch("year")))
+            champion.tournament_inferred_from_year = true
+          end
           champion.assign_attributes(attributes_for(source, index))
           champion.save!
           imported += 1
@@ -51,11 +55,11 @@ module DataImport
 
     def champion_for(source)
       slug = slug_for(source)
-      existing = TournamentChampion.find_by(slug: slug)
+      existing = TournamentChampion.lock.find_by(slug: slug)
       return existing if existing
 
       if source["bracket"] == "maroon" && source["primary"] && source["editionLabel"].blank?
-        legacy = TournamentChampion.primary_titles.find_by(slug: source.fetch("year").to_s, year: source.fetch("year"), bracket: "overall")
+        legacy = TournamentChampion.primary_titles.lock.find_by(slug: source.fetch("year").to_s, year: source.fetch("year"), bracket: "overall")
         return legacy if legacy
       end
 
@@ -68,7 +72,6 @@ module DataImport
       runner_up_label = source["runnerUp"].to_s.strip.presence
 
       {
-        tournament: tournament_for(year),
         year: year,
         edition_label: source["editionLabel"].to_s.strip,
         slug: slug_for(source),

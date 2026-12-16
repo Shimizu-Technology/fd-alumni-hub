@@ -39,14 +39,33 @@ module Api
         end
 
         def update
-          record = champions.find(params[:id])
-          record.assign_attributes(champion_params)
-          record.champion_key = nil if record.will_save_change_to_champion_label?
-          record.runner_up_key = nil if record.will_save_change_to_runner_up_label?
-          if record.will_save_change_to_bracket? || record.will_save_change_to_edition_label?
-            record.slug = champion_slug(record)
+          confirm_association = confirm_tournament_association?
+          record = TournamentChampion.transaction do
+            record = champions.lock.find(params[:id])
+            record.assign_attributes(champion_params)
+            record.champion_key = nil if record.will_save_change_to_champion_label?
+            record.runner_up_key = nil if record.will_save_change_to_runner_up_label?
+            if record.will_save_change_to_bracket? || record.will_save_change_to_edition_label?
+              record.slug = champion_slug(record)
+            end
+            if confirm_association
+              needs_confirmation = record.tournament_inferred_from_year? || Audit::ChampionProvenance.unconfirmed_bundled?(record)
+              record.confirm_tournament_association
+              if needs_confirmation
+                record.updated_at = Time.current unless record.changed?
+                Audit::Context.with(action_override: "tournament_confirmed") { record.save! }
+              else
+                record.save!
+              end
+            else
+              if !record.tournament_inferred_from_year? && record.will_save_change_to_slug? &&
+                  Audit::ChampionProvenance.unconfirmed_bundled?(record)
+                record.tournament_inferred_from_year = true
+              end
+              record.save!
+            end
+            record
           end
-          record.save!
           render_record(record.reload, key: :champion)
         end
 
@@ -75,15 +94,34 @@ module Api
           [ @tournament.year, @tournament.id, record.bracket.presence || "overall", record.edition_label.presence ].compact.join("-").parameterize
         end
 
-        def champion_params
+        def raw_champion_params
           raw = params.fetch(:champion) { request.request_parameters }
           raise ActionController::BadRequest, "Invalid champion payload" unless raw.is_a?(ActionController::Parameters) || raw.is_a?(Hash)
 
-          raw = ActionController::Parameters.new(raw) if raw.is_a?(Hash)
-          raw.permit(:bracket, :editionLabel, :edition_label, :championLabel, :champion_label,
+          raw.is_a?(Hash) ? ActionController::Parameters.new(raw) : raw
+        end
+
+        def champion_params
+          raw_champion_params.permit(:bracket, :editionLabel, :edition_label, :championLabel, :champion_label,
             :runnerUpLabel, :runner_up_label, :score, :status, :primary, :notes, :position,
             :mvpName, :mvp_name, :mvpNote, :mvp_note, :sourceUrl, :source_url)
             .to_h.transform_keys(&:underscore).symbolize_keys
+        end
+
+        CONFIRM_ASSOCIATION_KEYS = %w[confirmTournamentAssociation confirm_tournament_association].freeze
+        CONFIRM_ASSOCIATION_MULTIPARAM_PATTERN = /\A(?:#{CONFIRM_ASSOCIATION_KEYS.join("|")})\(/.freeze
+
+        def confirm_tournament_association?
+          raw = raw_champion_params
+          return false if raw.keys.any? { |key| CONFIRM_ASSOCIATION_MULTIPARAM_PATTERN.match?(key.to_s) }
+
+          provided_keys = CONFIRM_ASSOCIATION_KEYS.select { |key| raw.key?(key) }
+          return false if provided_keys.empty?
+
+          provided_keys.all? do |key|
+            value = raw[key]
+            value == true || value == "true"
+          end
         end
       end
     end

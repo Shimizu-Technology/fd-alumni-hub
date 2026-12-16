@@ -23,6 +23,7 @@ class TournamentChampion < ApplicationRecord
   validates :bracket, inclusion: { in: BRACKETS }
   validates :champion_label, presence: true, unless: :cancelled?
   validates_https_url :source_url, strict: true
+  validate :mvp_entries_json_shape
 
   scope :for_tournament, ->(tournament) {
     where(tournament_id: tournament.id).or(where(tournament_id: nil, year: tournament.year))
@@ -31,6 +32,21 @@ class TournamentChampion < ApplicationRecord
   scope :completed, -> { where(status: "completed") }
   scope :primary_titles, -> { where(primary: true) }
   scope :with_champion_key, -> { where.not(champion_key: [ nil, "" ]) }
+
+  def tournament=(value)
+    self.tournament_inferred_from_year = false if value&.id != tournament_id
+    super
+  end
+
+  def tournament_id=(value)
+    normalized = value.present? ? value.to_i : nil
+    self.tournament_inferred_from_year = false if normalized != tournament_id
+    super
+  end
+
+  def confirm_tournament_association
+    self.tournament_inferred_from_year = false if tournament_id.present?
+  end
 
   def self.for_team(team)
     class_ids = class_cohort_ids_for_team(team)
@@ -206,5 +222,16 @@ class TournamentChampion < ApplicationRecord
 
   def cancelled?
     status == "cancelled"
+  end
+
+  def mvp_entries_json_shape
+    unless mvp_entries_json.is_a?(Array)
+      errors.add(:mvp_entries_json, "must be an array")
+      return
+    end
+
+    if (tournament_id.nil? || tournament_inferred_from_year?) && mvp_entries_json.any?
+      errors.add(:mvp_entries_json, "requires an explicit tournament")
+    end
   end
 end
