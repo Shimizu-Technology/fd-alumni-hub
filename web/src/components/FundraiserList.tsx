@@ -102,8 +102,8 @@ function FundraiserRow({ event }: { event: PublicCampaignEvent }) {
         {event.description && <p className="fund-line">{event.description}</p>}
         {!closed && event.hafapass?.stale && <p className="muted-note">{event.hafapass.availabilityLabel}</p>}
         <div className="fund-actions">
-          <Link className="fund-link" to={detailHref} aria-label={`${completed ? 'Recap and photos' : 'Details'}: ${event.title}`}>
-            {completed ? 'Recap & photos' : 'Details'} <IconArrowRight size={14} />
+          <Link className="fund-link" to={detailHref}>
+            {completed ? 'View recap & photos' : 'Event details'} <IconArrowRight size={14} />
           </Link>
           <FundraiserTicketAction event={event} />
         </div>

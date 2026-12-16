@@ -328,6 +328,13 @@ async function mockApiForMode(page: Page, mode: SiteModeName, delayMs = 0) {
       json: { tournament: payload.tournament, teams: [], divisions: ['Maroon'], schedulePublished: mode !== 'fundraising' },
     }),
   )
+  await page.route('**/api/v1/public/media-assets*', (route) =>
+    route.fulfill({
+      status: 200,
+      headers: { 'access-control-allow-origin': '*' },
+      json: { tournament: payload.tournament, mediaAssets: [] },
+    }),
+  )
   await page.route('**/api/v1/public/info*', (route) =>
     route.fulfill({
       status: 200,

@@ -25,6 +25,7 @@ for (const width of [320, 390, 1440]) {
       standaloneRequests.push(route.request().url())
       return route.fulfill({ headers, json: hostYear })
     })
+    await page.route('**/api/v1/public/media-assets*', (route) => route.fulfill({ headers, json: { tournament, mediaAssets: [] } }))
     await page.route('**/api/v1/public/fundraisers/20', (route) => route.fulfill({ headers, json: { event: upcomingEvent, campaign, hafapass } }))
     await page.route('**/api/v1/public/fundraisers/21', (route) => route.fulfill({ headers, json: { event: detailEvent, campaign, hafapass } }))
 

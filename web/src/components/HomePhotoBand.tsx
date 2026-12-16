@@ -31,7 +31,13 @@ export function photoCredit(asset: Pick<MediaAsset, 'caption' | 'source'>) {
   return [asset.caption, asset.source].filter(Boolean).join(' · ')
 }
 
-/** Full-bleed photo band from the tournament gallery, shown with the gallery's credit line. */
+/**
+ * Full-bleed photo band from the tournament gallery, with the gallery's credit
+ * line on the photo. The frame has a fixed aspect ratio and the caption a fixed
+ * single line, so nothing below moves while the photo loads. With no usable
+ * photo the same frame shows a typographic Jungle slot (photo slot waiting on
+ * the board: tag a gallery photo `home`).
+ */
 export function HomePhotoBand({ heroImageUrl }: { heroImageUrl?: string | null }) {
   const campaignImage = safeHttpsHref(heroImageUrl)
   const { data, loading } = useAsync(
@@ -40,13 +46,13 @@ export function HomePhotoBand({ heroImageUrl }: { heroImageUrl?: string | null }
   )
   const [failed, setFailed] = useState(false)
   const photo = campaignImage ? null : pickHomePhoto(data?.mediaAssets || [])
-  const src = campaignImage || safeHttpsHref(photo?.imageUrl)
-
-  if (failed || (!loading && !src)) return null
+  const src = failed ? null : campaignImage || safeHttpsHref(photo?.imageUrl)
+  const showFallback = !src && !loading
+  const title = src ? photo?.title || 'The Jungle' : 'The Jungle · FD Gym'
 
   return (
     <figure className="home-photo-band" aria-busy={loading && !src ? true : undefined}>
-      <div className="home-photo-frame">
+      <div className={`home-photo-frame${showFallback ? ' home-photo-frame--slot' : ''}`} data-photo-slot="home-band">
         {src && (
           <img
             src={src}
@@ -58,14 +64,18 @@ export function HomePhotoBand({ heroImageUrl }: { heroImageUrl?: string | null }
             onError={() => setFailed(true)}
           />
         )}
+        {src && photo && <span className="home-photo-credit">{photoCredit(photo)}</span>}
+        {showFallback && (
+          <div className="home-photo-slot" aria-hidden="true">
+            <img className="home-photo-slot-crest" src="/brand/fd-crest.png" alt="" width={120} height={120} />
+            <span className="home-photo-slot-title">The Jungle</span>
+          </div>
+        )}
       </div>
-      {src && (
-        <figcaption className="home-photo-caption">
-          <span className="home-photo-title">{photo?.title || 'The Jungle'}</span>
-          {photo && <span className="home-photo-credit">{photoCredit(photo)}</span>}
-          <Link to="/gallery" className="home-photo-link">Photo gallery <IconArrowRight size={14} /></Link>
-        </figcaption>
-      )}
+      <figcaption className="home-photo-caption">
+        <span className="home-photo-title">{title}</span>
+        <Link to="/gallery" className="home-photo-link">More photos <IconArrowRight size={14} /></Link>
+      </figcaption>
     </figure>
   )
 }

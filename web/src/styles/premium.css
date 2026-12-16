@@ -68,7 +68,7 @@
 .site-shell .info-list-card h2 {
   font-family: var(--arena-display);
   font-weight: 700;
-  font-size: clamp(1.7rem, 3vw, 2.25rem);
+  font-size: var(--type-h2);
   line-height: 1;
   letter-spacing: 0;
   text-wrap: balance;
@@ -79,13 +79,13 @@
   text-transform: uppercase;
   font-weight: 800;
   letter-spacing: 0.005em;
-  font-size: clamp(2.9rem, 10.5vw, 5.6rem);
+  font-size: var(--type-display);
   line-height: 0.88;
 }
 
 .site-shell .eyebrow,
 .site-shell .archive-kicker {
-  font-size: 0.72rem;
+  font-size: var(--type-xs);
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--court-gold);
@@ -113,7 +113,7 @@
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.02em;
-  font-size: 1.2rem;
+  font-size: var(--type-h3);
 }
 
 .site-shell .desktop-nav a {
@@ -264,7 +264,7 @@
 
 .site-shell .section-heading a,
 .site-shell .section-heading span {
-  font-size: 0.875rem;
+  font-size: var(--type-sm);
   white-space: nowrap;
 }
 
@@ -290,7 +290,7 @@
 }
 
 .site-shell .site-main .page-header h1 {
-  font-size: clamp(2.6rem, 7vw, 4.5rem);
+  font-size: var(--type-display);
   max-width: 16ch;
   margin-top: 0.35rem;
 }
@@ -327,7 +327,7 @@
   box-shadow: none;
   color: var(--chalk-muted);
   font-family: var(--arena-sans);
-  font-size: 0.8125rem;
+  font-size: var(--type-sm);
   font-weight: 700;
   letter-spacing: 0;
   text-transform: none;
@@ -406,7 +406,8 @@
   color: var(--chalk-muted);
   padding: 0.5rem 0.85rem;
   font-weight: 700;
-  box-shadow: inset 0 -2px 0 transparent;
+  box-shadow: none;
+  border-bottom: 2px solid transparent;
 }
 
 .site-shell .gallery-filters .btn.primary,
@@ -414,7 +415,8 @@
 .site-shell .heritage-options button.active {
   background: transparent;
   color: #fff;
-  box-shadow: inset 0 -2px 0 var(--court-gold);
+  box-shadow: none;
+  border-bottom-color: var(--court-gold);
 }
 
 /* --------------------------------------------------------------------------
@@ -472,7 +474,7 @@
 .site-shell .site-main .stat-card span {
   order: 2;
   color: var(--chalk-2);
-  font-size: 0.875rem;
+  font-size: var(--type-sm);
   font-weight: 700;
   letter-spacing: 0;
   text-transform: none;
@@ -482,7 +484,7 @@
   order: 1;
   font-family: var(--arena-display);
   font-weight: 700;
-  font-size: clamp(2.4rem, 7vw, 3.4rem);
+  font-size: var(--type-display);
   line-height: 1;
   letter-spacing: 0;
   color: #fff;
@@ -547,7 +549,7 @@
 .site-shell .site-main .class-team-list > a span,
 .site-shell .site-main .team-game-row span {
   color: var(--court-gold);
-  font-size: 0.8125rem;
+  font-size: var(--type-sm);
   font-weight: 700;
   letter-spacing: 0.02em;
   text-transform: none;
@@ -555,13 +557,13 @@
 
 .site-shell .site-main .compact-row strong,
 .site-shell .site-main .home-tipoff strong {
-  font-size: 1.0625rem;
+  font-size: var(--type-body);
   color: #fff;
 }
 
 .site-shell .site-main .title-history-row strong {
   font-family: var(--arena-display);
-  font-size: 1.5rem;
+  font-size: var(--type-h3);
   font-weight: 700;
 }
 
@@ -595,7 +597,7 @@
   background: none;
   padding: 0.9rem 0;
   margin-right: 2rem;
-  font-size: 1rem;
+  font-size: var(--type-body);
   color: #fff;
 }
 
@@ -618,7 +620,7 @@
 }
 
 .site-shell .site-main .public-hero-card .hero-text h1 {
-  font-size: clamp(2.75rem, 9vw, 5rem);
+  font-size: var(--type-display);
   max-width: 14ch;
 }
 
@@ -650,7 +652,7 @@
 .site-shell .host-hero-tagline {
   color: var(--court-gold);
   font-weight: 700;
-  font-size: 1rem;
+  font-size: var(--type-body);
   margin: 0.85rem 0 0;
 }
 
@@ -703,7 +705,7 @@
 
 .site-shell .site-main .host-countdown-panel > span {
   color: var(--chalk-muted);
-  font-size: 0.8125rem;
+  font-size: var(--type-sm);
   font-weight: 700;
   letter-spacing: 0;
   text-transform: none;
@@ -713,7 +715,7 @@
 .site-shell .site-main .host-countdown-window {
   font-family: var(--arena-display);
   font-weight: 700;
-  font-size: 1.6rem;
+  font-size: var(--type-h2);
   color: #fff;
   letter-spacing: 0.01em;
 }
@@ -751,7 +753,7 @@
 .site-shell .site-main .host-meter-head h2 {
   font-family: var(--arena-display);
   font-weight: 700;
-  font-size: clamp(1.6rem, 4vw, 2rem);
+  font-size: var(--type-h2);
   line-height: 1;
   color: #fff;
 }
@@ -759,7 +761,7 @@
 .site-shell .site-main .host-meter-percent {
   font-family: var(--arena-display);
   font-weight: 800;
-  font-size: clamp(2.4rem, 7vw, 3.4rem);
+  font-size: var(--type-display);
   line-height: 0.85;
   color: var(--court-gold);
 }
@@ -783,7 +785,7 @@
   justify-content: space-between;
   gap: 0.25rem 1rem;
   color: var(--chalk-2);
-  font-size: 0.875rem;
+  font-size: var(--type-sm);
 }
 
 .site-shell .host-meter-foot small {
@@ -801,6 +803,7 @@
 }
 
 .site-shell .home-photo-frame {
+  position: relative;
   aspect-ratio: 16 / 9;
   max-height: 78vh;
   background:
@@ -815,32 +818,82 @@
   }
 }
 
-.site-shell .home-photo-frame img {
+.site-shell .home-photo-frame > img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: 50% 40%;
 }
 
+/* The gallery's credit, set on the photo so the caption never changes height */
+.site-shell .home-photo-credit {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 2.5rem max(1.25rem, calc((100vw - 1180px) / 2)) 0.65rem;
+  background: linear-gradient(180deg, transparent, rgba(8, 4, 6, 0.82));
+  color: #f7f3ee;
+  font-size: var(--type-xs);
+  font-weight: 600;
+  line-height: 1.35;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+/* Photo slot waiting on the board: a typographic Jungle mark in the same frame */
+.site-shell .home-photo-frame--slot {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(12.5% - 1px), rgba(230, 184, 76, 0.08) calc(12.5% - 1px) 12.5%),
+    linear-gradient(180deg, var(--rafter-2), var(--rafter) 70%, #12050b);
+}
+
+.site-shell .home-photo-slot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.75rem, 3vw, 1.75rem);
+}
+
+.site-shell .home-photo-slot-crest {
+  width: clamp(3.5rem, 12vw, 7.5rem);
+  height: auto;
+  opacity: 0.9;
+}
+
+.site-shell .home-photo-slot-title {
+  font-family: var(--arena-display);
+  font-weight: 800;
+  font-size: var(--type-display);
+  line-height: 1;
+  text-transform: uppercase;
+  color: #fff;
+}
+
 .site-shell .home-photo-caption {
   width: min(1180px, calc(100% - 2.5rem));
   margin: 0 auto;
-  padding: 0.75rem 0 0;
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.15rem 1rem;
-  font-size: 0.8125rem;
+  align-items: center;
+  gap: 1rem;
+  min-height: 44px;
+  font-size: var(--type-sm);
   color: var(--chalk-muted);
 }
 
 .site-shell .home-photo-title {
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--chalk);
   font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .site-shell .home-photo-link {
-  margin-left: auto;
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
@@ -915,14 +968,14 @@
 .site-shell .fund-stamp-main {
   font-family: var(--arena-display);
   font-weight: 800;
-  font-size: 2.6rem;
+  font-size: var(--type-h2);
   line-height: 0.85;
   letter-spacing: 0;
   font-variant-numeric: tabular-nums;
 }
 
 .site-shell .fund-stamp-main--word {
-  font-size: 1.45rem;
+  font-size: var(--type-h2);
   line-height: 0.95;
   font-weight: 700;
   overflow-wrap: anywhere;
@@ -931,7 +984,7 @@
 .site-shell .fund-stamp-sub {
   margin-top: 0.35rem;
   color: var(--chalk-muted);
-  font-size: 0.75rem;
+  font-size: var(--type-xs);
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -948,7 +1001,7 @@
   gap: 0.2rem 0.9rem;
   margin: 0 0 0.35rem;
   color: var(--chalk-muted);
-  font-size: 0.8125rem;
+  font-size: var(--type-sm);
   font-weight: 700;
 }
 
@@ -967,7 +1020,7 @@
 .site-shell .fund-title {
   margin: 0;
   font-family: var(--arena-sans);
-  font-size: clamp(1.125rem, 2.2vw, 1.35rem);
+  font-size: var(--type-h3);
   line-height: 1.25;
   font-weight: 800;
   letter-spacing: -0.01em;
@@ -982,14 +1035,14 @@
 .site-shell .fund-meta {
   margin: 0.3rem 0 0;
   color: var(--chalk-2);
-  font-size: 0.9375rem;
+  font-size: var(--type-sm);
 }
 
 .site-shell .fund-raised {
   margin: 0.5rem 0 0;
   font-family: var(--arena-display);
   font-weight: 700;
-  font-size: 1.5rem;
+  font-size: var(--type-h3);
   line-height: 1;
   color: var(--court-gold);
 }
@@ -997,7 +1050,7 @@
 .site-shell .fund-line {
   margin: 0.5rem 0 0;
   color: var(--chalk-muted);
-  font-size: 0.9375rem;
+  font-size: var(--type-sm);
   line-height: 1.55;
   max-width: 68ch;
   display: -webkit-box;
@@ -1021,7 +1074,7 @@
   min-height: 44px;
   color: var(--court-gold);
   font-weight: 700;
-  font-size: 0.9375rem;
+  font-size: var(--type-sm);
 }
 
 .site-shell .fund-media {
@@ -1077,7 +1130,7 @@
 
 .site-shell .host-post-card h3 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: var(--type-h3);
   color: #fff;
 }
 
@@ -1123,7 +1176,7 @@
   border-radius: 0;
   background: none;
   color: var(--court-gold);
-  font-size: 0.875rem;
+  font-size: var(--type-sm);
 }
 
 .site-shell .host-post-body p {
@@ -1154,7 +1207,7 @@
 
 .site-shell .site-main .class-legacy-card h3 {
   font-family: var(--arena-display);
-  font-size: 2rem;
+  font-size: var(--type-h2);
   font-weight: 700;
 }
 
@@ -1178,7 +1231,7 @@
   color: var(--court-gold);
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  font-size: 0.72rem;
+  font-size: var(--type-xs);
 }
 
 .site-shell .home-today-note {
@@ -1199,7 +1252,7 @@
 .site-shell .home-today-note-grid span {
   display: block;
   color: var(--chalk-muted);
-  font-size: 0.8125rem;
+  font-size: var(--type-sm);
   text-transform: none;
   letter-spacing: 0;
 }
@@ -1233,7 +1286,7 @@
   border-radius: 0;
   background: none;
   color: var(--chalk-2);
-  font-size: 0.8125rem;
+  font-size: var(--type-sm);
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -1343,7 +1396,7 @@
 .site-shell .site-main .article-card .article-type-source {
   font-family: var(--arena-display);
   font-weight: 800;
-  font-size: 1.35rem;
+  font-size: var(--type-h3);
   line-height: 0.95;
   color: #fff;
   text-transform: uppercase;
@@ -1355,7 +1408,7 @@
 .site-shell .site-main .article-card .article-type-year {
   font-family: var(--arena-display);
   font-weight: 700;
-  font-size: 1rem;
+  font-size: var(--type-body);
   letter-spacing: 0;
   color: var(--court-gold);
 }
@@ -1374,7 +1427,7 @@
 
 .site-shell .site-main .article-card span {
   color: var(--chalk-muted);
-  font-size: 0.8125rem;
+  font-size: var(--type-sm);
   font-weight: 700;
   text-transform: none;
   letter-spacing: 0;
@@ -1383,7 +1436,7 @@
 .site-shell .site-main .article-card h2 {
   margin: 0;
   font-family: var(--arena-sans);
-  font-size: 1.0625rem;
+  font-size: var(--type-body);
   line-height: 1.3;
   font-weight: 800;
   letter-spacing: -0.005em;
@@ -1394,7 +1447,7 @@
 .site-shell .site-main .article-card p {
   margin: 0;
   color: var(--chalk-muted);
-  font-size: 0.9rem;
+  font-size: var(--type-sm);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -1436,14 +1489,14 @@
 
 .site-shell .site-main .gallery-card span {
   color: var(--chalk-muted);
-  font-size: 0.75rem;
+  font-size: var(--type-xs);
   letter-spacing: 0.04em;
   text-transform: none;
 }
 
 .site-shell .site-main .gallery-card h2 {
   font-family: var(--arena-sans);
-  font-size: 1rem;
+  font-size: var(--type-body);
   line-height: 1.3;
   font-weight: 800;
   text-transform: none;
@@ -1453,7 +1506,7 @@
 
 .site-shell .site-main .gallery-card p {
   color: var(--chalk-muted);
-  font-size: 0.875rem;
+  font-size: var(--type-sm);
   margin: 0;
 }
 
@@ -1464,7 +1517,7 @@
   min-height: 44px;
   color: var(--court-gold);
   font-weight: 700;
-  font-size: 0.875rem;
+  font-size: var(--type-sm);
 }
 
 /* --------------------------------------------------------------------------
@@ -1487,7 +1540,7 @@
 .site-shell .sponsor-ask-lead {
   font-family: var(--arena-display);
   font-weight: 700;
-  font-size: clamp(1.9rem, 4.5vw, 2.75rem);
+  font-size: var(--type-h2);
   line-height: 1.02;
   color: #fff;
   margin: 0;
@@ -1521,7 +1574,7 @@
 .site-shell .sponsor-levels dt {
   font-family: var(--arena-display);
   font-weight: 700;
-  font-size: 1.4rem;
+  font-size: var(--type-h3);
   line-height: 1.05;
   color: var(--court-gold);
 }
@@ -1534,7 +1587,7 @@
 .site-shell .sponsor-levels-note {
   margin: 0.85rem 0 0;
   color: var(--chalk-muted);
-  font-size: 0.875rem;
+  font-size: var(--type-sm);
 }
 
 .site-shell .site-main .sponsor-card {
@@ -1583,7 +1636,7 @@
 }
 
 .site-shell .site-main .ticket-card h3 {
-  font-size: 1.25rem;
+  font-size: var(--type-h3);
   margin: 0.35rem 0;
 }
 
@@ -1611,7 +1664,7 @@
 }
 
 .site-shell .site-main .fundraiser-detail-header h1 {
-  font-size: clamp(2.4rem, 6vw, 3.75rem);
+  font-size: var(--type-display);
   margin: 0.5rem 0 0.75rem;
   max-width: 18ch;
 }
@@ -1622,13 +1675,13 @@
 }
 
 .site-shell .site-main .fundraiser-recap h3 {
-  font-size: 1.25rem;
+  font-size: var(--type-h3);
   color: #fff;
 }
 
 .site-shell .site-main .fundraiser-recap .section-heading .host-price-pill {
   font-family: var(--arena-display);
-  font-size: 1.6rem;
+  font-size: var(--type-h2);
   font-weight: 700;
   color: var(--court-gold);
 }
@@ -1670,7 +1723,7 @@
 .site-shell .class-banner-year {
   font-family: var(--arena-display);
   font-weight: 800;
-  font-size: clamp(2.1rem, 6vw, 3.4rem);
+  font-size: var(--type-display);
   line-height: 0.9;
   letter-spacing: 0;
   overflow-wrap: anywhere;
@@ -1679,7 +1732,7 @@
 .site-shell .class-banner-titles {
   font-family: var(--arena-display);
   font-weight: 700;
-  font-size: 0.95rem;
+  font-size: var(--type-sm);
   color: var(--court-gold);
   letter-spacing: 0.04em;
 }
@@ -1709,7 +1762,7 @@
 .site-shell .class-record-item dt {
   order: 2;
   color: var(--chalk-2);
-  font-size: 0.875rem;
+  font-size: var(--type-sm);
   font-weight: 700;
 }
 
@@ -1718,7 +1771,7 @@
   margin: 0;
   font-family: var(--arena-display);
   font-weight: 700;
-  font-size: clamp(2.2rem, 6vw, 3rem);
+  font-size: var(--type-display);
   line-height: 1;
   color: #fff;
   font-variant-numeric: tabular-nums;
@@ -1731,7 +1784,7 @@
 .site-shell .class-record-item small {
   order: 3;
   color: var(--chalk-muted);
-  font-size: 0.8125rem;
+  font-size: var(--type-sm);
 }
 
 .site-shell .site-main .class-profile-note {
@@ -1788,7 +1841,7 @@
   }
 
   .site-shell .site-main .page-header h1 {
-    font-size: clamp(2.4rem, 11vw, 3.25rem);
+    font-size: var(--type-display);
   }
 
   .site-shell .site-main .article-card {
@@ -1797,7 +1850,7 @@
 
   .site-shell .article-type-source,
   .site-shell .site-main .article-card .article-type-source {
-    font-size: 1.1rem;
+    font-size: var(--type-body);
   }
 }
 
