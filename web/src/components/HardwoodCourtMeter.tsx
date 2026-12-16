@@ -72,8 +72,10 @@ export function HardwoodCourtMeter({ meter }: { meter: Extract<HostCampaignMeter
   const goal = dollars.format(meter.goalCents / 100)
   const remaining = dollars.format(Math.max(meter.goalCents - meter.raisedCents, 0) / 100)
 
-  const courtClipPath = filled ? `inset(0 ${100 - percent}% 0 0)` : 'inset(0 100% 0 0)'
-  const barTransform = filled ? `scaleX(${percent / 100})` : 'scaleX(0)'
+  const fillRatio = percent / 100
+  const fillTransform = filled ? `scaleX(${fillRatio})` : 'scaleX(0)'
+  // Keep the gradient aligned to the court when the fill rectangle scales.
+  const gradientEnd = fillRatio > 0 ? 560 / fillRatio : 560
 
   return (
     <div
@@ -96,7 +98,7 @@ export function HardwoodCourtMeter({ meter }: { meter: Extract<HostCampaignMeter
             <stop offset="0%" stopColor="#3c261d" />
             <stop offset="100%" stopColor="#261712" />
           </linearGradient>
-          <linearGradient id="arenaCourtFill" x1="0" y1="0" x2="1" y2="0">
+          <linearGradient id="arenaCourtFill" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={gradientEnd} y2="0">
             <stop offset="0%" stopColor="#981d3f" />
             <stop offset="100%" stopColor="#e6b84c" />
           </linearGradient>
@@ -108,7 +110,7 @@ export function HardwoodCourtMeter({ meter }: { meter: Extract<HostCampaignMeter
           height="260"
           fill="url(#arenaCourtFill)"
           fillOpacity="0.78"
-          style={{ clipPath: courtClipPath }}
+          style={{ transform: fillTransform }}
         />
         <g stroke="#f7e6c4" strokeOpacity="0.52" strokeWidth="2.5" fill="none">
           <rect x="13" y="13" width="534" height="234" rx="6" />
@@ -131,7 +133,7 @@ export function HardwoodCourtMeter({ meter }: { meter: Extract<HostCampaignMeter
         aria-valuenow={displayPercent}
         aria-valuetext={`Raised ${raised} of ${goal}`}
       >
-        <div className="host-meter-fill" style={{ transform: barTransform }} />
+        <div className="host-meter-fill" style={{ transform: fillTransform }} />
       </div>
 
       <div className="host-meter-foot">

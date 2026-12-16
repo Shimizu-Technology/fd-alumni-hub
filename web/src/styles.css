@@ -1013,6 +1013,10 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 
 .host-meter-head h2, .broadcast-score { font-variant-numeric: tabular-nums; }
 
+.host-meter-court-fill {
+  transform-origin: left center;
+}
+
 .host-meter-fill {
   height: 100%;
   border-radius: 999px;
@@ -1021,10 +1025,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .host-meter--motion .host-meter-court-fill {
-    transition: clip-path 700ms cubic-bezier(.22, 1, .36, 1);
-  }
-
+  .host-meter--motion .host-meter-court-fill,
   .host-meter--motion .host-meter-fill {
     transition: transform 700ms cubic-bezier(.22, 1, .36, 1);
   }

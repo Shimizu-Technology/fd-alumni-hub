@@ -75,7 +75,7 @@
 }
 
 /* The one display-caps headline on the home page */
-.site-shell .hub-display {
+.site-shell .hero-text .hub-display {
   text-transform: uppercase;
   font-weight: 800;
   letter-spacing: 0.005em;
@@ -580,21 +580,19 @@
 
 /* Season resource links: a row of text links, not a stack of buttons */
 .site-shell .site-main nav.hero-actions[aria-label='Season resources'] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+  gap: 0 2rem;
   border-top: 1px solid var(--hair);
 }
 
 .site-shell .site-main nav.hero-actions[aria-label='Season resources'] .btn {
-  flex: 1 1 12rem;
   justify-content: space-between;
   border: 0;
   border-bottom: 1px solid var(--hair);
   border-radius: 0;
   background: none;
   padding: 0.9rem 0;
-  margin-right: 2rem;
   font-size: var(--type-body);
   color: #fff;
 }
@@ -820,7 +818,7 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 40%;
+  object-position: 50% 22%;
 }
 
 /* The gallery's credit, set on the photo so the caption never changes height */
@@ -1051,10 +1049,7 @@
   font-size: var(--type-sm);
   line-height: 1.55;
   max-width: 68ch;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  overflow-wrap: anywhere;
 }
 
 .site-shell .fund-actions {
@@ -1377,6 +1372,10 @@
   height: auto;
   object-fit: cover;
   border-radius: 0.3rem;
+}
+
+.site-shell .site-main .article-card > img {
+  background: var(--rafter);
 }
 
 .site-shell .article-type-card {
@@ -1853,14 +1852,16 @@
   }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 520px) {
   .site-shell .fund-row,
   .site-shell .fund-row--with-media {
     grid-template-columns: 3.75rem minmax(0, 1fr);
   }
 
   .site-shell .fund-media {
-    display: none;
+    grid-column: 2;
+    width: min(100%, 10rem);
+    margin-top: 0.75rem;
   }
 }
 

@@ -12,6 +12,7 @@ import { useAsync } from '../../lib/hooks'
 import { readOrCreateVoterToken } from '../../lib/voter'
 import { formatGuamDate, formatGuamDateTime, formatGuamTime } from '../../lib/datetime'
 import { DEFAULT_GAME_VENUE } from '../../lib/games'
+import { softenShoutedTitle } from '../../lib/titleCase'
 import { staticChampionRecords } from '../../lib/staticChampions'
 import { Panel } from '../../components/ui'
 import { IconArrowRight } from '../../components/Icons'
@@ -274,7 +275,7 @@ export function HomePage() {
               <div className="compact-list">
                 {data.latestNews.map((article) => (
                   <a key={article.id} className="compact-row" href={article.url} target="_blank" rel="noreferrer">
-                    <span>{article.source}</span><strong>{article.title}</strong>
+                    <span>{article.source}</span><strong>{softenShoutedTitle(article.title)}</strong>
                     {article.excerpt && <small>{article.excerpt}</small>}
                   </a>
                 ))}

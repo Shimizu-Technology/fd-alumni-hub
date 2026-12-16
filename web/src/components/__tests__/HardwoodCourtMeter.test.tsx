@@ -25,7 +25,7 @@ it('draws the proportional fill and exposes the raised amount and remaining fund
   expect(bar).toHaveAttribute('aria-valuenow', '42')
   expect(bar).toHaveAttribute('aria-valuetext', 'Raised $4,200 of $10,000')
   expect(bar.firstElementChild).toHaveStyle({ transform: 'scaleX(0.42)' })
-  expect(container.querySelector('.host-meter-court-fill')).toHaveStyle({ clipPath: 'inset(0 58% 0 0)' })
+  expect(container.querySelector('.host-meter-court-fill')).toHaveStyle({ transform: 'scaleX(0.42)' })
   expect(container.querySelector('.host-meter--motion')).toBeNull()
   expect(container.querySelector('.host-meter--filled')).not.toBeNull()
   expect(screen.getByText('$5,800 remaining toward the host-year goal.')).toBeInTheDocument()
@@ -56,7 +56,7 @@ it('keeps the dollar headline visible and triggers the fill when scrolled into v
   expect(container.querySelector('.host-meter--motion')).not.toBeNull()
   expect(container.querySelector('.host-meter--filled')).toBeNull()
   expect(screen.getByRole('progressbar').firstElementChild).toHaveStyle({ transform: 'scaleX(0)' })
-  expect(container.querySelector('.host-meter-court-fill')).toHaveStyle({ clipPath: 'inset(0 100% 0 0)' })
+  expect(container.querySelector('.host-meter-court-fill')).toHaveStyle({ transform: 'scaleX(0)' })
 
   act(() => {
     observerCallback?.([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver)
@@ -65,7 +65,7 @@ it('keeps the dollar headline visible and triggers the fill when scrolled into v
   expect(disconnect).toHaveBeenCalledTimes(1)
   expect(container.querySelector('.host-meter--filled')).not.toBeNull()
   expect(screen.getByRole('progressbar').firstElementChild).toHaveStyle({ transform: 'scaleX(0.42)' })
-  expect(container.querySelector('.host-meter-court-fill')).toHaveStyle({ clipPath: 'inset(0 58% 0 0)' })
+  expect(container.querySelector('.host-meter-court-fill')).toHaveStyle({ transform: 'scaleX(0.42)' })
 })
 
 it('falls back to filled after 1.5s if IntersectionObserver never fires', () => {

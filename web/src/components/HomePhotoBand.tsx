@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { useAsync } from '../lib/hooks'
 import { safeHttpsHref } from '../lib/urls'
@@ -40,9 +40,31 @@ export function photoCredit(asset: Pick<MediaAsset, 'caption' | 'source'>) {
  */
 export function HomePhotoBand({ heroImageUrl }: { heroImageUrl?: string | null }) {
   const campaignImage = safeHttpsHref(heroImageUrl)
+  const frame = useRef<HTMLDivElement>(null)
+  const [galleryVisible, setGalleryVisible] = useState(false)
+
+  useEffect(() => {
+    const element = frame.current
+    if (!element || campaignImage || galleryVisible) return
+    if (typeof IntersectionObserver !== 'function') {
+      setGalleryVisible(true)
+      return
+    }
+
+    // Keep the archive request out of the opening's render path.
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.intersectionRatio < 0.25) return
+      observer.disconnect()
+      setGalleryVisible(true)
+    }, { threshold: 0.25 })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [campaignImage, galleryVisible])
+
+  const loadGallery = !campaignImage && galleryVisible
   const { data, loading } = useAsync(
-    () => (campaignImage ? Promise.resolve(null) : api.publicMedia({ archive: true, limit: 60, mediaType: 'photo' })),
-    [campaignImage],
+    () => (loadGallery ? api.publicMedia({ archive: true, limit: 60, mediaType: 'photo' }) : Promise.resolve(null)),
+    [loadGallery],
   )
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
   const photo = campaignImage ? null : pickHomePhoto(data?.mediaAssets || [])
@@ -53,12 +75,13 @@ export function HomePhotoBand({ heroImageUrl }: { heroImageUrl?: string | null }
 
   return (
     <figure className="home-photo-band" aria-busy={loading && !src ? true : undefined}>
-      <div className={`home-photo-frame${showFallback ? ' home-photo-frame--slot' : ''}`} data-photo-slot="home-band">
+      <div ref={frame} className={`home-photo-frame${showFallback ? ' home-photo-frame--slot' : ''}`} data-photo-slot="home-band">
         {src && (
           <img
             src={src}
             alt={photo?.title || 'FD alumni basketball at The Jungle'}
             loading="lazy"
+            fetchPriority="low"
             decoding="async"
             width={1382}
             height={921}
