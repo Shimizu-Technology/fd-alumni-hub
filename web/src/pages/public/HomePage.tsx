@@ -1,6 +1,7 @@
 import { FindYourClassCard } from '../../components/FindYourClassCard'
 import { LiveScoreboardStrip } from '../../components/LiveScoreboardStrip'
 import { HostYearShowcase } from '../../components/HostYearShowcase'
+import { HomePhotoBand } from '../../components/HomePhotoBand'
 import { SeasonHero } from '../../components/SeasonHero'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
@@ -151,13 +152,17 @@ export function HomePage() {
   return (
     <div key="home-content" className="page-stack">
       {mode === 'fundraising' && sections.fundraisers && data?.hostYear ? (
-        <HostYearShowcase key={data.hostYear.campaign.id} data={data.hostYear} />
+        <HostYearShowcase key={data.hostYear.campaign.id} data={data.hostYear} afterHero={<HomePhotoBand heroImageUrl={data.hostYear.campaign.heroImageUrl} />} />
       ) : isLive ? (
         <LiveScoreboardStrip games={scoreboardGames} showEmpty />
       ) : (
-        <SeasonHero siteMode={siteMode} tournament={mode === 'fundraising' ? data?.upcomingOrLiveTournament || siteMode.tournament : siteMode.tournament} />
+        <>
+          <SeasonHero siteMode={siteMode} tournament={mode === 'fundraising' ? data?.upcomingOrLiveTournament || siteMode.tournament : siteMode.tournament} />
+          <HomePhotoBand />
+        </>
       )}
       {isLive && gameDayPanel}
+      {isLive && <HomePhotoBand />}
       {mode === 'schedule_ready' && sections.schedule && (
         <Panel>
           <div className="section-heading"><h2>Upcoming tip-offs</h2><Link to="/schedule">Full schedule <IconArrowRight size={15} /></Link></div>

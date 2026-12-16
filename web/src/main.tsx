@@ -5,8 +5,10 @@ import { App } from './App'
 import { SeoManager } from './components/SeoManager'
 import { PostHogPageView, PostHogProvider } from './providers/PostHogProvider'
 import { initializeMonitoring } from './lib/monitoring'
+import './styles/fonts.css'
 import './styles.css'
 import './styles/jungle-arena.css'
+import './styles/premium.css'
 
 initializeMonitoring()
 
