@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { isRealArticleImage, namesClass, pressStories } from '../articles'
 import { publicNote, tidyFeat } from '../classLegacy'
-import { eventTitle, fundraiserDateStamp, golfLabel, plannedFor, venueName } from '../fundraisers'
+import { eventTitle, fundraiserDateStamp, plannedFor, venueName } from '../fundraisers'
 import { longTournamentWindow } from '../games'
 import { plainStats, publicStatusNote } from '../gameView'
 import { isFlyer, isHomeTagged, isRealPhoto, pagePhoto, photoNotes } from '../photos'
@@ -91,11 +91,6 @@ describe('plain words for visitors', () => {
   it('splits a fundraiser’s name from who it was with', () => {
     expect(eventTitle('Two Pints, One Purpose — Antigu Brewery × FDMS ’17')).toEqual({ name: 'Two Pints, One Purpose', partner: 'Antigu Brewery × FDMS ’17' })
     expect(eventTitle('Golf Tournament 2027')).toEqual({ name: 'Golf Tournament 2027', partner: null })
-  })
-
-  it('calls the golf link a site until registration opens', () => {
-    expect(golfLabel({ kind: 'golf', status: 'planned' })).toBe('Golf tournament site')
-    expect(golfLabel({ kind: 'golf', status: 'open' })).toBeNull()
   })
 
   it('keeps how a record was checked out of its note', () => {

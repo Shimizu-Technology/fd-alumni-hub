@@ -5,13 +5,13 @@ import { planLapsed } from '../../lib/season'
 import { IconArrowRight } from '../Icons'
 
 /** One line per fundraiser: when, what, and only the status that matters. */
-export function EventRows({ events }: { events: PublicCampaignEvent[] }) {
+export function EventRows({ events, current = true }: { events: PublicCampaignEvent[]; current?: boolean }) {
   return (
     <ol className="event-rows">
       {events.map((event) => {
         const lapsed = planLapsed(event)
         const stamp = lapsed ? { main: 'TBA', sub: null, dateTime: null } : fundraiserDateStamp(event)
-        const status = fundraiserStatus(event)
+        const status = fundraiserStatus(event, current)
         const set = Boolean(stamp.dateTime)
         const venue = event.venue || event.hafapass?.venueName
         const note = event.status === 'completed' && event.raisedDisplay

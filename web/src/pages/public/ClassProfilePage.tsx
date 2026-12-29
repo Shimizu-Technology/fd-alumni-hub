@@ -13,7 +13,7 @@ import { namesClass, pressStories } from '../../lib/articles'
 import { classLegacy, mergeChampionRecords } from '../../lib/classLegacy'
 import { graduationYearForClassKey } from '../../lib/classes'
 import { hasResult, isPlaceholderTeam, teamName } from '../../lib/gameView'
-import { classDisplayLabel, classKeyFromRoute } from '../../lib/history'
+import { canonicalClassKey, classDisplayLabel, classKeyFromRoute } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
 import { classPhotos, wallPhotos } from '../../lib/photos'
 import { tournamentPhase } from '../../lib/season'
@@ -25,14 +25,30 @@ export function ClassProfilePage() {
   const { classKey = '' } = useParams()
   const { siteMode } = useSiteMode()
   const [everyScore, setEveryScore] = useState<string | null>(null)
-  const key = classKeyFromRoute(classKey)
   const { data: raw, loading, error, errorStatus, reload } = useAsync(async () => ({ key: classKey, payload: await api.publicClass(classKey) }), [classKey])
   const data = raw?.key === classKey ? raw.payload : null
+  // Every championship, not only the ones this class won, so a lost final shows up too.
+  const { data: champions } = useAsync(() => api.publicChampions(), [])
+  // Teams also go by names: MMX is 2010 and AD7 is 1987. The server knows them; a plain year needs no wait.
+  const resolved = canonicalClassKey(data?.classProfile?.classKey)
+  const key = resolved || (/^(\d{4}|\d{2})([-/](\d{4}|\d{2}))*$/.test(classKey) ? classKeyFromRoute(classKey) : '')
   const parts = key.split('/').filter((part) => /^\d{2}$/.test(part))
   const years = parts.flatMap((part) => graduationYearForClassKey(part) ?? [])
-  const records = useMemo(() => mergeChampionRecords(data?.titleRecords), [data?.titleRecords])
+  const records = useMemo(() => {
+    const live = [...(champions?.championRecords || []), ...(data?.titleRecords || [])]
+    return mergeChampionRecords([...new Map(live.map((record) => [record.id, record])).values()])
+  }, [champions, data?.titleRecords])
   const back = { to: '/history', label: 'History' }
 
+  if (!years.length && loading) return <><PageTop title="Class archive" back={back} /><Loading label="Finding this class" /></>
+  if (!years.length && error && errorStatus !== 404) {
+    return (
+      <>
+        <PageTop title="Class archive" back={back} />
+        <Band tone="wall"><Trouble title="This class didn’t load" onRetry={reload} action={<More to="/history#find-your-class">Find your class</More>} /></Band>
+      </>
+    )
+  }
   if (!years.length) {
     return (
       <>

@@ -32,14 +32,14 @@ it.each([
 })
 
 it('leaves the court off the page when no goal is published', () => {
-  const { container } = render(<MemoryRouter><MeterBand meter={{ enabled: false }} /></MemoryRouter>)
+  const { container } = render(<MemoryRouter><MeterBand meter={{ enabled: false }} donate={null} /></MemoryRouter>)
   expect(container).toBeEmptyDOMElement()
 })
 
-const band = (props: Partial<Parameters<typeof MeterBand>[0]>) => render(<MemoryRouter><MeterBand meter={meter} hostName="Class of 2017" fundraisersTo="/host-year" instructions="Sponsor or give today." {...props} /></MemoryRouter>)
+const band = (props: Partial<Parameters<typeof MeterBand>[0]>) => render(<MemoryRouter><MeterBand meter={meter} hostName="Class of 2017" fundraisersTo="/host-year" instructions="Sponsor or give today." donate={null} {...props} /></MemoryRouter>)
 
 it('keeps the total but asks for nothing while there is no donation link', () => {
-  band({ donationUrl: null })
+  band({ donate: null })
   expect(screen.getByRole('heading', { name: 'The floor so far.' })).toBeInTheDocument()
   expect(screen.getByText('$6,205')).toBeInTheDocument()
   expect(screen.getByText(/Online giving isn’t open right now/)).toBeInTheDocument()
@@ -48,7 +48,7 @@ it('keeps the total but asks for nothing while there is no donation link', () =>
 })
 
 it('asks again by itself once a donation link is published', () => {
-  band({ donationUrl: 'https://give.example.com/fd' })
+  band({ donate: 'https://give.example.com/fd' })
   expect(screen.getByRole('heading', { name: 'Help paint the floor.' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: /Give online/ })).toHaveAttribute('href', 'https://give.example.com/fd')
   expect(screen.getByRole('link', { name: 'Sponsor the tournament' })).toHaveAttribute('href', '/sponsors')

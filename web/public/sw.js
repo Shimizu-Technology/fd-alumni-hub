@@ -1,9 +1,14 @@
-const SHELL_CACHE = 'fd-alumni-hub-shell-v4';
-const API_CACHE = 'fd-alumni-hub-api-v1';
+// Registered as /sw.js?v=5 (src/lib/savedCopy.ts). Raise both numbers together when this file's behavior changes,
+// so the page can tell which worker is answering it.
+const SHELL_CACHE = 'fd-alumni-hub-shell-v5';
+const API_CACHE = 'fd-alumni-hub-api-v2';
 const ALLOWED_CACHES = new Set([SHELL_CACHE, API_CACHE]);
 const OFFLINE_URL = '/offline.html';
 const CORE_STATIC_ASSETS = [OFFLINE_URL, '/manifest.json', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
 const NETWORK_TIMEOUT_MS = 5000;
+// A slow answer is still worth having: it refreshes the saved copy, or is the answer when nothing is saved.
+const API_TIMEOUT_MS = 20000;
+const SAVED_COPY_HEADER = 'X-FD-Saved-Copy';
 const MAX_API_ENTRIES = 30;
 
 const PUBLIC_API_PATTERN = /^\/api\/v1\/public\/(site-mode|home|today|schedule|standings|tournaments)(?:\/|$)/;
@@ -126,6 +131,38 @@ async function pruneApiCache(cache) {
   await Promise.all(excess.map((req) => cache.delete(req)));
 }
 
+/** Says out loud that this answer is an old one, so no page offers a payment link from it. */
+function asSavedCopy(cached) {
+  const headers = new Headers(cached.headers);
+  headers.set(SAVED_COPY_HEADER, '1');
+  return new Response(cached.body, { status: cached.status, statusText: cached.statusText, headers });
+}
+
+async function answerPublicApi(event, request) {
+  const cache = await caches.open(API_CACHE);
+  const network = fetchWithTimeout(request, API_TIMEOUT_MS).then(async (response) => {
+    if (response && response.ok && response.type !== 'opaque') {
+      await cache.put(request, response.clone());
+      await pruneApiCache(cache);
+    }
+    return response;
+  }).catch(() => null);
+  event.waitUntil(network);
+
+  let timer;
+  const quick = await Promise.race([network, new Promise((resolve) => { timer = setTimeout(() => resolve(null), NETWORK_TIMEOUT_MS); })]);
+  clearTimeout(timer);
+  if (quick) return quick;
+  const cached = await cache.match(request);
+  if (cached) return asSavedCopy(cached);
+  const late = await network;
+  if (late) return late;
+  return new Response(JSON.stringify({ error: 'Offline' }), {
+    status: 503,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL_CACHE);
@@ -168,24 +205,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) {
     if (!isAllowlistedPublicApi(url)) return;
 
-    event.respondWith((async () => {
-      const cache = await caches.open(API_CACHE);
-      try {
-        const response = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
-        if (response && response.ok && response.type !== 'opaque') {
-          await cache.put(request, response.clone());
-          await pruneApiCache(cache);
-        }
-        return response;
-      } catch {
-        const cached = await cache.match(request);
-        if (cached) return cached;
-        return new Response(JSON.stringify({ error: 'Offline' }), {
-          status: 503,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-    })());
+    event.respondWith(answerPublicApi(event, request));
     return;
   }
 

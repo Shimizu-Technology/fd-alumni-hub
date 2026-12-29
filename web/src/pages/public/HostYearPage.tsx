@@ -1,13 +1,14 @@
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { formatTicketPrice, fundraiserDateStamp, ticketStateLabel, wholeDollars } from '../../lib/fundraisers'
+import { campaignOpen, eventSale, givingHref, givingUnchecked, listingSale } from '../../lib/openNow'
 import { EventRows, hasOpenDates } from '../../components/public/EventRows'
 import { hostPhoto, MeterBand } from '../../components/public/HostSections'
-import { Band, Empty, Loading, More, Out, PageTop, Prose, Trouble } from '../../components/public/kit'
+import { Band, Empty, Loading, More, Out, PageTop, Prose, StaleNote, Trouble } from '../../components/public/kit'
 import { Photo } from '../../components/public/Photo'
 import { api } from '../../lib/api'
 import { formatGuamDate, formatGuamDateTime } from '../../lib/datetime'
 import { formatTournamentWindow, isTentativeDateText } from '../../lib/games'
-import { useAsync } from '../../lib/hooks'
+import { readIsCurrent, readIsStale, useAsync, useRefresh } from '../../lib/hooks'
 import type { HafapassEventSummary, HostYearResponse, PublicCampaignPost } from '../../lib/types'
 import { fundraiserOver, planLapsed, tournamentPhase } from '../../lib/season'
 import { safeHttpsHref } from '../../lib/urls'
@@ -18,14 +19,16 @@ export function HostYearPage() {
   const rawYear = searchParams.get('year')
   const yearParam = !slug && rawYear && /^\d{4}$/.test(rawYear) ? Number(rawYear) : undefined
   const queryKey = JSON.stringify({ slug: slug || '', year: yearParam ?? '' })
-  const { data: rawData, loading, error, errorStatus, reload } = useAsync(
+  const page = useAsync(
     async () => ({ queryKey, payload: await api.publicHostYear({ slug: slug || undefined, year: yearParam }) }),
     [queryKey],
   )
+  const { data: rawData, loading, error, errorStatus, reload } = page
+  useRefresh(page)
   const data = rawData?.queryKey === queryKey ? rawData.payload : null
 
   if (loading && !data) return <><PageTop title="Host class and fundraisers" /><Loading label="Loading the host class page" /></>
-  if (data) return <HostYear data={data} />
+  if (data) return <HostYear data={data} current={readIsCurrent(page, data)} stale={readIsStale(page, data)} onRetry={reload} />
 
   return (
     <>
@@ -39,12 +42,15 @@ export function HostYearPage() {
   )
 }
 
-function HostYear({ data }: { data: HostYearResponse }) {
-  const { campaign, events, posts, hafapass } = data
+function HostYear({ data, current, stale, onRetry }: { data: HostYearResponse; current: boolean; stale: boolean; onRetry: () => void }) {
+  const { campaign, events, posts } = data
+  const hafapass = { ...noHafapass, ...data.hafapass }
   const { hostClass, tournament } = campaign
   const photo = hostPhoto(hostClass, true)
   const cover = safeHttpsHref(campaign.heroImageUrl) || photo?.url
-  const phase = tournamentPhase(tournament)
+  // An archived year is over, whatever its dates say.
+  const phase = campaign.status === 'archived' ? 'after' : tournamentPhase(tournament)
+  const selling = current && campaignOpen(campaign)
   // A plan whose month went by without a date waits at the end of the list. After the tournament it drops off.
   const lapsed = events.filter((event) => planLapsed(event))
   const open = events.filter((event) => !fundraiserOver(event) && (phase !== 'after' || fundraiserDateStamp(event).dateTime)).concat(phase === 'after' ? [] : lapsed)
@@ -52,10 +58,11 @@ function HostYear({ data }: { data: HostYearResponse }) {
   const tentative = phase !== 'after' && phase !== 'during' && (isTentativeDateText(campaign.countdownLabel) || isTentativeDateText(tournament?.name))
   const golf = safeHttpsHref(campaign.golfUrl)
   const allTickets = safeHttpsHref(hafapass.allTicketsUrl)
-  const donate = safeHttpsHref(campaign.donationUrl)
+  const donate = givingHref(campaign, { current })
+  const onSale = events.some((event) => eventSale(event, selling)?.buy) || hafapass.events.some((event) => listingSale(event, { open: selling, stale: event.stale ?? hafapass.stale })?.buy)
   const golfEvent = events.find((event) => event.kind === 'golf')
   // Golf has its own row below. It only comes up here once people can sign up.
-  const showGolf = golf && (!golfEvent || (golfEvent.status === 'open' && !fundraiserOver(golfEvent)))
+  const showGolf = golf && selling && (!golfEvent || (golfEvent.status === 'open' && !fundraiserOver(golfEvent)))
   const { meter } = campaign
 
   return (
@@ -64,11 +71,12 @@ function HostYear({ data }: { data: HostYearResponse }) {
         title={hostClass ? phase === 'after' ? `The ${hostClass.displayName} hosted.` : `The ${hostClass.displayName} is hosting.` : campaign.title}
         lead={tournament ? `${tournament.year} tournament: ${formatTournamentWindow(tournament)}${tentative ? ', tentative' : ''}` : undefined}
         media={cover && <Photo url={cover} ratio="3 / 2" eager sizes="(min-width: 900px) 46vw, 100vw" credit={cover === photo?.url ? photo?.credit : null} />}
-        actions={(donate || allTickets || showGolf || open.length > 0) && (
+        actions={(donate || (allTickets && phase !== 'after') || showGolf || open.length > 0) && (
           <>
             {donate && <Out className="fd-btn" href={donate}>Give online</Out>}
-            {allTickets && <Out className={donate ? 'fd-link' : 'fd-btn'} href={allTickets}>Tickets on HåfaPass</Out>}
-            {open.length > 0 && <a className={donate || allTickets ? 'fd-btn fd-btn--line' : 'fd-btn'} href="#upcoming-fundraisers">See what’s coming up</a>}
+            {allTickets && onSale && <Out className={donate ? 'fd-link' : 'fd-btn'} href={allTickets}>Tickets on HåfaPass</Out>}
+            {open.length > 0 && <a className={donate || (allTickets && onSale) ? 'fd-btn fd-btn--line' : 'fd-btn'} href="#upcoming-fundraisers">See what’s coming up</a>}
+            {allTickets && !onSale && phase !== 'after' && <Out href={allTickets}>View on HåfaPass</Out>}
             {showGolf && <Out href={golf}>Golf tournament site</Out>}
           </>
         )}
@@ -77,23 +85,24 @@ function HostYear({ data }: { data: HostYearResponse }) {
           <p className="raised-line"><a href="#raised"><strong>{wholeDollars(meter.raisedCents)}</strong> of {wholeDollars(meter.goalCents)} raised</a></p>
         )}
       </PageTop>
+      {stale && <StaleNote onRetry={onRetry}>This page couldn’t refresh. You’re seeing the last copy.</StaleNote>}
 
       <Band tone="wall" id="upcoming-fundraisers" title={phase === 'after' && !open.length ? 'That’s a wrap' : 'Coming up'}>
         {open.length ? (
           <>
-            <EventRows events={open} />
+            <EventRows events={open} current={selling} />
             {hasOpenDates(open) && <p className="event-legend">Dashed dates aren’t final yet. Open a row for details.</p>}
           </>
         ) : <p className="fd-lead">{phase === 'after' ? 'The tournament is over. Thank you to everyone who came out.' : 'Nothing is scheduled right now. New dates are listed here first.'}</p>}
       </Band>
 
-      <MeterBand meter={campaign.meter} donationUrl={campaign.donationUrl} hostName={hostClass?.displayName} fundraisersTo={open.length ? '#upcoming-fundraisers' : null} instructions={phase === 'after' ? null : campaign.donationInstructions} over={phase === 'after'} />
+      <MeterBand meter={campaign.meter} donate={donate} unchecked={givingUnchecked(campaign, { current })} hostName={hostClass?.displayName} fundraisersTo={open.length ? '#upcoming-fundraisers' : null} instructions={phase === 'after' ? null : campaign.donationInstructions} over={phase === 'after'} />
 
-      {past.length > 0 && <Band tone="wall" id="earlier-fundraisers" title="Earlier fundraisers"><EventRows events={past} /></Band>}
+      {past.length > 0 && <Band tone="wall" id="earlier-fundraisers" title="Earlier fundraisers"><EventRows events={past} current={selling} /></Band>}
 
       {hafapass.events.length > 0 && (
         <Band tone="paint" title="More on HåfaPass" lead={hafapass.stale ? 'Prices and availability may have changed. HåfaPass has the latest.' : undefined}>
-          <TicketRows events={hafapass.events} stale={hafapass.stale} />
+          <TicketRows events={hafapass.events} stale={hafapass.stale} open={selling} />
         </Band>
       )}
 
@@ -105,6 +114,8 @@ function HostYear({ data }: { data: HostYearResponse }) {
     </>
   )
 }
+
+const noHafapass: HostYearResponse['hafapass'] = { available: false, stale: false, fetchedAt: null, allTicketsUrl: null, events: [] }
 
 function Post({ post }: { post: PublicCampaignPost }) {
   const asked = useLocation().hash === `#post-${post.id}`
@@ -122,7 +133,7 @@ function Post({ post }: { post: PublicCampaignPost }) {
 }
 
 /** Tickets sold on HåfaPass. Price and state are only shown while they are fresh. */
-export function TicketRows({ events, stale = false, fallbackHref = null }: { events: HafapassEventSummary[]; stale?: boolean; fallbackHref?: string | null }) {
+export function TicketRows({ events, stale = false, open, fallbackHref = null }: { events: HafapassEventSummary[]; stale?: boolean; open: boolean; fallbackHref?: string | null }) {
   return (
     <ul className="ticket-rows">
       {events.map((event) => {
@@ -130,7 +141,7 @@ export function TicketRows({ events, stale = false, fallbackHref = null }: { eve
         const state = !old || event.ticketState === 'cancelled' ? event.ticketState : null
         const price = old ? null : formatTicketPrice(event.minAllInPriceCents)
         const closed = state === 'cancelled' || state === 'sales_ended' || state === 'sold_out'
-        const href = state === 'cancelled' ? null : safeHttpsHref(event.buyUrl) || fallbackHref
+        const sale = listingSale(event, { open, stale: old, fallbackHref })
         return (
           <li key={event.id} className={closed ? 'ticket-row is-closed' : 'ticket-row'}>
             <div>
@@ -142,7 +153,7 @@ export function TicketRows({ events, stale = false, fallbackHref = null }: { eve
             <div className="ticket-buy">
               {price && state !== 'cancelled' && <strong>{price}</strong>}
               {state && state !== 'on_sale' && <span className="ticket-state">{ticketStateLabel(state)}</span>}
-              {href && <Out className={closed || state === 'upcoming' || old ? 'fd-link' : 'fd-btn'} href={href}>{closed || state === 'upcoming' || old ? 'View on HåfaPass' : event.isPass ? 'Get a pass' : 'Buy tickets'}</Out>}
+              {sale && <Out className={sale.buy ? 'fd-btn' : 'fd-link'} href={sale.href}>{sale.label}</Out>}
             </div>
           </li>
         )

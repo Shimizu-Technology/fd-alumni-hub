@@ -123,7 +123,7 @@ describe('HostYearPage', () => {
 
 describe('Public UX polish pages', () => {
   const openGiving = (donationUrl: string | null) => {
-    const actual = { siteMode: { ...offlineSiteMode, sections: { ...offlineSiteMode.sections, fundraisers: true }, hostCampaign: { donationUrl } as never } }
+    const actual = { siteMode: { ...offlineSiteMode, sections: { ...offlineSiteMode.sections, fundraisers: true }, hostCampaign: { status: 'active', donationUrl } as never } }
     vi.spyOn(siteModeContext, 'useSiteMode').mockReturnValue(actual as never)
   }
 
@@ -135,6 +135,15 @@ describe('Public UX polish pages', () => {
     expect(screen.getByRole('link', { name: 'See the fundraisers' })).toHaveAttribute('href', '/host-year')
     expect(screen.queryByText(/Put your business|Talk to anyone|packages/i)).toBeNull()
     expect(screen.queryByRole('list', { name: 'Sponsor levels' })).toBeNull()
+  })
+
+  it('doesn’t ask for sponsors, or say it’s closed, when it can’t check', async () => {
+    openGiving('https://give.example.com')
+    vi.mocked(siteModeContext.useSiteMode).mockReturnValue({ ...siteModeContext.useSiteMode(), siteModeStale: true })
+    vi.spyOn(api, 'publicSponsors').mockResolvedValue({ tournament: null, sponsors: [] })
+    render(<MemoryRouter><SponsorsPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'We couldn’t check if sponsoring is open' })).toBeInTheDocument()
+    expect(screen.queryByText(/Put your business|Talk to anyone|isn’t open/i)).toBeNull()
   })
 
   it('uses generic tournament and host-class wording when sponsorship metadata is absent', async () => {

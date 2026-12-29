@@ -1,4 +1,5 @@
 import { formatGuamTime, guamDayLabel } from './datetime'
+import { hasScore } from './games'
 import type { Game, TeamSummary } from './types'
 
 const DIVISION_BY_LETTER: Record<string, string> = { M: 'Maroon', G: 'Gold', P: 'Platinum' }
@@ -41,7 +42,7 @@ export type GameView = {
 const GAME_LENGTH_MS = 3 * 60 * 60 * 1000
 
 export function gameView(game: Game, now = Date.now()): GameView {
-  const scored = game.homeScore !== null && game.awayScore !== null
+  const scored = hasScore(game)
   let winner: GameView['winner'] = null
   if (game.status === 'final') {
     if (game.officialWinnerTeamId) winner = game.officialWinnerTeamId === game.homeTeamId ? 'home' : game.officialWinnerTeamId === game.awayTeamId ? 'away' : null
@@ -83,18 +84,31 @@ export function plainStats(text: string) {
 /**
  * The 2025 import holds its Maroon final twice: once as the empty "winner of
  * game 14 against winner of game 15" slot, and once with the teams and score.
- * An empty slot goes when the same division's final from that day has a result.
+ * An empty final goes when the same division's final from that day has a result.
+ * Any other round is a real game that nobody has filled in yet, so it stays.
  */
 export function withoutFilledSlots(games: Game[]) {
   const finals = games.filter((game) => game.bracketRound === 'final' && !isOpenSlot(game) && hasResult(game))
   return games.filter((game) => {
     const same = (other: Game) => other.division === game.division && guamDayLabel(other.startTime) === guamDayLabel(game.startTime)
-    return !(isOpenSlot(game) && finals.some(same) && games.filter((other) => isOpenSlot(other) && same(other)).length === 1)
+    return !(isOpenFinal(game) && finals.some(same) && games.filter((other) => isOpenFinal(other) && same(other)).length === 1)
   })
+}
+
+/** Marked as a final, or, like the 2025 import, two unnamed winners with no round given. */
+function isOpenFinal(game: Game) {
+  const winners = [game.homeTeam, game.awayTeam].every((team) => /^Winner\b/.test(teamName(team, '')))
+  return isOpenSlot(game) && (game.bracketRound === 'final' || (!game.bracketRound && winners))
 }
 
 function isOpenSlot(game: Game) {
   return game.phase === 'playoff' && !hasResult(game) && isPlaceholderTeam(game.homeTeam) && isPlaceholderTeam(game.awayTeam)
+}
+
+/** Tickets to a game that is over, or never played, are no use to anyone. The organizers' preview follows the same rule. */
+export function sellsTickets(game: Game) {
+  const { tone } = gameView(game)
+  return tone !== 'final' && tone !== 'quiet' && game.status !== 'cancelled'
 }
 
 export function hasResult(game: Game) {

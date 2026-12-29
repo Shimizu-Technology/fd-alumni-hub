@@ -46,6 +46,7 @@ export function createShot(canvas: HTMLCanvasElement): ShotEngine | null {
   let clock = 0
   let debt = 0
   let settle = 0
+  let stopWarming = () => {}
 
   function resize() {
     const width = canvas.clientWidth
@@ -227,8 +228,12 @@ export function createShot(canvas: HTMLCanvasElement): ShotEngine | null {
   return {
     shoot,
     resize,
-    warm: warmBall,
+    warm: () => {
+      stopWarming()
+      stopWarming = warmBall()
+    },
     destroy: () => {
+      stopWarming()
       cancelAnimationFrame(frame)
       frame = 0
       balls = []
@@ -275,12 +280,16 @@ const sprites: HTMLCanvasElement[] = []
 /** Draws one turn of the ball in idle moments; a frame costs a few milliseconds. */
 function warmBall() {
   const idle = window.requestIdleCallback || ((run: () => void) => window.setTimeout(run, 60))
+  // Safari has neither idle call.
+  const cancel = window.cancelIdleCallback || ((id: number) => window.clearTimeout(id))
+  let waiting = 0
   const next = (index: number) => {
     if (index >= SPIN_FRAMES) return
     ballSprite(index)
-    idle(() => next(index + 1))
+    waiting = idle(() => next(index + 1))
   }
-  idle(() => next(0))
+  waiting = idle(() => next(0))
+  return () => cancel(waiting)
 }
 
 /** A lit, pebbled leather ball at one angle of backspin. */

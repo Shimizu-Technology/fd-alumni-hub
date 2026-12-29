@@ -14,6 +14,14 @@ afterEach(() => {
 })
 
 describe('PublicLayout', () => {
+  it('opens a page whose link has a broken section name', () => {
+    vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockReturnValue({
+      status: 'available', isUnavailable: false, isChecking: false, retry: vi.fn(async () => {}), reportUnavailable: vi.fn(), reportAvailable: vi.fn(),
+    })
+    render(<MemoryRouter initialEntries={['/#50%']}><Routes><Route element={<PublicLayout />}><Route index element={<div>Home Body</div>} /></Route></Routes></MemoryRouter>)
+    expect(screen.getByText('Home Body')).toBeInTheDocument()
+  })
+
   it('renders offline status banner with Retry button when API is unavailable', () => {
     const retry = vi.fn(async () => {})
     vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockReturnValue({

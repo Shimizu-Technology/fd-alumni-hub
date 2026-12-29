@@ -2,10 +2,12 @@ import { CenterCourt } from './public/Court'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { IconClose, IconMenu } from './Icons'
-import type { SiteLink, SiteMode, SiteSection } from '../lib/siteMode'
+import type { SiteMode, SiteSection } from '../lib/siteMode'
+import { headerLinks, hidesInSeason, inSeasonPaths, quickLinks as quickLinksFor } from '../lib/siteNav'
 import { otherNight } from '../lib/datetime'
 import { externalHref } from '../lib/urls'
 import type { TournamentAlert } from '../lib/types'
+import { refreshPages } from '../lib/hooks'
 import { usePageScroll } from '../lib/usePageScroll'
 import { SiteModeProvider, useSiteMode } from '../contexts/SiteModeContext'
 import { useBackendAvailabilityContext } from '../hooks/useBackendAvailability'
@@ -50,14 +52,8 @@ const navItems: PublicNavItem[] = [
   { to: '/info', label: 'Info', alwaysVisible: true },
 ]
 
-const inSeasonPaths = new Set(['/today', '/schedule', '/teams', '/standings', '/bracket', '/watch'])
-
-function isFundraisingUnpublished(siteMode: SiteMode): boolean {
-  return siteMode.mode === 'fundraising' && !siteMode.schedulePublished
-}
-
 function activeNavItemsForMode(siteMode: SiteMode): PublicNavItem[] {
-  const hideInSeason = isFundraisingUnpublished(siteMode)
+  const hideInSeason = hidesInSeason(siteMode)
   const primaryPaths = new Set(siteMode.navItems.map((item) => item.to))
   return navItems.filter((item) => {
     if (hideInSeason && inSeasonPaths.has(item.to)) return false
@@ -70,21 +66,6 @@ function activeNavItemsForMode(siteMode: SiteMode): PublicNavItem[] {
   })
 }
 
-/** While the host class is fundraising, that page is what most visitors came for, so it sits next to Home. */
-function withFundraisers({ mode, sections, navItems: links }: SiteMode): SiteLink[] {
-  if (mode !== 'fundraising' || !sections.fundraisers || links.some((item) => item.to === '/host-year')) return links
-  const after = links.findIndex((item) => item.to === '/') + 1
-  return [...links.slice(0, after), { label: 'Fundraisers', to: '/host-year' }, ...links.slice(after)]
-}
-
-/** On game nights people want the standings in the short row; fundraisers stay in the menu. */
-function gameWeekLinks({ mode, navItems: links, mobileBottomNav }: SiteMode): SiteLink[] {
-  const short = mobileBottomNav.filter((item): item is SiteLink => item.to !== null)
-  const standings = links.find((item) => item.to === '/standings')
-  if (mode !== 'tournament_live' || !standings || short.some((item) => item.to === '/standings')) return short
-  return short.map((item) => (item.to === '/host-year' ? standings : item))
-}
-
 export function PublicLayout() {
   return <SiteModeProvider><PublicShell /></SiteModeProvider>
 }
@@ -95,6 +76,15 @@ function PublicShell() {
   const { siteMode, siteModeResolved, siteModeReady, alerts, homeAlertsInline } = useSiteMode()
   const location = useLocation()
   const backend = useBackendAvailabilityContext()
+  // A page that failed to load reads again as soon as the server answers.
+  const wasDown = useRef(false)
+  useEffect(() => {
+    if (backend.isUnavailable) wasDown.current = true
+    else if (backend.status === 'available' && wasDown.current) {
+      wasDown.current = false
+      refreshPages()
+    }
+  }, [backend.isUnavailable, backend.status])
   const visibleAlerts = siteMode.mode === 'tournament_recap'
     ? alerts.filter((alert) => alert.severity === 'urgent' && Boolean(alert.tournamentId) && alert.tournamentId !== siteMode.tournament?.id)
     : alerts
@@ -102,12 +92,8 @@ function PublicShell() {
   const waitingForInnerSiteMode = location.pathname !== '/' && !siteModeReady
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
   const menuPanelRef = useRef<HTMLDivElement | null>(null)
-  const hideInSeason = isFundraisingUnpublished(siteMode)
-  const desktopNavItems = withFundraisers(siteMode).filter((item) => !(hideInSeason && inSeasonPaths.has(item.to)))
-  // The quick links only earn a row of their own once there are games to look up.
-  const quickLinks = siteMode.mode === 'fundraising'
-    ? []
-    : gameWeekLinks(siteMode).filter((item) => !(hideInSeason && inSeasonPaths.has(item.to)))
+  const desktopNavItems = headerLinks(siteMode)
+  const quickLinks = quickLinksFor(siteMode)
   const visibleMenuItems = activeNavItemsForMode(siteMode)
   // "Recap" points at /history/2027, so History lets go of the highlight there.
   const recapPath = siteMode.navItems.some((item) => item.to.startsWith('/history/'))

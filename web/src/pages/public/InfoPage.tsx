@@ -39,7 +39,7 @@ export function InfoPage() {
   const ticketPath = /^\/(?!\/)[^\\\s]*$/.test(guide.ticketSourceUrl) ? guide.ticketSourceUrl : null
   const externalTicket = safeHttpsHref(guide.ticketSourceUrl)
   const scheduleOpen = siteMode.sections.schedule && !(siteMode.mode === 'fundraising' && !siteMode.schedulePublished)
-  // Before the season there is no ticket to look up or scan, so the page says that instead.
+  // The menu setting doesn't say what is on sale, so before the season this points at the page that knows.
   const ticketsOpen = siteMode.sections.tickets
   const rules = [
     { title: 'Who can play', items: guide.eligibilityHighlights },
@@ -56,7 +56,7 @@ export function InfoPage() {
           <dl className="fact-list fact-list--big">
             <div><dt>Where</dt><dd>{guide.venueName}{guide.venueAddress && <small>{guide.venueAddress}</small>}</dd></div>
             {ticketsOpen && <div><dt>At the door</dt><dd>{guide.doorInfo}</dd></div>}
-            <div><dt>Tickets</dt><dd>{ticketsOpen ? guide.ticketSummary : !siteModeResolved ? `Ticket details didn’t load. Check ${guide.ticketSourceName} for the latest.` : siteMode.mode === 'tournament_recap' ? 'This tournament is over.' : `Not on sale yet. They’ll be sold on ${guide.ticketSourceName}.`}
+            <div><dt>Tickets</dt><dd>{ticketsOpen ? guide.ticketSummary : !siteModeResolved ? `Ticket details didn’t load. Check ${guide.ticketSourceName} for the latest.` : siteMode.mode === 'tournament_recap' ? 'This tournament is over.' : `Passes and nightly tickets are sold on ${guide.ticketSourceName}. Our tickets page shows what’s listed now.`}
               <span className="fd-actions">
                 {!siteModeResolved && <Out href={hafapassUrl}>HåfaPass</Out>}
                 {ticketsOpen && !ticketPath && externalTicket ? <Out href={externalTicket}>{guide.ticketSourceName}</Out> : <Link className="fd-link" to={(ticketsOpen && ticketPath) || '/tickets'}>Tournament tickets</Link>}

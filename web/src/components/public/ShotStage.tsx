@@ -23,6 +23,8 @@ export function ShotStage({ legacy, ref }: { legacy: ClassLegacy; ref?: Ref<Shot
   useEffect(() => {
     const node = canvas.current
     if (!node) return undefined
+    // Motion was switched while a ball was in the air: it will never land, so hang the banner now.
+    setHung(null)
     const shot = createShot(node)
     engine.current = shot
     if (!shot) return undefined

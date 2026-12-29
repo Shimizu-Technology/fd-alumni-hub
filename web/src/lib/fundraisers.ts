@@ -37,18 +37,19 @@ export function eventKindLabel(kind: PublicCampaignEvent['kind']) {
 
 export type FundraiserStatusTone = 'completed' | 'cancelled' | 'live' | 'upcoming'
 
-export function fundraiserStatus(event: PublicCampaignEvent): { label: string; tone: FundraiserStatusTone; price: string | null } {
+/** `current` is false for a saved copy or a closed host year, where nobody can say tickets are on sale. */
+export function fundraiserStatus(event: PublicCampaignEvent, current = true): { label: string; tone: FundraiserStatusTone; price: string | null } {
   const hp = event.hafapass
-  const ticketState = hp && (!hp.stale || hp.ticketState === 'cancelled') ? hp.ticketState : undefined
+  const ticketState = hp && ((current && !hp.stale) || hp.ticketState === 'cancelled') ? hp.ticketState : undefined
   const completed = event.status === 'completed'
   const cancelled = event.status === 'cancelled' || ticketState === 'cancelled'
   const label = completed ? 'Completed'
     : cancelled ? 'Cancelled'
-    : ticketState === 'on_sale' ? 'Tickets on sale'
     : event.status === 'sold_out' || ticketState === 'sold_out' ? 'Sold out'
+    : ticketState === 'on_sale' ? 'Tickets on sale'
     : 'Upcoming'
-  const tone: FundraiserStatusTone = completed ? 'completed' : cancelled ? 'cancelled' : ticketState === 'on_sale' ? 'live' : 'upcoming'
-  const price = !completed && !cancelled && hp && !hp.stale ? formatTicketPrice(hp.minAllInPriceCents) : null
+  const tone: FundraiserStatusTone = completed ? 'completed' : cancelled ? 'cancelled' : label === 'Tickets on sale' ? 'live' : 'upcoming'
+  const price = !completed && !cancelled && current && hp && !hp.stale ? formatTicketPrice(hp.minAllInPriceCents) : null
   return { label, tone, price }
 }
 
@@ -122,9 +123,4 @@ export function venueName(venue?: string | null) {
 export function eventTitle(title: string): { name: string; partner: string | null } {
   const [name, ...rest] = title.split(/\s+—\s+/)
   return { name, partner: rest.join(' — ') || null }
-}
-
-/** Until golf registration opens, the link is only a look at the golf site. */
-export function golfLabel(event: Pick<PublicCampaignEvent, 'kind' | 'status'>) {
-  return event.kind === 'golf' && event.status !== 'open' ? 'Golf tournament site' : null
 }

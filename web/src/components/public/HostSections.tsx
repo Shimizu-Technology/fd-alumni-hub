@@ -2,7 +2,6 @@ import { Link } from 'react-router-dom'
 import { classPhotos } from '../../lib/photos'
 import { fundraiserDateStamp } from '../../lib/fundraisers'
 import { fundraiserOver } from '../../lib/season'
-import { safeHttpsHref } from '../../lib/urls'
 import type { ClassCohort, HostCampaignMeter, PublicCampaignEvent } from '../../lib/types'
 import { CourtEnd } from './Court'
 import { CourtMeter } from './CourtMeter'
@@ -10,7 +9,6 @@ import { EventRows, hasOpenDates } from './EventRows'
 import { Band, More, Out } from './kit'
 import { Photo } from './Photo'
 
-/** A picture of the host class, when the photo notes have one. */
 /** A picture of the host class. `other` asks for a second one, so two pages in a row don't open on the same shot. */
 export function hostPhoto(hostClass?: ClassCohort | null, other = false) {
   if (!hostClass) return null
@@ -21,7 +19,9 @@ export function hostPhoto(hostClass?: ClassCohort | null, other = false) {
   return (other && second) || first || null
 }
 
-export function HostBand({ hostClass, title, events, to, recap = false }: {
+export function HostBand({ hostClass, title, events, to, recap = false, current = true }: {
+  /** False when the page is a saved copy, so no row says tickets are on sale. */
+  current?: boolean
   /** The tournament is over, so nobody "is hosting" any more. */
   recap?: boolean
   hostClass?: ClassCohort | null
@@ -40,8 +40,8 @@ export function HostBand({ hostClass, title, events, to, recap = false }: {
       <div className="host-band-copy">
         <h2 className="fd-h2">{!hostClass ? title : recap ? `The ${hostClass.displayName} hosted.` : `The ${hostClass.displayName} is hosting.`}</h2>
         <p className="fd-lead">{recap ? 'See what they put on along the way.' : open.length ? 'Come out to a fundraiser and help them get there.' : 'New fundraiser dates will be listed here.'}</p>
-        {shown.length > 0 && <EventRows events={shown} />}
-        {shown.length === 0 && last && <EventRows events={[last]} />}
+        {shown.length > 0 && <EventRows events={shown} current={current} />}
+        {shown.length === 0 && last && <EventRows events={[last]} current={current} />}
         {hasOpenDates(shown) && <p className="event-legend">Dashed dates aren’t final yet.</p>}
         <div className="fd-actions"><Link className="fd-btn" to={to}>{open.length > shown.length ? `See all ${open.length} coming up` : 'See the fundraisers'}</Link></div>
       </div>
@@ -60,25 +60,26 @@ function ArcEdge() {
 }
 
 /**
- * The court and the total. A donation link is the one sign that giving is open:
- * without it the page shows the total, says giving is closed, and points to the
+ * The court and the total. `donate` comes from the one giving rule in lib/openNow:
+ * without it the page shows the total, says giving isn't open, and points to the
  * fundraisers. It never asks for money or sponsors it can't take.
  */
-export function MeterBand({ meter, donationUrl, instructions, hostName, fundraisersTo, over = false }: {
+export function MeterBand({ meter, donate, unchecked = false, instructions, hostName, fundraisersTo, over = false }: {
   over?: boolean
+  /** This copy has a giving link, but it's too old to trust. */
+  unchecked?: boolean
   hostName?: string
   meter: HostCampaignMeter
-  donationUrl?: string | null
+  donate: string | null
   instructions?: string | null
   /** Where the open fundraisers are listed. Leave out when there are none. A `#` means they are already on this page, so no link repeats them. */
   fundraisersTo?: string | null
 }) {
-  const donate = safeHttpsHref(donationUrl)
   // Without a goal there is nothing to paint, so the court stays off the page.
   const goal = meter.enabled && meter.goalCents > 0 ? meter : null
   if (!goal && !donate) return null
   const about = goal && !goal.goalReached && !over ? `The court fills in as the ${hostName || 'host class'} gets closer to its host-year goal.` : null
-  const closed = donate || over || goal?.goalReached ? null : `Online giving isn’t open right now.${fundraisersTo ? ' You can help by coming to a fundraiser.' : ''}`
+  const closed = donate ? null : unchecked ? 'We couldn’t check if online giving is open. Try again in a minute.' : `Online giving isn’t open right now.${fundraisersTo && !over ? ' You can help by coming to a fundraiser.' : ''}`
   return (
     <Band tone="paint" className="meter-band" id="raised">
       <div className="meter-band-grid">

@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { formatGuamDate, formatGuamTime, guamDayLabel } from '../../lib/datetime'
-import { gameStage, gameView, isPlaceholderTeam, plainStats, publicStatusNote, teamName } from '../../lib/gameView'
+import { gameStage, gameView, isPlaceholderTeam, plainStats, publicStatusNote, sellsTickets, teamName } from '../../lib/gameView'
 import { safeHttpsHref } from '../../lib/urls'
 import type { Game, RosterEntry } from '../../lib/types'
 import { gameResultLabel } from '../../lib/games'
@@ -20,7 +20,7 @@ function TeamSide({ game, side, lit }: { game: Game; side: 'home' | 'away'; lit?
     <div className={`game-side${won ? ' is-winner' : ''}${lost ? ' is-loser' : ''}`}>
       {team && !isPlaceholderTeam(team) ? <Link to={`/teams/${team.id}`}>{name}</Link> : <span className="game-side-tbd">{name}</span>}
       {won && <span className="sr-only">(winner)</span>}
-      {view.scored && (lit ? <Led slots={2} tone={lost ? 'red' : 'amber'}>{score ?? 0}</Led> : <strong>{score}</strong>)}
+      {view.scored && (lit ? <Led slots={2} tone={lost ? 'red' : 'amber'}>{score!}</Led> : <strong>{score}</strong>)}
     </div>
   )
 }
@@ -74,7 +74,7 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
   lit?: boolean
 }) {
   const view = gameView(game)
-  const over = view.tone === 'final' || view.tone === 'quiet' || game.status === 'cancelled'
+  const over = !sellsTickets(game)
   const direct = safeHttpsHref(game.ticketUrl)
   const tickets = over ? null : direct || safeHttpsHref(ticketUrl)
   const stream = safeHttpsHref(game.streamUrl)

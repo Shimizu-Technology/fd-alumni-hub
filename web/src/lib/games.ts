@@ -63,11 +63,16 @@ export function gameResultLabel(game?: GameResult | null) {
   if (game.officialWinnerTeamId) {
     return game.resultOutcome === 'shootout' ? 'Shootout winner recorded' : 'Official winner recorded'
   }
-  if (game.homeScore === null || game.awayScore === null) return null
+  if (!hasScore(game)) return null
   if (game.homeScore === game.awayScore) return 'Tie score'
 
   const winner = game.homeScore > game.awayScore ? game.homeTeam?.displayName : game.awayTeam?.displayName
   return winner ? `Winner: ${winner}` : 'Winner recorded'
+}
+
+/** Both sides have a real number. A score the server left out isn't a zero. */
+export function hasScore<T extends { homeScore?: number | null; awayScore?: number | null }>(game: T): game is T & { homeScore: number; awayScore: number } {
+  return Number.isFinite(game.homeScore) && Number.isFinite(game.awayScore)
 }
 
 const longDay = (day: string, year = false) => formatGuamDate(day, { month: 'long', year: year ? 'numeric' : undefined })

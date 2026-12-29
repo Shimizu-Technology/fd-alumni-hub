@@ -3,6 +3,12 @@ import { useLocation, useNavigationType } from 'react-router-dom'
 
 const GIVE_UP_MS = 4_000
 
+/** "#50%" isn't valid encoding. A link like that opens the page at its top. */
+function sectionId(hash: string) {
+  const raw = hash.slice(1)
+  try { return decodeURIComponent(raw) } catch { return raw }
+}
+
 /**
  * A new page opens at its top, a link to a section lands on it, and Back returns
  * to where the visitor was. Pages fill in after they open, so a spot further down
@@ -33,7 +39,7 @@ export function usePageScroll() {
     const spot = back && !first ? spots.current.get(key) ?? 0 : null
     const reach = () => {
       if (spot === null && hash) {
-        const section = document.getElementById(decodeURIComponent(hash.slice(1)))
+        const section = document.getElementById(sectionId(hash))
         section?.scrollIntoView({ block: 'start' })
         return Boolean(section)
       }

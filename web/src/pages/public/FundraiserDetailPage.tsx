@@ -1,14 +1,15 @@
 import { useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { eventKindLabel, eventTitle, golfLabel, fundraiserDateStamp, fundraiserStatus, isClosedFundraiser, plannedFor, venueName } from '../../lib/fundraisers'
+import { eventKindLabel, eventTitle, fundraiserDateStamp, fundraiserStatus, isClosedFundraiser, plannedFor, venueName } from '../../lib/fundraisers'
 import { SITE_NAME } from '../../components/SeoManager'
-import { Band, Empty, Loading, Out, PageTop, Prose, Trouble } from '../../components/public/kit'
+import { Band, Empty, Loading, Out, PageTop, Prose, StaleNote, Trouble } from '../../components/public/kit'
 import { Photo } from '../../components/public/Photo'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { formatGuamDate, formatGuamTime } from '../../lib/datetime'
-import { useAsync } from '../../lib/hooks'
+import { readIsCurrent, readIsStale, useAsync, useRefresh } from '../../lib/hooks'
+import { campaignOpen, eventSale } from '../../lib/openNow'
 import type { PublicCampaignEvent } from '../../lib/types'
 import { planLapsed } from '../../lib/season'
 import { safeHttpsHref } from '../../lib/urls'
@@ -21,7 +22,9 @@ export function FundraiserDetailPage() {
 function FundraiserDetail({ id }: { id: string }) {
   const { siteMode } = useSiteMode()
   const { pathname } = useLocation()
-  const { data, loading, error, errorStatus, reload } = useAsync(() => api.publicFundraiser(id), [id])
+  const page = useAsync(() => api.publicFundraiser(id), [id])
+  const { data, loading, errorStatus, reload } = page
+  useRefresh(page)
   const pageTitle = data?.event.title
 
   useEffect(() => {
@@ -37,7 +40,7 @@ function FundraiserDetail({ id }: { id: string }) {
   const back = { to: slug ? `/host-year/${encodeURIComponent(slug)}` : '/host-year', label: 'All fundraisers' }
 
   if (loading && !data) return <><PageTop title="Fundraiser" back={back} /><Loading label="Loading fundraiser" /></>
-  if (error || !data) {
+  if (!data || errorStatus === 404) {
     return (
       <>
         <PageTop title="Fundraiser" back={back} />
@@ -51,7 +54,8 @@ function FundraiserDetail({ id }: { id: string }) {
   }
 
   const { event, campaign } = data
-  const status = fundraiserStatus(event)
+  const selling = readIsCurrent(page, data) && campaignOpen(campaign)
+  const status = fundraiserStatus(event, selling)
   const cover = safeHttpsHref(event.imageUrl)
   const photos = (event.recapPhotos || []).flatMap((photo) => {
     const url = safeHttpsHref(photo.url)
@@ -59,13 +63,14 @@ function FundraiserDetail({ id }: { id: string }) {
   })
   const showRecap = Boolean(event.recapNotes || event.recapHighlights || event.raisedDisplay)
   const venue = venueName(event.venue || event.hafapass?.venueName)
-  const ticket = ticketAction(event)
+  const ticket = eventSale(event, selling)
   const { name, partner } = eventTitle(event.title)
   const closed = isClosedFundraiser(event)
 
   return (
     <>
       <PageTop title={name} back={back} lead={partner || `${eventKindLabel(event.kind)}, ${campaign.hostClass?.displayName || campaign.title}`} />
+      {readIsStale(page, data) && <StaleNote onRetry={reload}>This page couldn’t refresh. You’re seeing the last copy.</StaleNote>}
       <Band tone="wall">
         <div className={`event-detail${cover ? ' event-detail--cover' : ''}`}>
           <div>
@@ -78,7 +83,7 @@ function FundraiserDetail({ id }: { id: string }) {
             </dl>
             {event.description && <Prose>{event.description}</Prose>}
             {!closed && event.hafapass?.stale && event.hafapass.availabilityLabel && <p className="ticket-stale">{event.hafapass.availabilityLabel}</p>}
-            {ticket && <div className="fd-actions"><Out className="fd-btn" href={ticket.href}>{ticket.label}</Out></div>}
+            {ticket && <div className="fd-actions"><Out className={ticket.buy ? 'fd-btn' : 'fd-btn fd-btn--line'} href={ticket.href}>{ticket.label}</Out></div>}
           </div>
           {cover && (
             <figure>
@@ -115,15 +120,4 @@ function EventWhen({ event }: { event: PublicCampaignEvent }) {
   const stamp = fundraiserDateStamp(event)
   const when = plannedFor(event.dateLabel)
   return <>{when}{stamp.detail && <small>{/\bTB[AD]\b/i.test(stamp.detail) ? 'Date to be announced' : stamp.detail}</small>}</>
-}
-
-export function ticketAction(event: PublicCampaignEvent) {
-  if (isClosedFundraiser(event) || event.hafapass?.ticketState === 'cancelled') return null
-  const hafapass = event.hafapass
-  const href = safeHttpsHref(hafapass?.buyUrl) || safeHttpsHref(event.externalUrl)
-  if (!href) return null
-  const label = (hafapass?.buyUrl ? null : golfLabel(event)) || event.ctaLabel || (event.kind === 'golf' ? 'Register for golf'
-    : hafapass?.buyUrl ? (hafapass.ticketState === 'sold_out' || hafapass.ticketState === 'sales_ended' || hafapass.stale ? 'View on HåfaPass' : 'Buy tickets')
-    : 'Visit the event website')
-  return { href, label }
 }

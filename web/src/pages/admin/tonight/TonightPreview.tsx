@@ -5,7 +5,8 @@ import { PhotoGallery } from '../../../components/PhotoGallery'
 import { PredictionPollCard } from '../../../components/PredictionPollCard'
 import { EmptyState, Panel, StatusBadge } from '../../../components/ui'
 import { formatGuamDate, formatGuamDateTime } from '../../../lib/datetime'
-import { DEFAULT_GAME_VENUE, gameResultLabel } from '../../../lib/games'
+import { DEFAULT_GAME_VENUE, gameResultLabel, hasScore as bothScores } from '../../../lib/games'
+import { sellsTickets } from '../../../lib/gameView'
 import type { Game, PredictionPoll, RosterEntry, TonightPayload } from '../../../lib/types'
 import { safeHttpsHref, safePublicImageHref } from '../../../lib/urls'
 
@@ -151,7 +152,7 @@ function TodayGameCard({
   game: Game
   fallbackTicketUrl: string | null
 }) {
-  const hasScore = game.homeScore !== null && game.awayScore !== null
+  const hasScore = bothScores(game)
   const isFinal = game.status === 'final'
   const awayWon = isFinal && (game.officialWinnerTeamId
     ? game.officialWinnerTeamId === game.awayTeamId
@@ -160,7 +161,7 @@ function TodayGameCard({
     ? game.officialWinnerTeamId === game.homeTeamId
     : hasScore && (game.homeScore ?? 0) > (game.awayScore ?? 0))
   const directTicketHref = safeHttpsHref(game.ticketUrl)
-  const effectiveTicketHref = directTicketHref || safeHttpsHref(fallbackTicketUrl)
+  const effectiveTicketHref = sellsTickets(game) ? directTicketHref || safeHttpsHref(fallbackTicketUrl) : null
   const streamHref = safeHttpsHref(game.streamUrl)
   const hasBoxScore = isFinal && Boolean(game.hasPublishedBoxScore)
   const hasActions = Boolean(hasBoxScore || effectiveTicketHref || streamHref)

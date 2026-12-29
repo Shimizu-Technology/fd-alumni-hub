@@ -25,22 +25,22 @@ export function StandingsPage() {
     .map((group) => ({ ...group, standings: teamId ? group.standings.filter((standing) => standing.team.id === teamId) : group.standings }))
     .filter((group) => !teamId || group.standings.length > 0), [data?.divisionStandings, teamId])
   const flat = (data?.standings || []).filter((standing) => !teamId || standing.team.id === teamId)
-  const scored = data?.scoreCoverage.scoredPoolGames ?? data?.scoreCoverage.scoredGames ?? 0
-  const total = data?.scoreCoverage.totalPoolGames ?? data?.scoreCoverage.totalGames ?? 0
+  const scored = data?.scoreCoverage?.scoredPoolGames ?? data?.scoreCoverage?.scoredGames
+  const total = data?.scoreCoverage?.totalPoolGames ?? data?.scoreCoverage?.totalGames
   const offSeason = !(error && !data) && (
-    (!year && siteModeResolved && siteMode.mode === 'fundraising' && !siteMode.schedulePublished && (data?.standings.length ?? 0) === 0)
-    || Boolean(data && !data.tournament && data.standings.length === 0 && !data.divisionStandings?.length)
+    (!year && siteModeResolved && siteMode.mode === 'fundraising' && !siteMode.schedulePublished && (data?.standings?.length ?? 0) === 0)
+    || Boolean(data && !data.tournament && !data.standings?.length && !data.divisionStandings?.length)
   )
 
   return (
     <>
-      <PageTop title={options?.tournament ? `${options.tournament.year} standings` : 'Standings'} lead={!offSeason && total > 0 ? `${scored} of ${total} pool games are final.` : undefined} />
+      <PageTop title={options?.tournament ? `${options.tournament.year} standings` : 'Standings'} lead={offSeason ? undefined : poolProgress(scored, total)} />
       {offSeason ? (
         <NotYet title="No standings yet" photo="standings">Win and loss records show up here once pool play starts.</NotYet>
       ) : (
         <Band tone="wall" className="page-body">
           {error && data && <StaleNote onRetry={reload}>Standings couldn’t refresh. These are the last ones we have.</StaleNote>}
-          {options && options.divisions.length > 1 && (
+          {options && options.divisions?.length > 1 && (
             <Chips label="Division" value={division} onChange={(next) => { setDivision(next); setTeamId('') }}
               options={[{ value: '', label: 'All' }, ...options.divisions.map((name) => ({ value: name, label: name }))]} />
           )}
@@ -49,7 +49,7 @@ export function StandingsPage() {
             <Trouble title="Standings didn’t load" onRetry={reload} action={<More to="/history">Past tournaments</More>} />
           ) : loading && !data ? (
             <Loading label="Loading standings" />
-          ) : !data?.standings.length ? (
+          ) : !data?.standings?.length ? (
             <Empty title="No results yet">Records fill in as pool games go final.</Empty>
           ) : groups.length ? (
             <div className="standings-groups">
@@ -66,6 +66,11 @@ export function StandingsPage() {
       {data?.tournament?.enablePlayerStats && !offSeason && <StatLeaders tournamentId={data.tournament.id} division={division} />}
     </>
   )
+}
+
+/** "12 of 40 pool games are final." Nothing when the server didn't say. */
+export function poolProgress(scored?: number | null, total?: number | null) {
+  return Number.isFinite(scored) && total ? `${scored} of ${total} pool games are final.` : undefined
 }
 
 export function StandingsTable({ standings, label, limit }: { standings: Standing[]; label: string; limit?: number }) {

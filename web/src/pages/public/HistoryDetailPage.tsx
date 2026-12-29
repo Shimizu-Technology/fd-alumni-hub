@@ -8,7 +8,7 @@ import { Photo } from '../../components/public/Photo'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { StoryList } from '../../components/public/Stories'
 import { SponsorLogos } from './SponsorsPage'
-import { StandingsTable } from './StandingsPage'
+import { poolProgress, StandingsTable } from './StandingsPage'
 import { api } from '../../lib/api'
 import { pressStories } from '../../lib/articles'
 import { publicNote, recordTag, tidyFeat } from '../../lib/classLegacy'
@@ -17,6 +17,7 @@ import { gameView, hasResult, withoutFilledSlots } from '../../lib/gameView'
 import { publicSourceLabel } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
 import { isRealPhoto, photoCredit, photoNote, wallPhotos } from '../../lib/photos'
+import { tournamentPhase } from '../../lib/season'
 import { staticChampionRecords, staticChampionsForYear } from '../../lib/staticChampions'
 import { softenShoutedTitle } from '../../lib/titleCase'
 import type { Article, Game, MediaAsset, Tournament, TournamentChampion } from '../../lib/types'
@@ -92,10 +93,13 @@ export function HistoryDetailPage() {
   const cover = yearCover(uniquePhotos)
   // The page already opens on the cover, so the wall below shows the others.
   const wall = wallPhotos(uniquePhotos).filter((photo) => photo !== cover || uniquePhotos.length === 1)
-  // A table built from some of the scores contradicts the games listed above it, so only a complete one shows.
-  const { scoredPoolGames: scoredPool = 0 } = archive?.coverage || {}
+  // During play the table is as good as the scores so far, and says how many that is. Once the year is
+  // finished, one built from some of the scores contradicts the games above it, so only a complete one shows.
+  const { scoredPoolGames: scoredPool = 0, totalPoolGames: totalPool } = archive?.coverage || {}
+  const finished = over || tournamentPhase(tournament) === 'after'
   const poolGames = games.filter((game) => game.phase === 'pool')
-  const played = poolGames.length > 0 && scoredPool === poolGames.length && poolGames.every(hasResult) ? archive?.standings || [] : []
+  const complete = poolGames.length > 0 && scoredPool === poolGames.length && poolGames.every(hasResult)
+  const played = (finished ? complete : scoredPool > 0) ? archive?.standings || [] : []
   const stories = pressStories(archive?.articles)
   const videos = (archive?.media || []).filter((asset) => asset.mediaType === 'video')
   const empty = archive && !archive.failed.length && main?.status !== 'cancelled' && !games.length && !archive.articles.length && !archive.media.length
@@ -142,7 +146,7 @@ export function HistoryDetailPage() {
       )}
 
       {played.length > 0 && (
-        <Band tone="paint" title="Pool standings">
+        <Band tone="paint" title="Pool standings" lead={finished ? undefined : poolProgress(scoredPool, totalPool)}>
           <StandingsGroups standings={played} />
         </Band>
       )}

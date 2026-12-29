@@ -5,6 +5,7 @@ import { App } from './App'
 import { SeoManager } from './components/SeoManager'
 import { PostHogPageView, PostHogProvider } from './providers/PostHogProvider'
 import { initializeMonitoring } from './lib/monitoring'
+import { WORKER_URL } from './lib/savedCopy'
 import './styles/fonts.css'
 import './styles.css'
 import './styles/jungle-arena.css'
@@ -26,6 +27,6 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => undefined)
+    navigator.serviceWorker.register(WORKER_URL).catch(() => undefined)
   })
 }

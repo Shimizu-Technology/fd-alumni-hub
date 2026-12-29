@@ -29,7 +29,7 @@ it('says nothing is on sale, skips the door rules, and lists what is next', asyn
     item('1', 'Two Pints — Antigu Brewery', { status: 'completed' }), item('2', 'Merch drop'), item('3', 'Memorial 5K'),
     item('4', 'Golf', { kind: 'golf', buyUrl: 'https://golf.example.com', ctaLabel: 'Preview Golf Site' }), item('5', 'Food plates'),
   ] })
-  expect(await screen.findByRole('heading', { name: 'Game tickets aren’t on sale yet' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Game tickets aren’t listed yet' })).toBeInTheDocument()
   expect(screen.queryByText('Passes are sold online.')).toBeNull()
   expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(['Merch drop', 'Memorial 5K', 'Golf'])
   expect(screen.getByRole('link', { name: 'Golf tournament site' })).toHaveAttribute('href', 'https://golf.example.com/')

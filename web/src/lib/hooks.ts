@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, useState, type DependencyList } from 'react'
 import { ApiError } from './api'
+import { isCurrent, isSavedCopy } from './savedCopy'
+
+type Read = { ok: boolean; at: number }
 
 export type AsyncState<T> = {
   data: T | null
   loading: boolean
   error: string | null
   errorStatus: number | null
+  /** How the last finished read went, and when. Null until one finishes. A retry doesn't clear it. */
+  read: Read | null
   reload: () => Promise<void>
 }
 
@@ -14,6 +19,7 @@ export function useAsync<T>(loader: () => Promise<T>, deps: DependencyList = [])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [errorStatus, setErrorStatus] = useState<number | null>(null)
+  const [read, setRead] = useState<Read | null>(null)
   const loaderRef = useRef(loader)
   const requestIdRef = useRef(0)
 
@@ -28,11 +34,15 @@ export function useAsync<T>(loader: () => Promise<T>, deps: DependencyList = [])
     setErrorStatus(null)
     try {
       const result = await loaderRef.current()
-      if (requestId === requestIdRef.current) setData(result)
+      if (requestId === requestIdRef.current) {
+        setData(result)
+        setRead({ ok: true, at: Date.now() })
+      }
     } catch (err) {
       if (requestId === requestIdRef.current) {
         setError(err instanceof Error ? err.message : 'Something went wrong')
         setErrorStatus(err instanceof ApiError ? err.status : null)
+        setRead({ ok: false, at: Date.now() })
       }
     } finally {
       if (requestId === requestIdRef.current) setLoading(false)
@@ -46,5 +56,51 @@ export function useAsync<T>(loader: () => Promise<T>, deps: DependencyList = [])
     }
   }, [reload])
 
-  return { data, loading, error, errorStatus, reload }
+  return { data, loading, error, errorStatus, read, reload }
+}
+
+/** The last read worked and came from the server, so a payment link in it still stands. */
+export function readIsCurrent({ read }: { read: Read | null }, payload: unknown) {
+  return Boolean(read?.ok) && isCurrent(payload)
+}
+
+/** The page is showing an older copy, whether the read failed or the phone answered from what it kept. */
+export function readIsStale({ error }: { error: string | null }, payload: unknown) {
+  return Boolean(payload) && (Boolean(error) || isSavedCopy(payload))
+}
+
+const waitingPages = new Set<() => void>()
+
+/** The server is back: every page that keeps itself current reads again. */
+export function refreshPages() {
+  waitingPages.forEach((run) => run())
+}
+
+const RETURN_MS = 60_000
+
+/**
+ * Keeps a page current. The next read is planned only once the last one has
+ * finished, so a slow connection gets every answer it waits for. Coming back to
+ * the tab or back online reads again too.
+ */
+export function useRefresh({ loading, read, reload }: Pick<AsyncState<unknown>, 'loading' | 'read' | 'reload'>, every?: number) {
+  useEffect(() => {
+    if (loading || !read) return undefined
+    const run = () => { if (document.visibilityState !== 'hidden') void reload() }
+    const back = () => { if (Date.now() - read.at >= (every ?? RETURN_MS)) run() }
+    const timer = every ? window.setTimeout(run, every) : undefined
+    // A worker from an older release can't say which answers are saved ones, so read again once the new one takes over.
+    const workers = navigator.serviceWorker?.controller ? navigator.serviceWorker : null
+    window.addEventListener('online', run)
+    document.addEventListener('visibilitychange', back)
+    workers?.addEventListener?.('controllerchange', run)
+    waitingPages.add(run)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('online', run)
+      document.removeEventListener('visibilitychange', back)
+      workers?.removeEventListener?.('controllerchange', run)
+      waitingPages.delete(run)
+    }
+  }, [loading, read, reload, every])
 }

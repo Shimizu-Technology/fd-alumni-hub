@@ -12,7 +12,7 @@ import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { formatGuamDate, formatGuamTime, toLocalDateTimeInputValue } from '../../lib/datetime'
 import { gameView } from '../../lib/gameView'
-import { useAsync } from '../../lib/hooks'
+import { readIsStale, useAsync, useRefresh } from '../../lib/hooks'
 import type { PredictionPoll, TonightPayload } from '../../lib/types'
 import { safeHttpsHref, safePublicImageHref } from '../../lib/urls'
 import { readOrCreateVoterToken } from '../../lib/voter'
@@ -46,10 +46,12 @@ export function TodayPage() {
       window.removeEventListener('offline', handleOffline)
     }
   }, [])
-  const { data: result, error, loading, reload } = useAsync(async () => ({
+  const page = useAsync(async () => ({
     date, year, tournamentId,
     payload: await api.publicToday({ date, year: year ? Number(year) : null, tournamentId }, voterToken),
   }), [date, year, tournamentId, voterToken])
+  const { data: result, error, loading, reload } = page
+  useRefresh(page, todayRefreshIntervalMs)
   const currentSeason = result?.year === year && result?.tournamentId === tournamentId ? result : null
   const data = currentSeason?.date === date ? currentSeason.payload : null
   const today = toLocalDateTimeInputValue(new Date().toISOString()).slice(0, 10)
@@ -63,15 +65,6 @@ export function TodayPage() {
   useEffect(() => {
     setVoteError('')
   }, [date, tournamentId, year])
-
-  useEffect(() => {
-    if (!data) return undefined
-    const intervalId = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
-      void reload()
-    }, todayRefreshIntervalMs)
-    return () => window.clearInterval(intervalId)
-  }, [data, reload])
 
   const polls = useMemo(() => (data?.predictionPolls || []).map((poll) => pollOverrides[poll.id] || poll), [data?.predictionPolls, pollOverrides])
 
@@ -131,7 +124,7 @@ export function TodayPage() {
       ) : (
         <>
           {!online && <p className="stale-note" role="status">You’re offline. Showing saved scores{data.lastUpdatedAt ? ` from ${formatGuamTime(data.lastUpdatedAt)}` : ''}.</p>}
-          {online && error && <StaleNote onRetry={reload}>Scores couldn’t refresh. These are the last ones we have.</StaleNote>}
+          {online && (error || readIsStale(page, result?.payload)) && <StaleNote onRetry={reload}>Scores couldn’t refresh. These are the last ones we have.</StaleNote>}
           <TonightGuide data={{ ...data, predictionPolls: polls, alerts: data.alerts?.filter((alert) => !layoutAlerts.some((shown) => shown.id === alert.id)) }} onJump={changeDate} onVote={vote} voteError={voteError} finishedYear={finishedYear} tonight={tonight} />
           <Band tone="wall" tight>
             <label className="fd-field"><span>Look up another date</span><input type="date" value={selectedDate} onChange={(event) => changeDate(event.target.value)} /></label>
@@ -169,7 +162,6 @@ export function TonightGuide({ data, onJump, onVote, voteError, finishedYear = n
   const hasUpdates = Boolean(updates.length || note?.announcement?.trim())
   const sponsors = data.sponsors || []
   const hasSponsors = Boolean(sponsors.length || note?.sponsorShoutout?.trim())
-  const nothing = !data.games.length && !hasSpotlight && !hasMenu && !photos.length && !events.length && !linked.length && !hasUpdates && !hasSponsors
   // What is on the floor comes first, then what is next, then finished games.
   const order = { live: 0, off: 1, next: 1, final: 2, quiet: 2 }
   const games = [...data.games].sort((a, b) => order[gameView(a).tone] - order[gameView(b).tone])
@@ -188,7 +180,8 @@ export function TonightGuide({ data, onJump, onVote, voteError, finishedYear = n
           {rest.length > 0 && <div className="game-list game-list--grid">{rest.map((game) => <GameRow key={game.id} game={game} heading="h3" rosters ticketUrl={data.fallbackTicketUrl || null} />)}</div>}
         </Band>
       )}
-      {nothing && (
+      {/* Food, notes and sponsors can be up on a night without games. The page still says so first. */}
+      {!data.games.length && (
         <Band tone="wall">
           <Empty title={opening ? `First games ${formatGuamDate(opening, { weekday: 'long', month: 'long', year: undefined })}` : finishedYear ? `The ${finishedYear} tournament is over` : data.isRestDay ? tonight ? 'Rest day. No games tonight.' : 'Rest day. No games.' : 'No games on this night'} action={finishedYear
             ? <Link className="fd-btn" to={`/history/${finishedYear}`}>See how it finished</Link>
