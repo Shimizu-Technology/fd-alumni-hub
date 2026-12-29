@@ -19,8 +19,10 @@ module Standings
         .to_a
         .select(&:standings_pool_eligible_schedule_game?)
 
-      grouped = games.group_by { |game| game.home_team.division_id }
-      by_div = grouped.transform_values { |div_games| summarize(div_games) }
+      # A game between divisions counts in both divisions' tables, and once overall.
+      grouped = Hash.new { |hash, division_id| hash[division_id] = [] }
+      games.each { |game| game.standings_division_ids.each { |division_id| grouped[division_id] << game } }
+      by_div = grouped.to_h { |division_id, div_games| [ division_id, summarize(div_games) ] }
 
       {
         overall: summarize(games),

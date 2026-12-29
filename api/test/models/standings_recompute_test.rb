@@ -84,7 +84,7 @@ class StandingsRecomputeTest < ActiveSupport::TestCase
     assert_equal 33.3, coverage[:percent]
   end
 
-  test "excludes unassigned, father-son, placeholder, playoff, exhibition, cross-division, and special games and teams" do
+  test "excludes unassigned, father-son, placeholder, playoff, exhibition, mislabeled, and special games and teams" do
     tournament = Tournament.create!(
       name: "FD Alumni Basketball Tournament",
       year: 2026,
@@ -119,7 +119,7 @@ class StandingsRecomputeTest < ActiveSupport::TestCase
     tournament.games.create!(home_team: class_2017, away_team: class_2016, division_record: maroon, start_time: Time.zone.local(2026, 7, 18, 19, 0), status: "final", home_score: 80, away_score: 75, notes: "phase=playoff")
     tournament.games.create!(home_team: class_2016, away_team: class_2017, division_record: maroon, start_time: Time.zone.local(2026, 7, 20, 19, 0), status: "final", home_score: 64, away_score: 61, bracket_code: "MSF1")
     tournament.games.create!(home_team: class_2016, away_team: class_2017, division_record: maroon, start_time: Time.zone.local(2026, 7, 13, 19, 0), status: "final", home_score: 60, away_score: 58, phase: "exhibition")
-    tournament.games.create!(home_team: class_2016, away_team: sixties, start_time: Time.zone.local(2026, 7, 14, 19, 0), status: "final", home_score: 60, away_score: 58, phase: "pool") # cross-division
+    tournament.games.create!(home_team: class_2016, away_team: class_2017, division_record: gold, start_time: Time.zone.local(2026, 7, 14, 19, 0), status: "final", home_score: 60, away_score: 58, phase: "pool") # both teams are Maroon
     tournament.games.create!(home_team: fs1, away_team: fs2, start_time: Time.zone.local(2026, 7, 5, 15, 40), status: "final", home_score: 50, away_score: 40, bracket_code: "FS01", notes: "phase=fatherson")
     tournament.games.create!(home_team: class_2016, away_team: class_2017, division_record: maroon, start_time: Time.zone.local(2026, 7, 17, 20, 20), status: "final", home_score: 99, away_score: 1, placeholder: true)
     tournament.games.create!(home_team: class_2016, away_team: class_2017, division_record: special, start_time: Time.zone.local(2026, 7, 11, 14, 0), status: "final", home_score: 55, away_score: 45)
@@ -144,6 +144,64 @@ class StandingsRecomputeTest < ActiveSupport::TestCase
     assert_equal 1, tournament.standings.find_by!(team: sixties).division_rank
     assert_equal 2, tournament.standings.find_by!(team: fs_alumni).division_rank
     assert_equal 3, tournament.standings.find_by!(team: seventies).division_rank
+  end
+
+  test "a pool game between divisions counts for both teams in their own division tables" do
+    tournament = Tournament.create!(
+      name: "FD Alumni Basketball Tournament",
+      year: 2026,
+      start_date: Date.new(2026, 7, 3),
+      end_date: Date.new(2026, 7, 24),
+      status: "live"
+    )
+    tournament.ensure_default_divisions!
+    maroon = tournament.divisions.find_by!(name: "Maroon")
+    gold = tournament.divisions.find_by!(name: "Gold")
+    platinum = tournament.divisions.find_by!(name: "Platinum")
+    special = tournament.divisions.find_by!(name: "Special")
+    maroon_a = tournament.teams.create!(class_year_label: "2006", display_name: "Class of 2006", division_record: maroon)
+    maroon_b = tournament.teams.create!(class_year_label: "2007", display_name: "Class of 2007", division_record: maroon)
+    gold_a = tournament.teams.create!(class_year_label: "2005", display_name: "Class of 2005", division_record: gold)
+    gold_b = tournament.teams.create!(class_year_label: "1996", display_name: "Class of 1996", division_record: gold)
+    special_team = tournament.teams.create!(class_year_label: "1980", display_name: "Class of 1980", division_record: special)
+    pool_game = lambda do |home, away, home_score, away_score, day, **attrs|
+      tournament.games.create!({ home_team: home, away_team: away, home_score: home_score, away_score: away_score, start_time: Time.zone.local(2026, 7, day, 18, 0), status: "final", phase: "pool" }.merge(attrs))
+    end
+
+    pool_game.call(maroon_a, maroon_b, 50, 40, 3, division_record: maroon)
+    pool_game.call(gold_a, gold_b, 45, 40, 3, division_record: gold)
+    # Between divisions: labeled with the home team's division, the away team's division, or not at all.
+    pool_game.call(maroon_b, gold_a, 39, 38, 4, division_record: maroon)
+    pool_game.call(maroon_b, gold_b, 60, 50, 5, division_record: gold)
+    pool_game.call(gold_a, maroon_a, 55, 41, 6)
+    scheduled = pool_game.call(gold_b, maroon_a, nil, nil, 7, status: "scheduled", division_record: maroon)
+    # Still left out: a label that matches neither team, and a playoff game between divisions.
+    mislabeled = pool_game.call(maroon_a, gold_a, 90, 10, 8, division_record: platinum)
+    special_game = pool_game.call(maroon_a, special_team, 90, 10, 9, division_record: maroon)
+    playoff = pool_game.call(maroon_a, gold_a, 90, 10, 20, phase: "playoff", division_record: maroon)
+
+    result = Standings::Recompute.call(tournament)
+
+    assert_equal 5, result.games
+    assert_equal "division_mismatch", mislabeled.standings_exclusion_reason
+    assert_equal "excluded_away_team", special_game.standings_exclusion_reason
+    assert_equal "non_pool_phase", playoff.standings_exclusion_reason
+    assert scheduled.standings_pool_eligible_schedule_game?
+
+    rows = tournament.standings.reload.index_by(&:team_id)
+    record = ->(team) { rows.fetch(team.id).slice(:wins, :losses, :points_for, :points_against, :division_rank).values }
+    # Without the games between divisions, 2006 would lead Maroon at 1-0.
+    assert_equal [ 2, 1, 139, 138, 1 ], record.call(maroon_b)
+    assert_equal [ 1, 1, 91, 95, 2 ], record.call(maroon_a)
+    assert_equal [ 2, 1, 138, 120, 1 ], record.call(gold_a)
+    assert_equal [ 0, 2, 90, 105, 2 ], record.call(gold_b)
+
+    # Each game between divisions shows in both divisions' coverage and once overall.
+    coverage = Standings::Coverage.by_division(tournament)
+    assert_equal [ 5, 6 ], coverage[:overall].values_at(:scoredPoolGames, :totalPoolGames)
+    assert_equal [ 4, 5 ], coverage[:by_division][maroon.id].values_at(:scoredPoolGames, :totalPoolGames)
+    assert_equal [ 4, 5 ], coverage[:by_division][gold.id].values_at(:scoredPoolGames, :totalPoolGames)
+    assert_nil coverage[:by_division][platinum.id]
   end
 
   test "tiebreakers apply win pct, two-team H2H, point diff, and re-apply H2H when 3-way tie splits to a pair" do

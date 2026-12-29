@@ -80,7 +80,8 @@ All host-class finances live in **Host Year → Finance** (`/admin/campaign/fina
    - **Offline resilience:** If Phoenix Center Wi-Fi or cell service drops, updates queue safely on the device (`Offline — queuing locally`) and auto-sync when connectivity returns.
    - **Conflict resolution:** If two devices edit the same game simultaneously, a conflict banner shows both scores and lets the operator pick **Use server score** or **Keep my score**.
 3. At the final buzzer, tap **Finalize Game** and confirm:
-   - Finalizing a **pool** game automatically recalculates division standings.
+   - Finalizing a **pool** game automatically recalculates division standings. A pool game between divisions counts for both teams, each in its own division's table.
+   - Standings are for information only. They don't set seeding or the bracket: the tournament board decides the bracket, and staff enter it.
    - Finalizing a **playoff** game automatically advances the winner into the next bracket round on `/bracket`.
    - Once a game is marked Final, scorekeepers cannot edit it — ask **Staff** or an **Admin** to make any official correction in `/admin/games`.
 
