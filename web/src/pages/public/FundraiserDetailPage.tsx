@@ -1,7 +1,5 @@
-import { useEffect } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { eventKindLabel, eventTitle, fundraiserDateStamp, fundraiserStatus, isClosedFundraiser, plannedFor, venueName } from '../../lib/fundraisers'
-import { SITE_NAME } from '../../components/SeoManager'
 import { Band, Empty, Loading, Out, PageTop, Prose, StaleNote, Trouble } from '../../components/public/kit'
 import { Photo } from '../../components/public/Photo'
 import { PhotoWall } from '../../components/public/PhotoWall'
@@ -13,6 +11,7 @@ import { campaignOpen, eventSale } from '../../lib/openNow'
 import type { PublicCampaignEvent } from '../../lib/types'
 import { planLapsed } from '../../lib/season'
 import { safeHttpsHref } from '../../lib/urls'
+import { usePageTitle } from '../../lib/usePageTitle'
 
 export function FundraiserDetailPage() {
   const { id = '' } = useParams()
@@ -21,20 +20,10 @@ export function FundraiserDetailPage() {
 
 function FundraiserDetail({ id }: { id: string }) {
   const { siteMode } = useSiteMode()
-  const { pathname } = useLocation()
   const page = useAsync(() => api.publicFundraiser(id), [id])
   const { data, loading, errorStatus, reload } = page
   useRefresh(page)
-  const pageTitle = data?.event.title
-
-  useEffect(() => {
-    if (!pageTitle) return
-    const nextTitle = `${pageTitle} | ${SITE_NAME}`
-    document.title = nextTitle
-    for (const selector of ['meta[name="title"]', 'meta[property="og:title"]', 'meta[name="twitter:title"]']) {
-      document.head.querySelector<HTMLMetaElement>(selector)?.setAttribute('content', nextTitle)
-    }
-  }, [pageTitle, pathname])
+  usePageTitle(data?.event.title)
 
   const slug = data?.campaign.slug || siteMode.hostCampaign?.slug
   const back = { to: slug ? `/host-year/${encodeURIComponent(slug)}` : '/host-year', label: 'All fundraisers' }

@@ -6,6 +6,7 @@ import { api } from '../../lib/api'
 import { useAsync } from '../../lib/hooks'
 import { givingHref, givingUnchecked, ownTournament } from '../../lib/openNow'
 import { pagePhoto } from '../../lib/photos'
+import { tournamentPhase } from '../../lib/season'
 import { groupSponsorsByTier, SPONSOR_TIER_OPTIONS } from '../../lib/sponsors'
 import type { Sponsor } from '../../lib/types'
 import { safeHttpsHref } from '../../lib/urls'
@@ -22,6 +23,8 @@ export function SponsorsPage() {
   const open = Boolean(givingHref(siteMode.hostCampaign, season))
   // When we can't tell, say that. "Isn't open" would be a guess.
   const unchecked = siteModeResolved === false || givingUnchecked(siteMode.hostCampaign, season)
+  const over = siteMode.mode === 'tournament_recap' || tournamentPhase(siteMode.tournament) === 'after'
+  const comeAlong = siteMode.sections.fundraisers && !over
   const host = siteMode.hostCampaign?.hostClass?.displayName || data?.tournament?.hostClassLabel
 
   return (
@@ -35,8 +38,8 @@ export function SponsorsPage() {
           <div className="not-yet">
             <div>
               <h2 className="fd-h2">{unchecked ? 'We couldn’t check if sponsoring is open' : 'Sponsoring isn’t open right now'}</h2>
-              <p className="fd-lead">{siteMode.sections.fundraisers ? `You can still help the ${host || 'host class'} by coming to a fundraiser.` : unchecked ? 'Try again in a minute.' : 'This page will say so when it opens.'}</p>
-              {siteMode.sections.fundraisers && <div className="fd-actions"><Link className="fd-btn" to="/host-year">See the fundraisers</Link></div>}
+              <p className="fd-lead">{comeAlong ? `You can still help the ${host || 'host class'} by coming to a fundraiser.` : unchecked ? 'Try again in a minute.' : 'This page will say so when it opens.'}</p>
+              {comeAlong && <div className="fd-actions"><Link className="fd-btn" to="/host-year">See the fundraisers</Link></div>}
             </div>
             {rim && <Photo url={rim.url} ratio="4 / 3" sizes="(min-width: 900px) 46vw, 92vw" credit={rim.credit} />}
           </div>

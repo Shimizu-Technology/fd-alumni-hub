@@ -6,7 +6,7 @@ import { IconArrowRight } from '../../components/Icons'
 import { GameRow } from '../../components/public/Games'
 import { Band, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { PhotoWall } from '../../components/public/PhotoWall'
-import { HeadlineNote, StoryList } from '../../components/public/Stories'
+import { StoryList } from '../../components/public/Stories'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { namesClass, pressStories } from '../../lib/articles'
@@ -17,6 +17,7 @@ import { canonicalClassKey, classDisplayLabel, classKeyFromRoute } from '../../l
 import { useAsync } from '../../lib/hooks'
 import { classPhotos, wallPhotos } from '../../lib/photos'
 import { tournamentPhase } from '../../lib/season'
+import { usePageTitle } from '../../lib/usePageTitle'
 import type { Team } from '../../lib/types'
 
 const firstScores = 8
@@ -34,6 +35,8 @@ export function ClassProfilePage() {
   // Teams also go by names: MMX is 2010 and AD7 is 1987. The server knows them; a plain year needs no wait.
   const resolved = canonicalClassKey(data?.classProfile?.classKey)
   const key = resolved || (/^(\d{4}|\d{2})([-/](\d{4}|\d{2}))*$/.test(classKey) ? classKeyFromRoute(classKey) : '')
+  // A name such as MMX or 12 Pack says which class it is only after the server answers.
+  usePageTitle(key ? classDisplayLabel(key) : loading ? null : errorStatus === 404 ? 'Class not found' : 'Class archive')
   const parts = key.split('/').filter((part) => /^\d{2}$/.test(part))
   const years = parts.flatMap((part) => graduationYearForClassKey(part) ?? [])
   const records = useMemo(() => {
@@ -114,7 +117,7 @@ export function ClassProfilePage() {
         </Band>
       )}
       {Boolean(data?.teams.some((team) => !isPlaceholderTeam(team))) && <Band tone="paint" title="Teams"><TeamYears teams={data!.teams} /></Band>}
-      {stories.length > 0 && <Band tone="wall" title="Stories"><HeadlineNote /><StoryList articles={stories} step={5} showYear /></Band>}
+      {stories.length > 0 && <Band tone="wall" title="Stories"><StoryList articles={stories} step={5} showYear /></Band>}
       {nothing && (
         <Band tone="paint" tight>
           <p className="fd-lead">No scores are on file for the {name} yet. The archive goes back to 1985 and is still being filled in.</p>

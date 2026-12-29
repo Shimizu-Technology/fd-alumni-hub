@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Band, Empty, Loading, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { SelectField } from '../../components/public/SelectField'
-import { HeadlineNote, StoryList } from '../../components/public/Stories'
+import { StoryList } from '../../components/public/Stories'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { pressStories } from '../../lib/articles'
@@ -31,7 +31,7 @@ export function NewsPage() {
         {error && !data ? <Trouble title="Stories didn’t load" onRetry={reload} />
           : loading && !data ? <Loading label="Loading stories" />
           : !articles.length ? <Empty title={year ? `No stories from ${year} yet` : 'No stories yet'}>Links to coverage show up here as they’re added.</Empty>
-          : <><HeadlineNote /><StoryList key={year ?? 'all'} articles={articles} step={12} showYear /></>}
+          : <StoryList key={year ?? 'all'} articles={articles} step={12} showYear />}
       </Band>
     </>
   )

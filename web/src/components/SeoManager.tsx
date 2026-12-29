@@ -81,7 +81,9 @@ const routeSeo: Record<string, SeoRoute> = {
 
 /** "/classes/06" is the Class of 2006. */
 function classTitle(pathname: string) {
-  const key = classKeyFromRoute(pathname.split('/').filter(Boolean)[1])
+  let name = pathname.split('/').filter(Boolean)[1]
+  try { name = decodeURIComponent(name) } catch { /* keep it as typed */ }
+  const key = classKeyFromRoute(name)
   return key ? classDisplayLabel(key) : 'Class'
 }
 

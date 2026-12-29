@@ -37,6 +37,8 @@ describe('SeoManager', () => {
 
   it('names the class in a class page title', () => {
     expect(seoForPath('/classes/06').title).toBe('Class of 2006 | FD Alumni Basketball')
+    expect(seoForPath('/classes/12%20Pack').title).not.toContain('20 |')
+    expect(() => seoForPath('/classes/50%')).not.toThrow()
     expect(seoForPath('/history/2024').title).toBe('2024 tournament | FD Alumni Basketball')
   })
 

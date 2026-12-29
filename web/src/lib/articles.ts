@@ -21,10 +21,28 @@ const storyDates: Record<string, string> = {
   'https://www.guampdn.com/sports/top-10-sports-stories-of-2025-geckos-football-gets-1/article_0b1e68aa-8654-470a-8e12-a44274c6561d.html': '2025-12-29T17:30:00+10:00',
 }
 
+/** These were reworded when they were imported. This is each paper's own headline. */
+const ownHeadlines: Record<string, string> = {
+  'https://www.guamsportsnetwork.com/2023/class-of-2013-kings-of-friarfest/': 'CLASS OF 2013 KINGS OF FRIARFEST',
+  'https://www.guamsportsnetwork.com/2019/2006-captures-seventh-fd-alumni-title/': '2006 CAPTURES SEVENTH FD ALUMNI TITLE',
+  'https://www.guamsportsnetwork.com/2015/2013-wins-first-ever-fd-alumni-tourney/': '2013 WINS FIRST EVER FD ALUMNI TOURNEY',
+  'https://www.guamsportsnetwork.com/2014/2004-wins-coveted-fd-alumni-title/': '2004 WINS COVETED FD ALUMNI TITLE',
+  'https://www.guamsportsnetwork.com/2018/live-video-fd-alumni-tournament-finals/': '2002/04 REPEAT AS FD ALUMNI CHAMPIONS',
+  'https://www.guamsportsnetwork.com/2022/02-04-reclaims-fd-alumni-hoops-reign/': '’02/’04 RECLAIMS FD ALUMNI HOOPS REIGN',
+  'https://www.guamsportsnetwork.com/2013/fd-06-on-tetravalent-streak/': 'FD ’06 ON TETRAVALENT STREAK',
+  'https://www.guampdn.com/sports/top-10-sports-stories-of-2025-geckos-football-gets-1/article_0b1e68aa-8654-470a-8e12-a44274c6561d.html': 'Top 10 sports stories of 2025: Geckos football gets #1',
+  'https://www.guamsportsnetwork.com/2025/02-04-captures-4th-fd-alumni-crown/': '’02/’04 CAPTURES 4TH FD ALUMNI CROWN',
+  'https://www.postguam.com/sports/local/99-97-downs-02-44-35-95-set-to-challenge-99-97-for-title/article_d0c41798-5f84-5448-97d0-5d8c7aa60330.html': '’99/’97 downs ’02, 44-35: ’95 set to challenge ’99/’97 for title',
+  'https://www.guamsportsnetwork.com/2012/06-three-peat-champs/': '’06 THREE-PEAT CHAMPS',
+  'https://www.guamsportsnetwork.com/2012/history-of-the-fd-alumni-basketball-tournament/': 'HISTORY OF THE FD ALUMNI TOURNAMENT',
+  'https://www.guamsportsnetwork.com/2021/2006-brings-in-eighth-alumni-title-in-big-way/': '2006 BRINGS IN EIGHTH ALUMNI TITLE IN BIG WAY',
+  'https://www.guamsportsnetwork.com/2017/estella-hits-game-winner-give-0204-fd-alumni-title/': 'ESTELLA HITS GAME WINNER TO GIVE 02/04 FD ALUMNI TITLE',
+}
+
 export function pressStories(articles?: Article[] | null) {
   return (articles || [])
     .filter((article) => !isTicketListing(article) && !deadStories.has(article.url))
-    .map((article) => (storyDates[article.url] ? { ...article, publishedAt: storyDates[article.url] } : article))
+    .map((article) => ({ ...article, title: ownHeadlines[article.url] || article.title, publishedAt: storyDates[article.url] || article.publishedAt }))
 }
 
 const twoDigits = (value: string) => value.slice(-2).padStart(2, '0')

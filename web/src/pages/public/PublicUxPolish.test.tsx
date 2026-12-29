@@ -137,6 +137,16 @@ describe('Public UX polish pages', () => {
     expect(screen.queryByRole('list', { name: 'Sponsor levels' })).toBeNull()
   })
 
+  it('doesn’t send people to fundraisers once the tournament is over', async () => {
+    openGiving(null)
+    const now = siteModeContext.useSiteMode()
+    vi.mocked(siteModeContext.useSiteMode).mockReturnValue({ ...now, siteMode: { ...now.siteMode, mode: 'tournament_recap' } })
+    vi.spyOn(api, 'publicSponsors').mockResolvedValue({ tournament: null, sponsors: [] })
+    render(<MemoryRouter><SponsorsPage /></MemoryRouter>)
+    expect(await screen.findByText('This page will say so when it opens.')).toBeInTheDocument()
+    expect(screen.queryByText(/fundraiser/i)).toBeNull()
+  })
+
   it('doesn’t ask for sponsors, or say it’s closed, when it can’t check', async () => {
     openGiving('https://give.example.com')
     vi.mocked(siteModeContext.useSiteMode).mockReturnValue({ ...siteModeContext.useSiteMode(), siteModeStale: true })

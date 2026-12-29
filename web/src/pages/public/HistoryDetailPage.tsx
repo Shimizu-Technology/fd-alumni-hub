@@ -6,7 +6,7 @@ import { GameRow } from '../../components/public/Games'
 import { Band, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { Photo } from '../../components/public/Photo'
 import { PhotoWall } from '../../components/public/PhotoWall'
-import { HeadlineNote, StoryList } from '../../components/public/Stories'
+import { StoryList } from '../../components/public/Stories'
 import { SponsorLogos } from './SponsorsPage'
 import { poolProgress, StandingsTable } from './StandingsPage'
 import { api } from '../../lib/api'
@@ -118,7 +118,7 @@ export function HistoryDetailPage() {
         <Band tone="night" tight>
           <h2 className="sr-only">Champions</h2>
           <div className="year-champions">
-            {champions.map((record) => <ChampionCard key={record.id} record={record} articles={archive?.articles || []} videos={videos} />)}
+            {champions.map((record) => <ChampionCard key={record.id} record={record} articles={stories} videos={videos} />)}
           </div>
         </Band>
       )}
@@ -154,7 +154,7 @@ export function HistoryDetailPage() {
       {videos.length > 0 && <Band tone={!played.length && (wall.length > 0 || !games.length) ? 'paint' : 'night'} title="Video"><VideoCards videos={videos} /></Band>}
 
       {stories.length > 0 && (
-        <Band tone="wall" title="Stories"><HeadlineNote /><StoryList articles={stories} step={6} without={cover?.imageUrl} /></Band>
+        <Band tone="wall" title="Stories"><StoryList articles={stories} step={6} without={cover?.imageUrl} /></Band>
       )}
 
       {Boolean(archive?.sponsors.length) && <Band tone="paint" title="Sponsors"><SponsorLogos sponsors={archive!.sponsors} /></Band>}

@@ -58,6 +58,7 @@ describe('softenShoutedTitle', () => {
     expect(softenShoutedTitle("YOUTH PREVAILS: '25 SNAGS FIRST ALUMNI CROWN")).toBe("Youth Prevails: '25 Snags First Alumni Crown")
     expect(softenShoutedTitle('FD ALUMNI TOURNAMENT TIPS OFF')).toBe('FD Alumni Tournament Tips Off')
     expect(softenShoutedTitle("CLASS OF '91 MAKES FD ALUMNI HOOPS HISTORY")).toBe("Class of '91 Makes FD Alumni Hoops History")
+    expect(softenShoutedTitle('’02/’04 CAPTURES 4TH FD ALUMNI CROWN')).toBe('’02/’04 Captures 4th FD Alumni Crown')
     expect(softenShoutedTitle('SAN JOSÉ WINS TITLE')).toBe('San José Wins Title')
     expect(softenShoutedTitle('FD Basketball Night of Champions')).toBe('FD Basketball Night of Champions')
   })
@@ -69,6 +70,12 @@ describe('stories', () => {
   it('leaves old ticket listings out of the news', () => {
     const listing = story('Season Pass', 2026, null, 'https://events.guamtime.net/event/season-pass')
     expect(pressStories([listing, story('A win', 2026)]).map(({ title }) => title)).toEqual(['A win'])
+  })
+
+  it('shows the paper’s own headline, not the reworded one', () => {
+    const [shown] = pressStories([{ ...story('FD Alumni Tournament finals broadcast', 2018), url: 'https://www.guamsportsnetwork.com/2018/live-video-fd-alumni-tournament-finals/' } as Article])
+    expect(shown.title).toBe('2002/04 REPEAT AS FD ALUMNI CHAMPIONS')
+    expect(namesClass(shown, '04', 2004)).toBe(true)
   })
 
   it('knows when a story names a class', () => {

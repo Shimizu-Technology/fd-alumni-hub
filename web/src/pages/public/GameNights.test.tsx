@@ -163,6 +163,7 @@ it.each([['MMX', '10', 'Class of 2010'], ['AD7', '87', 'Class of 1987'], ['430-5
   openClass(`/classes/${link}`, { classProfile: { classKey } })
   expect(screen.queryByText('Class not found')).toBeNull()
   expect(await screen.findByRole('heading', { name, level: 1 })).toBeInTheDocument()
+  expect(document.title).toBe(`${name} | FD Alumni Basketball`)
 })
 
 it('only says a class isn’t there when the server says so', async () => {
