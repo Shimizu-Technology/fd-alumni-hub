@@ -12,7 +12,7 @@ export function teamName(team?: Pick<TeamSummary, 'displayName'> | null, fallbac
   if (!name || /^tb[ad]$/i.test(name)) return fallback
   const winner = /^W([MGP])P(\d+)$/i.exec(name)
   if (winner) return `Winner, ${DIVISION_BY_LETTER[winner[1].toUpperCase()]} game ${winner[2]}`
-  if (/^winner of .+ and .+$/i.test(name)) return name
+  if (/^winner of .+ (?:and|vs) .+$/i.test(name)) return name
   const slot = /^(winner|loser)(?:\s+of)?\s+(?:([MGP])?(QF|SF)(\d+)|(.+))$/i.exec(name)
   if (slot) {
     const who = slot[1][0].toUpperCase() + slot[1].slice(1).toLowerCase()

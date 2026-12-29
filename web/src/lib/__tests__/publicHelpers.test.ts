@@ -118,7 +118,7 @@ describe('organizer shorthand', () => {
 
   it('writes player notes as sentences', () => {
     expect(tidyFeat('Luis Cruz (11 pts), Patrick Lujan (two 3PM); first class to win all 3 divisions & in 4 decades'))
-      .toBe('Luis Cruz (11 points), Patrick Lujan (two threes). First class to win all three divisions, with titles in four decades')
+      .toBe('Luis Cruz (11 points), Patrick Lujan (two threes). First class to win all three divisions and to win in four decades')
   })
 
   it('spells out box-score shorthand', () => {

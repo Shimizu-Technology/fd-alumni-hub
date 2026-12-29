@@ -38,7 +38,7 @@ export function StoryList({ articles, step = 12, showYear = false, without }: {
               <span className="story-copy">
                 <strong>{softenShoutedTitle(article.title)}</strong>
                 {excerpt && <span>{excerpt}</span>}
-                <small>{[sourceName(article.source), when].filter(Boolean).join(' · ')}{href && <>&nbsp;<IconExternal size={15} /></>}</small>
+                <small>{sourceName(article.source)}{sourceName(article.source) && when && ' · '}<span className="story-when">{when}{href && <>&nbsp;<IconExternal size={15} /></>}</span></small>
               </span>
               {pictured.has(article.id) && <Photo className="story-photo" url={article.imageUrl} alt="" ratio="4 / 3" sizes="(min-width: 900px) 12rem, 7rem" />}
             </>

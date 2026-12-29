@@ -55,7 +55,7 @@ it('follows the organizers’ links between games, and guesses nothing without t
 
   const [first] = inBracketOrder([{ round: 'quarterfinal', label: 'Quarterfinals', games: [bottom, top] }, { round: 'semifinal', label: 'Semifinals', games: [open] }])
   expect(first.games.map(({ id }) => id)).toEqual(['q1', 'q2'])
-  expect(named(open, [bottom, top])).toMatchObject({ awayTeam: { displayName: 'Winner of 2024 and 2021' }, homeTeam: { displayName: 'Winner of 2006 and 2016' } })
+  expect(named(open, [bottom, top])).toMatchObject({ awayTeam: { displayName: 'Winner of 2024 vs 2021' }, homeTeam: { displayName: 'Winner of 2006 vs 2016' } })
 
   const unlinked = named(open, [quarter('q1', '2024', '2021'), quarter('q2', '2006', '2016')])
   expect(unlinked.homeTeam).toBeUndefined()

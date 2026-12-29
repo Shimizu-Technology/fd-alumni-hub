@@ -785,8 +785,8 @@ body:has(.site-shell) { background: #fff; }
 }
 .game-extra strong { color: var(--ink); }
 :is(.fd-band--floor, .fd-band--night) .game-extra strong { color: #fff; }
-.standings--unranked :is(th, td):first-child { width: auto; color: inherit; }
-.standings--unranked th:nth-child(2) { text-align: right; }
 /* Up to four flyers go one to a row on a phone, so their small print can be read. */
 .photo-wall--whole { align-items: start; gap: 1rem; }
 @media (max-width: 599px) { .photo-wall--few { grid-template-columns: 1fr; margin-inline: 0 !important; } }
+/* The date and its arrow stay on one line together. */
+.story-when { white-space: nowrap; }

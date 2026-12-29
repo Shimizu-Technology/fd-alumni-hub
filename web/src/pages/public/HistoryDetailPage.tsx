@@ -93,10 +93,10 @@ export function HistoryDetailPage() {
   const cover = yearCover(uniquePhotos)
   // The page already opens on the cover, so the wall below shows the others.
   const wall = uniquePhotos.length > 1 ? uniquePhotos.filter((photo) => photo !== cover) : uniquePhotos
-  // A table of zeros says nothing, so a division needs at least one result.
-  const played = (archive?.standings || []).filter((row, _, all) => all.some((other) => other.team.division === row.team.division && other.wins + other.losses > 0))
-  const { scoredPoolGames: scoredPool = 0, totalPoolGames: totalPool = 0 } = archive?.coverage || {}
-  const partial = scoredPool < totalPool
+  // A table built from some of the scores contradicts the games listed above it, so only a complete one shows.
+  const { scoredPoolGames: scoredPool = 0 } = archive?.coverage || {}
+  const poolGames = games.filter((game) => game.phase === 'pool')
+  const played = poolGames.length > 0 && scoredPool === poolGames.length && poolGames.every(hasResult) ? archive?.standings || [] : []
   const stories = pressStories(archive?.articles)
   const videos = (archive?.media || []).filter((asset) => asset.mediaType === 'video')
   const empty = archive && !games.length && !archive.articles.length && !archive.media.length
@@ -143,8 +143,8 @@ export function HistoryDetailPage() {
       )}
 
       {played.length > 0 && (
-        <Band tone="paint" title={partial ? 'Pool results on record' : 'Pool standings'} lead={partial ? `Counted from the ${scoredPool} of ${totalPool} pool games that have scores, so these aren’t final standings.` : undefined}>
-          <StandingsGroups standings={partial ? played.filter((row) => row.wins + row.losses > 0) : played} ranked={!partial} />
+        <Band tone="paint" title="Pool standings">
+          <StandingsGroups standings={played} />
         </Band>
       )}
 
@@ -249,13 +249,13 @@ function ChampionCard({ record, articles, videos }: { record: TournamentChampion
   )
 }
 
-function StandingsGroups({ standings, ranked }: { standings: Parameters<typeof StandingsTable>[0]['standings']; ranked: boolean }) {
+function StandingsGroups({ standings }: { standings: Parameters<typeof StandingsTable>[0]['standings'] }) {
   const divisions = [...new Set(standings.map((standing) => standing.team.division || ''))]
   return (
     <div className="standings-groups">
       {divisions.map((division) => {
         const rows = standings.filter((standing) => (standing.team.division || '') === division)
-        return <section key={division || 'all'}><h3 className="fd-h3">{division || 'All teams'}</h3><StandingsTable standings={rows} label={`${division || 'Pool'} standings`} limit={8} ranked={ranked} /></section>
+        return <section key={division || 'all'}><h3 className="fd-h3">{division || 'All teams'}</h3><StandingsTable standings={rows} label={`${division || 'Pool'} standings`} limit={8} /></section>
       })}
     </div>
   )

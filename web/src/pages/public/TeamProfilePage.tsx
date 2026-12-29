@@ -9,6 +9,7 @@ import { sortedClassCohorts } from '../../lib/classes'
 import { gameView, hasResult, teamName } from '../../lib/gameView'
 import { classRouteKey } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
+import type { Game } from '../../lib/types'
 
 export function TeamProfilePage() {
   const { teamId = '' } = useParams()
@@ -44,15 +45,14 @@ export function TeamProfilePage() {
   const played = byTime.filter((game) => !ahead.includes(game) && !live.includes(game)).reverse()
   const scored = played.filter(hasResult)
   const unscored = played.filter((game) => !hasResult(game))
-  // Records come from the standings only, so a half-filled archive never invents one.
-  const record = standing && standing.wins + standing.losses > 0 ? `${count(standing.wins, 'win', 'wins')}, ${count(standing.losses, 'loss', 'losses')} in pool play` : null
+  const record = poolRecord(team.id, games, standing)
 
   return (
     <>
       <PageTop
         title={/^\d/.test(name) ? `Team ${name}` : name}
         back={{ to: `/history/${tournament.year}`, label: `${tournament.year} tournament` }}
-        lead={[team.division && `${team.division} division`, record].filter(Boolean).join('. ') || undefined}
+        lead={[teamDivision(team.division, games), record].filter(Boolean).join('. ') || undefined}
       >
         {cohorts.length > 0 && (
           <p className="class-links">{cohorts.map((cohort) => <Link key={cohort.key} className="fd-link" to={`/classes/${classRouteKey(cohort.key)}`}>{cohort.displayName}</Link>)}</p>
@@ -79,6 +79,25 @@ export function TeamProfilePage() {
       {stories.length > 0 && <Band tone="wall" title="Stories"><StoryList articles={stories} step={5} /></Band>}
     </>
   )
+}
+
+/** The standings leave some pool games out, so the record only shows when it agrees with the games listed below it. */
+function poolRecord(teamId: string, games: Game[], standing?: { wins: number; losses: number } | null) {
+  if (!standing || standing.wins + standing.losses === 0) return null
+  const pool = games.filter((game) => game.phase === 'pool').map((game) => ({ game, view: gameView(game) }))
+  if (pool.some(({ view }) => view.tone === 'quiet')) return null
+  const decided = pool.filter(({ view }) => view.winner)
+  const wins = decided.filter(({ game, view }) => (view.winner === 'home' ? game.homeTeamId : game.awayTeamId) === teamId).length
+  if (wins !== standing.wins || decided.length - wins !== standing.losses) return null
+  return `${count(wins, 'win', 'wins')}, ${count(standing.losses, 'loss', 'losses')} in pool play`
+}
+
+/** In 2025 the oldest teams played Gold pool games, then had Platinum playoffs of their own. */
+function teamDivision(division: string | null | undefined, games: Game[]) {
+  if (!division) return null
+  const pool = new Set(games.filter((game) => game.phase === 'pool' && game.division).map((game) => game.division))
+  const [other] = pool
+  return pool.size === 1 && other !== division ? `${other} pool play, ${division} playoffs` : `${division} division`
 }
 
 function count(value: number, one: string, many: string) {

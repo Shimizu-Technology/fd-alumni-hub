@@ -5,11 +5,11 @@ import { Led } from './Led'
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
 /** First night, year, last night, on the gym scoreboard. */
-export function DateBoard({ tournament }: { tournament: Tournament | null }) {
+export function DateBoard({ tournament, failed = false }: { tournament: Tournament | null; failed?: boolean }) {
   const start = dayParts(tournament?.startDate)
   const end = dayParts(tournament?.endDate)
   if (!tournament || !start || !end) {
-    return <p className="hero-dates"><strong>{tournament ? formatTournamentWindow(tournament) : 'Dates to be announced'}</strong></p>
+    return <p className="hero-dates"><strong>{tournament ? formatTournamentWindow(tournament) : failed ? 'Dates didn’t load' : 'Dates to be announced'}</strong></p>
   }
   return (
     <p className="date-board">

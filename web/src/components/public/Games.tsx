@@ -87,7 +87,10 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
   // Looking back, the day is enough. On the night, the time is.
   const played = !showDate && (view.tone === 'final' || view.tone === 'live' || view.tone === 'off' || view.tone === 'quiet') && !game.dateOnly ? formatGuamTime(game.startTime) : null
   const leaders = game.topPerformers || []
-  const note = publicStatusNote(game.statusNote)
+  // "Final, overtime" already says what this note would.
+  const said = /overtime/i.test(view.label) ? /^overtime championship win\.?$/i : null
+  const statusNote = publicStatusNote(game.statusNote)
+  const note = statusNote && said?.test(statusNote) ? null : statusNote
   const decided = game.status === 'final' && game.officialWinnerTeamId ? gameResultLabel(game) : null
 
   return (
@@ -95,7 +98,7 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
       {Heading && <Heading className="sr-only">{teamName(game.awayTeam)} at {teamName(game.homeTeam)}</Heading>}
       <div className="game-when">
         <strong className={`game-state game-state--${view.tone}`}>{view.label}</strong>
-        {(showDate || played) && <span>{[showDate && shortDay(game.startTime, showDate === 'year'), played].filter(Boolean).join(', ')}</span>}
+        {(showDate || played) && <span>{[showDate && shortDay(game, showDate === 'year'), played].filter(Boolean).join(', ')}</span>}
         {stage && <span>{stage}</span>}
         {venue && <span>{venue}</span>}
       </div>
@@ -110,7 +113,7 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
       {(decided || leaders.length > 0 || note || tickets || stream || boxScore) && (
         <div className="game-extra">
           {decided && <span>{decided}</span>}
-          {leaders.length > 0 && <span><strong>In this game:</strong> {plainStats(leaders.join(', '))}</span>}
+          {leaders.length > 0 && <span><strong>In this game:</strong> {plainStats(leaders.join(leaders.some((line) => line.includes(',')) ? '; ' : ', '))}</span>}
           {note && <span>{note}</span>}
           <GameBoxScoreButton game={game} />
           {stream && <Out href={stream}>{over ? 'Watch the replay' : 'Watch'}</Out>}
@@ -122,8 +125,12 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
   )
 }
 
+/** GSPN printed these scores as "Weekend results" without a day for each game, so the archive's date is only the Saturday. */
+const weekendResults = new Set(['2023-07-15'])
+
 /** "July 30" this year, "July 30, 2021" for any other or when the year is asked for. */
-function shortDay(startTime: string, withYear = false) {
+function shortDay({ startTime, dateOnly }: Pick<Game, 'startTime' | 'dateOnly'>, withYear = false) {
+  if (dateOnly && weekendResults.has(startTime.slice(0, 10))) return `Weekend of ${formatGuamDate(startTime, { month: 'long' })}`
   const year = formatGuamDate(startTime, { month: undefined, day: undefined, year: 'numeric' })
   const day = guamDayLabel(startTime).replace(/^[^,]+,\s*/, '')
   return (!withYear && year === String(new Date().getFullYear())) || day.includes(year) ? day : `${day}, ${year}`

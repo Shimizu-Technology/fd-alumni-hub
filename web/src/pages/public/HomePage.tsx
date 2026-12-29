@@ -109,7 +109,7 @@ export function HomePage() {
       ) : mode === 'tournament_recap' ? (
         <RecapHero siteMode={siteMode} tournament={tournament} champion={recapChampions.find((record) => record.primary) || recapChampions[0]} imageUrl={safeHttpsHref(campaign?.heroImageUrl)} />
       ) : (
-        <SeasonOpening siteMode={siteMode} tournament={tournament} open={openNow(data?.hostYear?.events || [], campaign?.donationUrl)} hostName={hostClass?.displayName} hasFundraisers={Boolean(data?.hostYear?.events.some((event) => !fundraiserOver(event)))} dateNote={campaign?.countdownLabel || hostCampaign?.countdownLabel} imageUrl={safeHttpsHref(campaign?.heroImageUrl)} />
+        <SeasonOpening siteMode={siteMode} tournament={tournament} failed={Boolean(error && !data)} open={openNow(data?.hostYear?.events || [], campaign?.donationUrl)} hostName={hostClass?.displayName} hasFundraisers={Boolean(data?.hostYear?.events.some((event) => !fundraiserOver(event)))} dateNote={campaign?.countdownLabel || hostCampaign?.countdownLabel} imageUrl={safeHttpsHref(campaign?.heroImageUrl)} />
       )}
 
       {error && data && <StaleNote onRetry={reload}>This page couldn’t refresh. You’re seeing the last copy.</StaleNote>}
@@ -199,7 +199,7 @@ export function openNow(events: PublicCampaignEvent[], donationUrl?: string | nu
   return donate ? { href: donate, label: 'Give online', note: null } : null
 }
 
-function SeasonOpening({ siteMode, tournament, open, hostName, hasFundraisers, dateNote, imageUrl }: { hasFundraisers: boolean; siteMode: SiteMode; tournament: Tournament | null; open: OpenNow | null; hostName?: string; dateNote?: string | null; imageUrl: string | null }) {
+function SeasonOpening({ siteMode, tournament, failed, open, hostName, hasFundraisers, dateNote, imageUrl }: { hasFundraisers: boolean; failed: boolean; siteMode: SiteMode; tournament: Tournament | null; open: OpenNow | null; hostName?: string; dateNote?: string | null; imageUrl: string | null }) {
   const { sections, mode } = siteMode
   const phase = tournamentPhase(tournament)
   const tentative = phase === 'before' && (isTentativeDateText(dateNote) || isTentativeDateText(tournament?.name))
@@ -213,7 +213,7 @@ function SeasonOpening({ siteMode, tournament, open, hostName, hasFundraisers, d
       imageUrl={imageUrl}
       facts={(
         <>
-          <DateBoard tournament={tournament} />
+          <DateBoard tournament={tournament} failed={failed} />
           {tournament?.startDate && tournament.endDate && (
             <p className="home-hero-note">
               {longTournamentWindow(tournament)}. {tentative ? 'Tentative until FDMSAA sets the final dates.' : countdown && `${countdown}.`}

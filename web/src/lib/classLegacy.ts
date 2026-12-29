@@ -101,13 +101,13 @@ function sideYears(side: TournamentChampion[]) {
     .map(({ name, years }) => `${name} ${listed(years)}`)
 }
 
-/** "Gold began in 2018 and Platinum in 2026", from the first record of each. */
+/** When each division's titles start on record. A division can be older than its first recorded champion: Platinum had 2025 playoffs. */
 export function divisionsBegan(records: TournamentChampion[]) {
   const first = (['gold', 'platinum'] as const).flatMap((bracket) => {
     const years = records.filter((record) => record.bracket === bracket && !record.primary).map((record) => record.year)
     return years.length ? [{ name: bracketName({ bracket }), year: Math.min(...years) }] : []
   })
-  return first.length ? `${first.map(({ name, year }, index) => `${name} ${index ? '' : 'began '}in ${year}`).join(' and ')}.` : null
+  return first.length ? `On record, ${first.map(({ name, year }, index) => `${name} ${index ? '' : 'titles start '}in ${year}`).join(' and ')}.` : null
 }
 
 export function titleRule() {
@@ -171,7 +171,7 @@ export function shortClass(label?: string | null) {
 
 /** Player notes are typed in shorthand. "4 3PM; first class to…" reads as "4 threes. First class to…". */
 export function tidyFeat(note?: string | null) {
-  return plainStats(note || '').replace(/\ball 3 divisions & in 4 decades\b/, 'all three divisions, with titles in four decades').replace(/\s&\s/g, ' and ')
+  return plainStats(note || '').replace(/\ball 3 divisions & in 4 decades\b/, 'all three divisions and to win in four decades').replace(/\s&\s/g, ' and ')
     .split(/;\s*/).map((part) => part.trim()).filter(Boolean)
     .map((part, index) => (index ? part[0].toUpperCase() + part.slice(1) : part)).join('. ')
 }

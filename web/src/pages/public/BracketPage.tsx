@@ -110,7 +110,7 @@ export function named(game: Game, before: Game[] = []): Game {
   const waiting = (side: 'home' | 'away') => {
     const feeder = before.find((past) => past.nextGameId === game.id && past.nextGameSlot === side)
     if (!feeder || isPlaceholderTeam(feeder.homeTeam) || isPlaceholderTeam(feeder.awayTeam)) return undefined
-    return { displayName: `Winner of ${teamName(feeder.awayTeam)} and ${teamName(feeder.homeTeam)}` } as Game['homeTeam']
+    return { displayName: `Winner of ${teamName(feeder.awayTeam)} vs ${teamName(feeder.homeTeam)}` } as Game['homeTeam']
   }
   return { ...game, homeTeam: game.homeTeam || waiting('home'), awayTeam: game.awayTeam || waiting('away') }
 }
