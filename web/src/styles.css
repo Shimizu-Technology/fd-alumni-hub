@@ -3619,7 +3619,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
     grid-template-columns: minmax(0, 1fr);
     gap: .5rem;
     border-top: 1px solid var(--line);
-    padding: .75rem 0 calc(.5rem + env(safe-area-inset-bottom, 0px));
+    padding: .75rem 0 .5rem;
   }
   .admin-shell .game-day-page .night-editor-actions .btn {
     width: 100%;
