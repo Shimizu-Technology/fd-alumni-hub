@@ -62,7 +62,7 @@ button, input, select, textarea { font: inherit; }
 img { max-width: 100%; display: block; }
 h1, h2, h3, .brand strong, .btn, .stat-card strong { font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif; }
 
-.site-shell { position: relative; min-height: 100vh; display: flex; flex-direction: column; background: radial-gradient(circle at 7% 7rem, rgba(200,155,60,.2), transparent 18rem), linear-gradient(180deg, var(--fd-maroon-900) 0, var(--fd-maroon-800) 22rem, var(--paper) 22rem, var(--paper) 100%); }
+.site-shell { position: relative; display: flex; flex-direction: column; background: radial-gradient(circle at 7% 7rem, rgba(200,155,60,.2), transparent 18rem), linear-gradient(180deg, var(--fd-maroon-900) 0, var(--fd-maroon-800) 22rem, var(--paper) 22rem, var(--paper) 100%); }
 .site-shell::before { content: ""; position: fixed; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(255,255,255,.05), transparent 16rem); }
 .site-header { position: sticky; top: 0; z-index: 20; display: grid; grid-template-columns: minmax(15rem, auto) minmax(0, 1fr); align-items: center; gap: clamp(.65rem, 1.4vw, 1.1rem); padding: .75rem clamp(1rem, 4vw, 3rem); background: rgba(66, 16, 31, .97); backdrop-filter: blur(18px); border-bottom: 1px solid rgba(255, 255, 255, .12); color: #fff; }
 .brand, .admin-brand { display: inline-flex; align-items: center; gap: .75rem; font-weight: 800; }
@@ -92,7 +92,14 @@ h1, h2, h3, .brand strong, .btn, .stat-card strong { font-family: "Plus Jakarta 
 .mobile-menu-panel a { min-height: 3rem; display: flex; align-items: center; gap: .45rem; padding: .85rem 1rem; border-radius: .95rem; font-weight: 900; color: var(--fd-maroon); }
 .mobile-menu-panel a.active { background: var(--fd-maroon-50); }
 .mobile-admin-link { margin-top: .15rem; border: 1px solid rgba(111,29,53,.16); background: var(--surface-strong); }
-.site-main { position: relative; z-index: 1; flex: 1; min-height: calc(100svh - 4rem); width: min(1160px, calc(100% - 2.5rem)); margin: 0 auto; padding: clamp(1.3rem, 3.4vw, 2.75rem) 0 clamp(2rem, 5vw, 4rem); color: var(--ink); }
+@media (hover: hover) and (pointer: fine) {
+  .site-shell { --public-min: calc(100svh - 4rem); }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-width: 960px) {
+  .site-shell { --public-min: 20rem; }
+}
+/* Leave room above the footer on short pages without following mobile browser bars. */
+.site-main { position: relative; z-index: 1; flex: 1; min-height: var(--public-min, clamp(32rem, 200vw - 11rem, 46rem)); width: min(1160px, calc(100% - 2.5rem)); margin: 0 auto; padding: clamp(1.3rem, 3.4vw, 2.75rem) 0 clamp(2rem, 5vw, 4rem); color: var(--ink); }
 .site-footer { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 1rem; padding: 2rem clamp(1rem, 4vw, 3rem); background: var(--fd-maroon-900); border-top: 1px solid rgba(255,255,255,.12); color: #fff; }
 .site-footer p { color: rgba(255,255,255,.72); margin: .35rem 0 0; max-width: 46rem; }
 .site-footer .site-credit { color: rgba(255,255,255,.58); font-size: .9rem; }
@@ -3612,7 +3619,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px
     grid-template-columns: minmax(0, 1fr);
     gap: .5rem;
     border-top: 1px solid var(--line);
-    padding: .75rem 0 calc(.5rem + env(safe-area-inset-bottom, 0px));
+    padding: .75rem 0 .5rem;
   }
   .admin-shell .game-day-page .night-editor-actions .btn {
     width: 100%;
