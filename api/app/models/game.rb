@@ -102,8 +102,7 @@ class Game < ApplicationRecord
     return false if special_division?
     return false if home_team.nil? || away_team.nil?
     return false if home_team.excluded_from_standings? || away_team.excluded_from_standings?
-    return false if home_team.division_id != away_team.division_id
-    return false if division_id.present? && division_id != home_team.division_id
+    return false if division_label_mismatch?
 
     true
   end
@@ -115,10 +114,24 @@ class Game < ApplicationRecord
     return "non_standings_division" if special_division?
     return "excluded_home_team" if home_team&.excluded_from_standings?
     return "excluded_away_team" if away_team&.excluded_from_standings?
-    return "cross_division" if home_team && away_team && home_team.division_id != away_team.division_id
-    return "division_mismatch" if division_id.present? && home_team && division_id != home_team.division_id
+    return "division_mismatch" if division_label_mismatch?
 
     nil
+  end
+
+  # Divisions whose tables a pool game counts in: each team's own division.
+  def standings_division_ids
+    [ home_team&.division_id, away_team&.division_id ].compact.uniq
+  end
+
+  # A pool game between divisions may carry either team's division. A label that
+  # matches neither team points to a data-entry error, so the game stays out
+  # until someone corrects it. Some games carry the label as text only.
+  def division_label_mismatch?
+    return standings_division_ids.exclude?(division_id) if division_id.present?
+
+    label = division.to_s.squish
+    label.present? && [ home_team, away_team ].compact.none? { |team| team.resolved_division.to_s.casecmp?(label) }
   end
 
   def result_placeholder?

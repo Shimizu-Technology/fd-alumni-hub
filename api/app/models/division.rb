@@ -62,6 +62,9 @@ class Division < ApplicationRecord
     timestamp = Time.current
     teams.update_all(division: name, updated_at: timestamp)
     games.update_all(division: name, updated_at: timestamp)
+    # Games that carry the old name as text only follow the rename, so they keep counting.
+    tournament.games.where(division_id: nil).where("lower(division) = lower(?)", name_before_last_save)
+      .update_all(division: name, updated_at: timestamp)
   end
 
   def recompute_standings_if_eligibility_changed

@@ -62,6 +62,22 @@ class PublicStandingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 1, body.dig("scoreCoverage", "totalPoolGames")
   end
 
+  test "a pool game between divisions shows in both division tables" do
+    @tournament.games.create!(home_team: @m1, away_team: @g1, division_record: @maroon, start_time: Time.zone.local(2027, 7, 4, 18, 0), status: "final", home_score: 48, away_score: 52, phase: "pool")
+    Standings::Recompute.call(@tournament)
+
+    get "/api/v1/public/standings", params: { year: 2027 }
+    assert_response :success
+    body = JSON.parse(response.body)
+    groups = body.fetch("divisionStandings").index_by { |group| group.dig("division", "name") }
+    record = ->(division, team) { groups.dig(division, "standings").find { |row| row["teamId"] == team.id.to_s }.values_at("wins", "losses") }
+    assert_equal [ 1, 1 ], record.call("Maroon", @m1)
+    assert_equal [ 2, 0 ], record.call("Gold", @g1)
+    assert_equal [ 2, 3 ], groups.dig("Maroon", "scoreCoverage").values_at("scoredPoolGames", "totalPoolGames")
+    assert_equal [ 2, 2 ], groups.dig("Gold", "scoreCoverage").values_at("scoredPoolGames", "totalPoolGames")
+    assert_equal [ 3, 4 ], body["scoreCoverage"].values_at("scoredPoolGames", "totalPoolGames")
+  end
+
   test "returns empty 200 payload when no tournament matches the requested year" do
     get "/api/v1/public/standings", params: { year: 1999 }
 
