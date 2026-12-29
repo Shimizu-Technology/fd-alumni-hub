@@ -1,11 +1,9 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../../lib/api'
 import { SiteModeProvider } from '../../contexts/SiteModeContext'
 import * as backendHook from '../../hooks/useBackendAvailability'
-import { leave } from '../../lib/leave'
-import { noteSource } from '../../lib/savedCopy'
 import { offlineSiteMode } from '../../lib/siteMode'
 import type { HafapassEventSummary, HostYearResponse, PublicCampaignEvent, PublicTicketsResponse } from '../../lib/types'
 import { campaign, hafapass, hafapassEvent, hostYear, tournament, upcomingEvent } from '../../test/fundraiserFixtures'
@@ -91,7 +89,7 @@ it('doesn’t trust a service worker from an older release until the new one tak
   await screen.findByText('$4,200')
   expect(asks()).toEqual([])
 
-  container.controller = { scriptURL: 'https://fd-alumni.shimizu-technology.com/sw.js?v=5' }
+  container.controller = { scriptURL: 'https://fd-alumni.shimizu-technology.com/sw.js?v=6' }
   await act(async () => { listeners.at(-1)?.() })
   await screen.findAllByRole('link', { name: 'Give online' })
   expect(asks()).toEqual(['Buy tickets ', 'Give online ', 'Sponsor the tournament '])
@@ -121,27 +119,35 @@ function openTickets(over: object) {
   render(<MemoryRouter><TicketsPage /></MemoryRouter>)
 }
 
+const HP = 'https://hafapass.shimizu-technology.com/events/x'
+const hour = (from: number) => new Date(Date.now() + from * 3_600_000).toISOString()
+
 it.each([
-  ['planned', { status: 'planned' }, 'Visit the event website'],
-  ['sold out by hand', { status: 'sold_out' }, 'Visit the event website'],
-  ['on HåfaPass but not listed there', { status: 'open', buyUrl: 'https://hafapass.shimizu-technology.com/events/x' }, 'View on HåfaPass'],
-  ['listed on HåfaPass without an address there', { status: 'open', ticketState: 'on_sale' }, 'Visit the event website'],
-  ['upcoming', { status: 'open', buyUrl: 'https://hafapass.shimizu-technology.com/events/x', ticketState: 'upcoming' }, 'View on HåfaPass'],
-  ['sold out', { status: 'open', buyUrl: 'https://hafapass.shimizu-technology.com/events/x', ticketState: 'sold_out' }, 'View on HåfaPass'],
-  ['ended', { status: 'open', buyUrl: 'https://hafapass.shimizu-technology.com/events/x', ticketState: 'sales_ended' }, 'View on HåfaPass'],
-  ['out of date', { status: 'open', buyUrl: 'https://hafapass.shimizu-technology.com/events/x', ticketState: 'on_sale', stale: true }, 'View on HåfaPass'],
-])('Tickets doesn’t sell a fundraiser that is %s', async (_, over, label) => {
-  openTickets({ fundraiserEvents: [item('7', over)] })
-  expect(await screen.findByRole('link', { name: label })).not.toHaveClass('fd-btn')
+  ['upcoming', { ticketState: 'upcoming', buyUrl: HP }],
+  ['sold out', { ticketState: 'sold_out', buyUrl: HP }],
+  ['ended', { ticketState: 'sales_ended', buyUrl: HP }],
+  ['out of date', { stale: true, buyUrl: HP }],
+  ['on sale, though the list can’t say until when', { ticketState: 'on_sale', buyUrl: HP, minAllInPriceCents: 2500, endsAt: hour(24) }],
+])('Tickets sends a fundraiser that is %s to its HåfaPass page, and promises nothing', async (_, over) => {
+  openTickets({ fundraiserEvents: [item('7', { status: 'open', ...over })] })
+  expect(await screen.findByRole('link', { name: 'View on HåfaPass' })).toHaveAttribute('href', HP)
   expect(asks()).toEqual([])
+  expect(screen.queryByText(/\$25/)).toBeNull()
 })
 
 it.each([
-  ['on sale on HåfaPass', { ticketState: 'on_sale', buyUrl: 'https://hafapass.shimizu-technology.com/events/x' }],
-  ['opened by organizers with their own link', { status: 'open' }],
-])('Tickets sells a fundraiser that is %s', async (_, over) => {
+  ['planned', { status: 'planned' }], ['sold out by hand', { status: 'sold_out' }], ['open', { status: 'open' }],
+])('Tickets keeps an organizers’ address off a fundraiser that is %s, because the list can’t say whose it is', async (_, over) => {
   openTickets({ fundraiserEvents: [item('7', over)] })
-  expect(await screen.findByRole('link', { name: 'Buy tickets' })).toHaveClass('fd-btn')
+  expect(await screen.findByRole('link', { name: 'Event details' })).toHaveAttribute('href', '/fundraisers/7')
+  expect(document.querySelector('a[href^="https://tickets.example.com"]')).toBeNull()
+})
+
+it('Tickets sells what is only on HåfaPass, until its end', async () => {
+  const listed = { ticketState: 'on_sale', buyUrl: HP, minAllInPriceCents: 2500 }
+  openTickets({ fundraiserEvents: [item('hp-7', { ...listed, endsAt: hour(1) })] })
+  expect(await screen.findByRole('link', { name: 'Buy tickets' })).toHaveAttribute('href', HP)
+  expect(screen.getByText('From $25')).toBeInTheDocument()
 })
 
 function openFundraiser(change: Partial<PublicCampaignEvent>, listing: Partial<HafapassEventSummary> | null, status: 'active' | 'archived' = 'active') {
@@ -153,7 +159,6 @@ it.each([
   ['upcoming', {}, { ticketState: 'upcoming' as const }, 'active' as const, 'View on HåfaPass'],
   ['ended', {}, { ticketState: 'sales_ended' as const }, 'active' as const, 'View on HåfaPass'],
   ['sold out', {}, { ticketState: 'sold_out' as const }, 'active' as const, 'View on HåfaPass'],
-  ['only planned', { status: 'planned' as const, externalUrl: 'https://tickets.example.com' }, null, 'active' as const, 'Visit the event website'],
   ['from an archived year', {}, { ticketState: 'on_sale' as const }, 'archived' as const, 'View on HåfaPass'],
 ])('the fundraiser page ignores custom button text when sales are %s', async (_, change, listing, status, label) => {
   openFundraiser(change, listing, status)
@@ -167,62 +172,153 @@ it('uses the organizers’ words once it is on sale', async () => {
   expect(await screen.findByRole('link', { name: 'Buy your seat' })).toBeInTheDocument()
 })
 
+const own = { hafapassEventId: null, externalUrl: 'https://pay.example.com' }
+const oldAddress = () => document.querySelector('a[href^="https://pay.example.com"]')
+
 it.each([
-  ['is matched to HåfaPass but has no address there', { externalUrl: 'https://example.com/signup' }, { buyUrl: null, ticketState: null }],
-  ['closed on HåfaPass and kept the organizers’ link', { externalUrl: 'https://example.com/signup' }, { buyUrl: null, ticketState: 'sales_ended' as const }],
-  ['ended on HåfaPass an hour ago', { startsAt: null }, { ticketState: 'on_sale' as const, endsAt: new Date(Date.now() - 3_600_000).toISOString() }],
-])('the fundraiser page doesn’t sell an event that %s', async (_, change, listing) => {
+  ['its listing has no address', { ...own }, { buyUrl: null, ticketState: null }],
+  ['its listing closed', { ...own }, { buyUrl: null, ticketState: 'sales_ended' as const }],
+  ['its listing is missing from the answer', { ...own, hafapassEventId: 'hp-1' }, null],
+  ['its listing is missing and it was linked by name', { ...own, hafapassEventSlug: 'dinner' }, null],
+])('an event linked to HåfaPass never falls back to an older address when %s', async (_, change, listing) => {
   openFundraiser(change, listing)
   await screen.findByRole('heading', { name: 'Alumni dinner' })
   expect(asks()).toEqual([])
+  expect(oldAddress()).toBeNull()
   expect(screen.queryByText('Tickets on sale')).toBeNull()
 })
 
-it('doesn’t sell a HåfaPass listing whose end has passed, or show its price', async () => {
-  openTickets({ passes: [{ ...hafapassEvent, isPass: true, endsAt: new Date(Date.now() - 60_000).toISOString() }] })
-  expect(await screen.findByText('Sales ended')).toBeInTheDocument()
+it.each([
+  ['HåfaPass ends first', { endsAt: hour(24) }, { endsAt: hour(-1) }],
+  ['the hub ends first', { endsAt: hour(-1) }, { endsAt: hour(24) }],
+  ['it sold out before it ended', { endsAt: hour(24) }, { endsAt: hour(-1), ticketState: 'sold_out' as const }],
+])('the earlier end closes a sale: %s', async (_, change, listing) => {
+  openFundraiser({ startsAt: hour(-3), ...change }, { ticketState: 'on_sale', ...listing })
+  expect(await screen.findByRole('link', { name: 'View on HåfaPass' })).toBeInTheDocument()
+  expect(asks()).toEqual([])
+  expect(screen.queryByText('Tickets on sale')).toBeNull()
+  expect(screen.queryByText(/\$25/)).toBeNull()
+})
+
+it.each([
+  ['sales_ended', 'Sales ended'], ['on_sale', 'Sales ended'], ['sold_out', 'Sold out'],
+] as const)('a HåfaPass row past its end shows no price when it says %s', async (ticketState, label) => {
+  openTickets({ passes: [{ ...hafapassEvent, isPass: true, ticketState, endsAt: hour(-1) }] })
+  expect(await screen.findByText(label)).toBeInTheDocument()
   expect(asks()).toEqual([])
   expect(screen.queryByText(/\$25/)).toBeNull()
 })
 
-/** A page left open, and what happens to its payment links after that. */
+it.each([
+  ['open', { status: 'open' as const }, 'active' as const, ['Buy your seat ']],
+  ['only planned', { status: 'planned' as const }, 'active' as const, []],
+  ['sold out', { status: 'sold_out' as const }, 'active' as const, []],
+  ['over', { status: 'open' as const, startsAt: hour(-48), endsAt: hour(-40) }, 'active' as const, []],
+  ['from an archived year', { status: 'open' as const }, 'archived' as const, []],
+])('the organizers’ own ticket page is linked only while it sells: %s', async (_, change, status, links) => {
+  openFundraiser({ ...own, ...change }, null, status)
+  await screen.findByRole('heading', { name: 'Alumni dinner' })
+  expect([...document.querySelectorAll('a[href^="https://pay.example.com"]')].map((link) => link.textContent)).toEqual(links)
+  expect(screen.queryByText(/Visit the event website/)).toBeNull()
+})
+
+it('keeps the golf site on a planned golf event', async () => {
+  openFundraiser({ ...own, kind: 'golf', status: 'planned' }, null)
+  expect(await screen.findByRole('link', { name: 'Golf tournament site' })).toHaveAttribute('href', 'https://pay.example.com/')
+})
+
+/** A page left open, and what happens to the organizers' payment links after that. */
 
 const homeOf = (hostYearNow: HostYearResponse) => ({ ...home, hostYear: hostYearNow }) as never
 const paused: HostYearResponse = { ...hostYear, campaign: { ...campaign, donationUrl: null }, events: [] }
-const fundraiser = { event: { ...upcomingEvent, hafapass: hafapassEvent }, campaign, hafapass }
-const ticketList = {
-  tournament: null, campaign: null, hafapass: { available: true, stale: false, fetchedAt: null }, passes: [], gameNights: [hafapassEvent], otherEvents: [], fundraiserEvents: [],
-  doorInfo: { venue: 'The Jungle', doorsOpenNote: '', paymentNote: '', reentryNote: '', tournamentYear: null },
-} as unknown as PublicTicketsResponse
 const show = (page: React.ReactNode, at = '/', path = '*') => render(<MemoryRouter initialEntries={[at]}><Routes><Route path={path} element={page} /></Routes></MemoryRouter>)
 const never = () => new Promise<never>(() => undefined)
 const signal = (name: 'online' | 'offline') => act(async () => { window.dispatchEvent(new Event(name)) })
-
-const pages = {
-  Home: () => { const read = vi.spyOn(api, 'publicHome').mockResolvedValue(home as never); show(<HomePage />); return read },
-  'the host class page': () => { const read = vi.spyOn(api, 'publicHostYear').mockResolvedValue(hostYear); show(<HostYearPage />); return read },
-  'a fundraiser': () => { const read = vi.spyOn(api, 'publicFundraiser').mockResolvedValue(fundraiser); show(<FundraiserDetailPage />, '/fundraisers/20', '/fundraisers/:id'); return read },
-  Tickets: () => { const read = vi.spyOn(api, 'publicTickets').mockResolvedValue(ticketList); show(<TicketsPage />); return read },
-  Sponsors: () => {
-    vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockReturnValue({ status: 'available' } as never)
-    vi.spyOn(api, 'publicSponsors').mockResolvedValue({ tournament: null, sponsors: [] } as never)
-    const read = vi.spyOn(api, 'publicSiteMode').mockResolvedValue({ siteMode: home.siteMode } as never)
-    show(<SiteModeProvider><SponsorsPage /></SiteModeProvider>, '/sponsors')
-    return read
-  },
+const reopen = (persisted = true) => act(async () => { window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted })) })
+/** Leave the tab for `ms`, then look at it again. */
+const away = async (ms: number) => {
+  const seen = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+  const now = Date.now()
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(now + ms)
+  seen.mockReturnValue('visible')
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+  clock.mockRestore()
 }
 
-it.each(Object.entries(pages))('%s drops its payment links the moment the phone goes offline, and waits for an answer after it returns', async (name, open) => {
-  const read = open()
-  // Sponsors has nothing to pay on the page itself: its ask is the "How to sponsor" part.
-  const asking = () => (name === 'Sponsors' ? screen.queryAllByRole('heading', { name: 'How to sponsor' }) : asks()).length
-  await waitFor(() => expect(asking()).toBeGreaterThan(0))
+const manual = { ...upcomingEvent, ...own, hafapass: null, externalUrl: 'https://example.com/pay' }
+const sponsors = () => {
+  vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockReturnValue({ status: 'available' } as never)
+  vi.spyOn(api, 'publicSponsors').mockResolvedValue({ tournament: null, sponsors: [] } as never)
+  const read = vi.spyOn(api, 'publicSiteMode').mockResolvedValue({ siteMode: home.siteMode } as never)
+  show(<SiteModeProvider><SponsorsPage /></SiteModeProvider>, '/sponsors')
+  return read
+}
+const pages = {
+  Home: () => { const read = vi.spyOn(api, 'publicHome').mockResolvedValue(homeOf({ ...hostYear, events: [manual] })); show(<HomePage />); return read },
+  'the host class page': () => { const read = vi.spyOn(api, 'publicHostYear').mockResolvedValue(hostYear); show(<HostYearPage />); return read },
+  'a fundraiser': () => { const read = vi.spyOn(api, 'publicFundraiser').mockResolvedValue({ event: manual, campaign, hafapass }); show(<FundraiserDetailPage />, '/fundraisers/20', '/fundraisers/:id'); return read },
+}
+/** Anything on the page that leads to the organizers' own payment pages. */
+const payable = () => document.querySelectorAll('a[href^="https://example.com/"]').length
+const inert = () => document.querySelectorAll('a[aria-disabled="true"]:not([href])').length
 
-  read.mockImplementation(never as never)
-  await signal('offline')
-  expect(asking()).toBe(0)
+describe.each(Object.entries(pages))('%s', (_, open) => {
+  it('has plain links to pay while it is open', async () => {
+    open()
+    await waitFor(() => expect(payable()).toBeGreaterThan(0))
+    expect(inert()).toBe(0)
+  })
+
+  it.each([
+    ['the phone reconnects', async () => { await signal('offline'); expect(payable()).toBe(0); await signal('online') }],
+    ['Back brings the page out of storage', () => reopen()],
+    ['someone returns to the tab', () => away(61_000)],
+  ])('can’t be paid from when %s, until the server answers again', async (__, returns) => {
+    const read = open()
+    await waitFor(() => expect(payable()).toBeGreaterThan(0))
+    const links = payable()
+    let answer: (value: unknown) => void = () => undefined
+    const last = await read.mock.results[0].value
+    read.mockImplementation((() => new Promise((resolve) => { answer = resolve })) as never)
+    await returns()
+    expect(payable()).toBe(0)
+    // The buttons hold their place while it asks, so the page doesn't jump.
+    expect(inert()).toBe(links)
+
+    await act(async () => { answer(last) })
+    expect(payable()).toBe(links)
+    expect(inert()).toBe(0)
+  })
+
+  it('stays shut when the server can’t be asked', async () => {
+    const read = open()
+    await waitFor(() => expect(payable()).toBeGreaterThan(0))
+    read.mockRejectedValue(new Error('Gym signal lost'))
+    await signal('offline')
+    await signal('online')
+    expect(payable() + inert()).toBe(0)
+  })
+
+  it('notices within two minutes that organizers closed it, with nobody touching the page', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const read = open()
+    await waitFor(() => expect(payable()).toBeGreaterThan(0))
+    const last = await read.mock.results[0].value as { event?: object }
+    read.mockResolvedValue((last.event ? { ...last, event: { ...last.event, status: 'sold_out' } } : 'siteMode' in last ? homeOf(paused) : paused) as never)
+    await act(async () => { await vi.advanceTimersByTimeAsync(121_000) })
+    expect(payable() + inert()).toBe(0)
+  })
+})
+
+it('asks again when the connection broke while the first answer was on its way', async () => {
+  let answer: (value: unknown) => void = () => undefined
+  const read = vi.spyOn(api, 'publicHome').mockImplementation((() => new Promise((resolve) => { answer = resolve })) as never)
+  show(<HomePage />)
   await signal('online')
-  expect(asking()).toBe(0)
+  await act(async () => { answer(homeOf({ ...hostYear, events: [manual] })) })
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(payable()).toBe(0)
 })
 
 it('reads again when a tab that lost its connection in the background comes back', async () => {
@@ -232,103 +328,31 @@ it('reads again when a tab that lost its connection in the background comes back
   await signal('offline')
   await signal('online')
   expect(read).toHaveBeenCalledTimes(1)
-  expect(asks()).toEqual([])
+  expect(payable()).toBe(0)
 
   read.mockResolvedValue(homeOf(paused))
   hidden.mockReturnValue('visible')
   await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
   expect(read).toHaveBeenCalledTimes(2)
-  expect(asks()).toEqual([])
+  expect(payable()).toBe(0)
   expect(screen.getByText(/Online giving isn’t open right now/)).toBeInTheDocument()
 })
 
-const tap = (name: string) => act(async () => { fireEvent.click(screen.getAllByRole('link', { name })[0]) })
-
-it.each([
-  ['Home', 'Buy tickets', 'https://example.com/tickets'],
-  ['Home', 'Give online', 'https://example.com/donate'],
-  ['the host class page', 'Give online', 'https://example.com/donate'],
-  ['a fundraiser', 'Buy tickets', 'https://example.com/tickets'],
-  ['Tickets', 'Buy tickets', 'https://example.com/tickets'],
-] as const)('%s asks once more before “%s” opens', async (page, label, address) => {
-  const go = vi.spyOn(leave, 'to').mockImplementation(() => undefined)
-  const read = pages[page]()
-  await screen.findAllByRole('link', { name: label })
-  expect(screen.getAllByRole('link', { name: label })[0]).not.toHaveAttribute('href')
-  await tap(label)
-  expect(read).toHaveBeenCalledTimes(2)
-  expect(go.mock.calls).toEqual([[address]])
-})
-
-it('goes nowhere when giving was paused while the page sat open, and says so', async () => {
-  const go = vi.spyOn(leave, 'to').mockImplementation(() => undefined)
-  const read = pages.Home()
-  await screen.findByText('$4,200')
-  read.mockResolvedValue(homeOf(paused))
-  await tap('Give online')
-  expect(go).not.toHaveBeenCalled()
-  expect(asks()).toEqual([])
-  expect(screen.getByText('That closed while this page was open.')).toBeInTheDocument()
-})
-
-it('goes to the address the server gives now, not the one the page opened with', async () => {
-  const go = vi.spyOn(leave, 'to').mockImplementation(() => undefined)
-  const read = pages['the host class page']()
-  await screen.findAllByRole('link', { name: 'Give online' })
-  read.mockResolvedValue({ ...hostYear, campaign: { ...campaign, donationUrl: 'https://example.com/new' } })
-  await tap('Give online')
-  expect(go.mock.calls).toEqual([['https://example.com/new']])
-})
-
-it('doesn’t swap a closed sale for a different one', async () => {
-  const go = vi.spyOn(leave, 'to').mockImplementation(() => undefined)
-  const read = pages.Home()
-  await screen.findByText('$4,200')
-  read.mockResolvedValue(homeOf({ ...hostYear, events: [{ ...upcomingEvent, id: '99' }] }))
-  await tap('Buy tickets')
-  expect(go).not.toHaveBeenCalled()
-})
-
-it.each([
-  ['fails', () => Promise.reject(new Error('Gym signal lost'))],
-  ['comes back as a saved copy', async () => {
-    const saved = { ...home }
-    noteSource(saved, '/public/home', new Response('', { headers: { 'X-FD-Saved-Copy': '1' } }), { olderWorker: false, asked: 0 })
-    return saved
-  }],
-])('goes nowhere when the last check %s', async (_, answer) => {
-  const go = vi.spyOn(leave, 'to').mockImplementation(() => undefined)
-  const read = pages.Home()
-  await screen.findByText('$4,200')
-  read.mockImplementation(answer as never)
-  await tap('Give online')
-  expect(go).not.toHaveBeenCalled()
-  expect(asks()).toEqual([])
-  expect(screen.queryByText('That closed while this page was open.')).toBeNull()
-  expect(screen.getByText(/couldn’t check if online giving is open/)).toBeInTheDocument()
-})
-
-it('goes nowhere when the connection drops during the check', async () => {
-  const go = vi.spyOn(leave, 'to').mockImplementation(() => undefined)
-  const read = pages.Home()
-  await screen.findByText('$4,200')
-  let answer: (value: unknown) => void = () => undefined
-  read.mockImplementation((() => new Promise((resolve) => { answer = resolve })) as never)
-  await tap('Give online')
-  expect(screen.getByText('Checking…')).toBeInTheDocument()
+it('Sponsors stops asking while the phone is offline', async () => {
+  const read = sponsors()
+  await screen.findByRole('heading', { name: 'How to sponsor' })
+  read.mockImplementation(never as never)
   await signal('offline')
-  await act(async () => { answer(home) })
-  expect(go).not.toHaveBeenCalled()
+  expect(screen.getByRole('heading', { name: 'We couldn’t check if sponsoring is open' })).toBeInTheDocument()
 })
 
 it('reads the season again when the phone reopens a page it had put away, and not on an ordinary load', async () => {
-  const read = pages.Sponsors()
+  const read = sponsors()
   await screen.findByRole('heading', { name: 'How to sponsor' })
-  const shown = (persisted: boolean) => act(async () => { window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted })) })
-  await shown(false)
+  await reopen(false)
   expect(read).toHaveBeenCalledTimes(1)
   read.mockResolvedValue({ siteMode: { ...home.siteMode, hostCampaign: { ...campaign, donationUrl: null, nextEvent: null } } } as never)
-  await shown(true)
+  await reopen()
   expect(read).toHaveBeenCalledTimes(2)
   expect(screen.getByRole('heading', { name: 'Sponsoring isn’t open right now' })).toBeInTheDocument()
 })

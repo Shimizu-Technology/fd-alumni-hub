@@ -1,6 +1,6 @@
 import { formatGuamTime } from './datetime'
 import { fundraiserOver } from './season'
-import type { HafapassTicketState, PublicCampaignEvent } from './types'
+import type { HafapassEventSummary, HafapassTicketState, PublicCampaignEvent } from './types'
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2, minimumFractionDigits: 0 })
 const eventKinds: Record<PublicCampaignEvent['kind'], string> = {
@@ -28,6 +28,26 @@ export function formatTicketPrice(cents: number | null) {
   return cents <= 0 ? 'Free' : `From ${currency.format(cents / 100)}`
 }
 
+type Listing = Pick<HafapassEventSummary, 'startsAt' | 'endsAt' | 'ticketState' | 'minAllInPriceCents'> & { isPass?: boolean }
+
+/** A listing past its end, or past its night when it gives no end. A pass starts on the first night and covers the rest. */
+function listingOver({ startsAt, endsAt, isPass }: Listing) {
+  return Date.parse(endsAt || '') <= Date.now() || (!isPass && fundraiserOver({ status: 'open', startsAt, endsAt, dateLabel: null }))
+}
+
+/**
+ * What we may say about a HåfaPass listing. A price or "on sale" needs a fresh
+ * answer and a listing that isn't past its end. `over` is for an event with an
+ * end of its own on the hub: whichever end comes first counts.
+ */
+export function listingFacts(listing: Listing, { fresh, over = false }: { fresh: boolean; over?: boolean }) {
+  const ended = over || listingOver(listing)
+  const known = fresh || listing.ticketState === 'cancelled' ? listing.ticketState : null
+  const state = known === 'on_sale' && ended ? 'sales_ended' : known
+  const price = fresh && !ended && state !== 'cancelled' ? formatTicketPrice(listing.minAllInPriceCents) : null
+  return { state, price, onSale: state === 'on_sale' }
+}
+
 export function isClosedFundraiser(event: PublicCampaignEvent) {
   return event.status === 'completed' || event.status === 'cancelled'
 }
@@ -41,16 +61,16 @@ export type FundraiserStatusTone = 'completed' | 'cancelled' | 'live' | 'upcomin
 /** `current` is false for a saved copy or a closed host year, where nobody can say tickets are on sale. */
 export function fundraiserStatus(event: PublicCampaignEvent, current = true): { label: string; tone: FundraiserStatusTone; price: string | null } {
   const hp = event.hafapass
-  const ticketState = hp && ((current && !hp.stale) || hp.ticketState === 'cancelled') ? hp.ticketState : undefined
+  const facts = hp ? listingFacts(hp, { fresh: current && !hp.stale, over: fundraiserOver(event) }) : null
   const completed = event.status === 'completed'
-  const cancelled = event.status === 'cancelled' || ticketState === 'cancelled'
+  const cancelled = event.status === 'cancelled' || facts?.state === 'cancelled'
   const label = completed ? 'Completed'
     : cancelled ? 'Cancelled'
-    : event.status === 'sold_out' || ticketState === 'sold_out' ? 'Sold out'
-    : ticketState === 'on_sale' && !fundraiserOver(event) ? 'Tickets on sale'
+    : event.status === 'sold_out' || facts?.state === 'sold_out' ? 'Sold out'
+    : facts?.onSale ? 'Tickets on sale'
     : 'Upcoming'
   const tone: FundraiserStatusTone = completed ? 'completed' : cancelled ? 'cancelled' : label === 'Tickets on sale' ? 'live' : 'upcoming'
-  const price = !completed && !cancelled && current && hp && !hp.stale ? formatTicketPrice(hp.minAllInPriceCents) : null
+  const price = completed || cancelled ? null : facts?.price ?? null
   return { label, tone, price }
 }
 

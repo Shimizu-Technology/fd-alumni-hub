@@ -32,8 +32,9 @@ it('says nothing is on sale, skips the door rules, and lists what is next', asyn
   expect(await screen.findByRole('heading', { name: 'Game tickets aren’t listed yet' })).toBeInTheDocument()
   expect(screen.queryByText('Passes are sold online.')).toBeNull()
   expect(screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent)).toEqual(['Merch drop', 'Memorial 5K', 'Golf'])
-  expect(screen.getByRole('link', { name: 'Golf tournament site' })).toHaveAttribute('href', 'https://golf.example.com/')
-  expect(screen.queryByText('Preview Golf Site')).toBeNull()
+  // The golf site is on the golf event's own page, which knows whether the campaign is open.
+  expect(screen.getAllByRole('link', { name: 'Event details' })).toHaveLength(3)
+  expect(document.querySelector('a[href^="https://golf.example.com"]')).toBeNull()
 })
 
 it('brings the door rules back once there is a ticket to buy', async () => {

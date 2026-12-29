@@ -3,6 +3,7 @@ import { useId, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useShownChip } from '../../lib/useShownChip'
 import { IconArrowRight, IconExternal } from '../Icons'
+import type { SaleLink } from '../../lib/openNow'
 
 type Tone = 'wall' | 'paint' | 'floor' | 'night'
 
@@ -146,6 +147,19 @@ export function More({ to, children }: { to: string; children: ReactNode }) {
 
 export function Out({ href, children, className = 'fd-link' }: { href: string; children: ReactNode; className?: string }) {
   return <a className={className} href={href} target="_blank" rel="noreferrer">{children} <IconExternal size={16} /></a>
+}
+
+/**
+ * A page of the organizers' own that may take money. It keeps its place but has
+ * no address while the page is asking the server whether it is still open.
+ */
+export function OwnLink({ href, ready, children, className = 'fd-btn' }: { href: string; ready: boolean; children: ReactNode; className?: string }) {
+  return ready ? <Out className={className} href={href}>{children}</Out> : <a className={className} role="link" aria-disabled="true">{children} <IconExternal size={16} /></a>
+}
+
+/** The button a sale rule came up with. */
+export function SaleButton({ sale, ready, className = sale.buy ? 'fd-btn' : 'fd-link' }: { sale: SaleLink; ready: boolean; className?: string }) {
+  return sale.own ? <OwnLink className={className} href={sale.href} ready={ready}>{sale.label}</OwnLink> : <Out className={className} href={sale.href}>{sale.label}</Out>
 }
 
 export function Prose({ children }: { children: string }) {

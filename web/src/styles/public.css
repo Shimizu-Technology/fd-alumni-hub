@@ -794,9 +794,3 @@ body:has(.site-shell) { background: #fff; }
 .site-shell .photo-wall--small { grid-template-columns: repeat(3, minmax(0, 12.5rem)); margin-inline: 0 !important; }
 @media (max-width: 599px) { .site-shell .photo-wall--small:not(:has(> :nth-child(3))) { grid-template-columns: repeat(2, minmax(0, 12.5rem)); } }
 .site-shell .photo-wall--small > * { grid-column: auto !important; }
-
-/* Said where the button they tapped was. */
-.site-shell .just-closed { flex-basis: 100%; margin: .5rem 0 0; font-weight: 700; }
-/* The label keeps its width while it checks, so nothing beside it moves. */
-.site-shell .pay-button { display: inline-grid; }
-.site-shell .pay-button > span { grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: inherit; }

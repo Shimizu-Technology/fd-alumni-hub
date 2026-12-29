@@ -53,14 +53,13 @@ class MemoryCache {
   constructor(private readonly fetcher: (url: string, init?: RequestInit) => Promise<Response>) {}
 }
 
-function loadServiceWorker(fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>) {
-  const swSource = readFileSync(resolve(process.cwd(), 'public/sw.js'), 'utf8')
+function loadServiceWorker(fetchImpl: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>, { source = 'public/sw.js', cacheMap = new Map<string, MemoryCache>() } = {}) {
+  const swSource = readFileSync(resolve(process.cwd(), source), 'utf8')
   const listeners: Record<string, Array<LifecycleHandler | FetchHandler>> = {
     install: [],
     activate: [],
     fetch: [],
   }
-  const cacheMap = new Map<string, MemoryCache>()
   const skipWaiting = vi.fn().mockResolvedValue(undefined)
   const claim = vi.fn().mockResolvedValue(undefined)
   const fetchMock = vi.fn(fetchImpl)
@@ -128,6 +127,11 @@ function makeRequest(url: string, init: RequestInit & { mode?: RequestMode; dest
   return req
 }
 
+const typeOf = (url: string) => (url.endsWith('.css') ? 'text/css' : url.endsWith('.js') ? 'application/javascript' : url.endsWith('.woff2') ? 'font/woff2' : 'text/html')
+const fileAt = (url: string) => new Response(`file:${url}`, { status: 200, headers: { 'Content-Type': typeOf(url) } })
+const addressOf = (input: RequestInfo | URL) => (typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+const SITE = 'https://fd-alumni.shimizu-technology.com'
+
 const SHELL_HTML_V1 = '<!doctype html><html><head><link rel="stylesheet" href="/assets/index-v1.css"><script type="module" src="/assets/index-v1.js"></script></head><body><div id="root"></div></body></html>'
 const SHELL_HTML_V2 = '<!doctype html><html><head><link rel="stylesheet" href="/assets/index-v2.css"><script type="module" src="/assets/index-v2.js"></script></head><body><div id="root"></div></body></html>'
 
@@ -147,7 +151,7 @@ describe('public/sw.js offline caching', () => {
       if (url.endsWith('/assets/index-v1.css')) {
         return new Response('body{color:#fff}', { status: 200, headers: { 'Content-Type': 'text/css' } })
       }
-      return new Response(`asset:${url}`, { status: 200, headers: { 'Content-Type': 'text/html' } })
+      return fileAt(url)
     })
 
     // Seed a stale v2 cache before activation
@@ -155,7 +159,7 @@ describe('public/sw.js offline caching', () => {
 
     await sw.triggerLifecycle('install')
     expect(sw.skipWaiting).toHaveBeenCalledOnce()
-    const shell = sw.cacheMap.get('fd-alumni-hub-shell-v5')
+    const shell = sw.cacheMap.get('fd-alumni-hub-shell-v6')
     expect(shell).toBeDefined()
     expect(await shell!.match('/')).toBeDefined()
     expect(await shell!.match('/assets/index-v1.js')).toBeDefined()
@@ -166,7 +170,7 @@ describe('public/sw.js offline caching', () => {
     await sw.triggerLifecycle('activate')
     expect(sw.claim).toHaveBeenCalledOnce()
     expect(sw.cacheMap.has('fd-alumni-hub-v2')).toBe(false)
-    expect(sw.cacheMap.has('fd-alumni-hub-shell-v5')).toBe(true)
+    expect(sw.cacheMap.has('fd-alumni-hub-shell-v6')).toBe(true)
 
     // First-visit offline reload immediately works without a prior second page load
     online = false
@@ -220,7 +224,7 @@ describe('public/sw.js offline caching', () => {
         return new Response(version === 1 ? SHELL_HTML_V1 : SHELL_HTML_V2, { status: 200, headers: { 'Content-Type': 'text/html' } })
       }
       if (url.endsWith('/assets/index-v2.js')) throw new Error('Bundle fetch failed')
-      return new Response(`bundle:${url}`, { status: 200, headers: { 'Content-Type': 'application/javascript' } })
+      return fileAt(url)
     })
     await sw.triggerLifecycle('install')
     version = 2
@@ -235,29 +239,139 @@ describe('public/sw.js offline caching', () => {
     expect(script!.ok).toBe(true)
   })
 
-  it('prunes old hashed /assets/* bundles when a newer shell HTML is cached on navigation', async () => {
-    let version = 1
+  it('prunes old hashed /assets/* bundles once a release is two behind, so a page still opening keeps its files', async () => {
+    let html = SHELL_HTML_V1
     const sw = loadServiceWorker(async (input) => {
-      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-      if (url === '/' || url === 'https://fd-alumni.shimizu-technology.com/' || url.endsWith('/schedule')) {
-        return new Response(version === 1 ? SHELL_HTML_V1 : SHELL_HTML_V2, {
-          status: 200,
-          headers: { 'Content-Type': 'text/html' },
-        })
-      }
-      return new Response(`bundle:${url}`, { status: 200, headers: { 'Content-Type': 'application/javascript' } })
+      const url = addressOf(input)
+      if (url === '/' || url.endsWith('/schedule')) return new Response(html, { status: 200, headers: { 'Content-Type': 'text/html' } })
+      return fileAt(url)
     })
+    const visit = () => sw.dispatchFetch(makeRequest(`${SITE}/schedule`, { mode: 'navigate' }))
 
     await sw.triggerLifecycle('install')
-    const shell = sw.cacheMap.get('fd-alumni-hub-shell-v5')!
-    expect(await shell.match('/assets/index-v1.js')).toBeDefined()
-
-    version = 2
-    await sw.dispatchFetch(makeRequest('https://fd-alumni.shimizu-technology.com/schedule', { mode: 'navigate' }))
+    const shell = sw.cacheMap.get('fd-alumni-hub-shell-v6')!
+    html = SHELL_HTML_V2
+    expect(await (await visit())!.text()).toBe(SHELL_HTML_V2)
     expect(await shell.match('/assets/index-v2.js')).toBeDefined()
     expect(await shell.match('/assets/index-v2.css')).toBeDefined()
+    expect(await shell.match('/assets/index-v1.js')).toBeDefined()
+
+    html = SHELL_HTML_V2.replaceAll('index-v2', 'index-v3')
+    await visit()
+    expect(await shell.match('/assets/index-v3.js')).toBeDefined()
+    expect(await shell.match('/assets/index-v2.js')).toBeDefined()
     expect(await shell.match('/assets/index-v1.js')).toBeUndefined()
     expect(await shell.match('/assets/index-v1.css')).toBeUndefined()
+  })
+
+  /** A site that can deploy, lose files the way Netlify does (its page, with a 200), stall, or go away. */
+  function deployment() {
+    const site = { html: SHELL_HTML_V1, gone: false, script: 'arrives' as 'arrives' | 'fails' | 'is the page' | 'stalls' }
+    const fetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = addressOf(input)
+      if (site.gone) throw new Error('Offline')
+      if (url.endsWith('.js') && site.html.includes(url.slice(url.indexOf('/assets/')))) {
+        if (site.script === 'fails') throw new Error('Signal lost')
+        if (site.script === 'is the page') return new Response(site.html, { status: 200, headers: { 'Content-Type': 'text/html' } })
+        if (site.script === 'stalls') return new Promise<Response>((_, reject) => { init?.signal?.addEventListener('abort', () => reject(new Error('Timed out'))) })
+      }
+      return /\.(js|css|json|svg|png|html)$/.test(url) ? fileAt(url) : new Response(site.html, { status: 200, headers: { 'Content-Type': 'text/html' } })
+    }
+    return { site, fetcher }
+  }
+  const opens = async (sw: ReturnType<typeof loadServiceWorker>, path = '/today') => (await sw.dispatchFetch(makeRequest(`${SITE}${path}`, { mode: 'navigate' })))!.text()
+  const script = async (sw: ReturnType<typeof loadServiceWorker>, name: string) => (await sw.dispatchFetch(makeRequest(`${SITE}/assets/${name}.js`, { destination: 'script' })))!
+
+  it.each(['fails', 'is the page'] as const)('opens the last page that works when the new one’s script %s, and the new one once it arrives', async (trouble) => {
+    const { site, fetcher } = deployment()
+    const sw = loadServiceWorker(fetcher)
+    await sw.triggerLifecycle('install')
+
+    site.html = SHELL_HTML_V2
+    site.script = trouble
+    expect(await opens(sw)).toBe(SHELL_HTML_V1)
+    expect((await script(sw, 'index-v1')).headers.get('content-type')).toContain('javascript')
+    site.gone = true
+    expect(await opens(sw)).toBe(SHELL_HTML_V1)
+
+    site.gone = false
+    site.script = 'arrives'
+    expect(await opens(sw)).toBe(SHELL_HTML_V2)
+    site.gone = true
+    expect(await opens(sw)).toBe(SHELL_HTML_V2)
+    expect((await script(sw, 'index-v2')).headers.get('content-type')).toContain('javascript')
+  })
+
+  it('doesn’t keep anyone waiting on a stalled download', async () => {
+    vi.useFakeTimers()
+    try {
+      const { site, fetcher } = deployment()
+      const sw = loadServiceWorker(fetcher)
+      await sw.triggerLifecycle('install')
+      site.html = SHELL_HTML_V2
+      site.script = 'stalls'
+      let shown = ''
+      const visit = opens(sw).then((html) => { shown = html })
+      await vi.advanceTimersByTimeAsync(5_100)
+      await vi.advanceTimersByTimeAsync(30_000)
+      await visit
+      expect(shown).toBe(SHELL_HTML_V1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('never saves the site’s page as a script, even one asked for on its own', async () => {
+    const { site, fetcher } = deployment()
+    const sw = loadServiceWorker(fetcher)
+    await sw.triggerLifecycle('install')
+    site.script = 'is the page'
+    await script(sw, 'index-v1')
+    site.gone = true
+    expect((await script(sw, 'index-v1')).headers.get('content-type')).toContain('javascript')
+  })
+
+  describe('taking over from the version that was live before (v3)', () => {
+    const V3 = 'src/lib/__tests__/fixtures/sw-v3.js'
+    async function both() {
+      const { site, fetcher } = deployment()
+      const old = loadServiceWorker(fetcher, { source: V3 })
+      await old.triggerLifecycle('install')
+      await old.triggerLifecycle('activate')
+      return { site, old, next: loadServiceWorker(fetcher, { cacheMap: old.cacheMap }) }
+    }
+
+    it('waits while the new files won’t download, and the old page still opens offline', async () => {
+      const { site, old, next } = await both()
+      site.html = SHELL_HTML_V2
+      site.script = 'is the page'
+      await expect(next.triggerLifecycle('install')).rejects.toThrow('did not finish downloading')
+      expect(next.skipWaiting).not.toHaveBeenCalled()
+      site.gone = true
+      expect(await opens(old)).toBe(SHELL_HTML_V1)
+      expect((await script(old, 'index-v1')).ok).toBe(true)
+    })
+
+    it('recovers a phone the old worker left with a page saved as its script', async () => {
+      const { site, old, next } = await both()
+      site.html = SHELL_HTML_V2
+      site.script = 'is the page'
+      await opens(old)
+      site.gone = true
+      // What the old worker does on its own: a blank page, because its script is a web page.
+      expect(await opens(old)).toBe(SHELL_HTML_V2)
+      expect((await script(old, 'index-v2')).headers.get('content-type')).toContain('html')
+
+      site.gone = false
+      site.script = 'arrives'
+      await next.triggerLifecycle('install')
+      expect(next.skipWaiting).toHaveBeenCalledOnce()
+      await next.triggerLifecycle('activate')
+      expect([...next.cacheMap.keys()]).toEqual(['fd-alumni-hub-shell-v6'])
+      site.gone = true
+      expect(await opens(next)).toBe(SHELL_HTML_V2)
+      expect((await script(next, 'index-v2')).headers.get('content-type')).toContain('javascript')
+    })
   })
 
   it('keeps cached lazy chunks and fonts in SHELL_CACHE across same-HTML online navigations, then prunes them on deploy', async () => {
@@ -275,11 +389,11 @@ describe('public/sw.js offline caching', () => {
           headers: { 'Content-Type': 'text/html' },
         })
       }
-      return new Response(`asset:${url}`, { status: 200, headers: { 'Content-Type': 'application/javascript' } })
+      return fileAt(url)
     })
 
     await sw.triggerLifecycle('install')
-    const shell = sw.cacheMap.get('fd-alumni-hub-shell-v5')!
+    const shell = sw.cacheMap.get('fd-alumni-hub-shell-v6')!
 
     // Cache a lazy route chunk and a Vite-emitted font via normal static asset fetches
     await sw.dispatchFetch(
@@ -304,7 +418,6 @@ describe('public/sw.js offline caching', () => {
     expect(await shell.match('/assets/index-v2.css')).toBeDefined()
     expect(await shell.match('/assets/AdminRoutesApp-v1.js')).toBeUndefined()
     expect(await shell.match('/assets/barlow-v1.woff2')).toBeUndefined()
-    expect(await shell.match('/assets/index-v1.js')).toBeUndefined()
   })
 
   it('uses stale-while-revalidate for same-origin static assets', async () => {

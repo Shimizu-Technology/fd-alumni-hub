@@ -6,8 +6,7 @@ import type { ClassCohort, HostCampaignMeter, PublicCampaignEvent } from '../../
 import { CourtEnd } from './Court'
 import { CourtMeter } from './CourtMeter'
 import { EventRows, hasOpenDates } from './EventRows'
-import { Band, More } from './kit'
-import { PayButton, type PayCheck } from './PayButton'
+import { Band, More, OwnLink } from './kit'
 import { Photo } from './Photo'
 
 /** A picture of the host class. `other` asks for a second one, so two pages in a row don't open on the same shot. */
@@ -61,17 +60,19 @@ function ArcEdge() {
 }
 
 /**
- * The court and the total. `donate` asks again before it opens the giving page, and
- * is only there when the one giving rule in lib/openNow says giving is open. Without it the page shows the total, says giving isn't open, and points to the
+ * The court and the total. `donate` comes from the one giving rule in lib/openNow:
+ * without it the page shows the total, says giving isn't open, and points to the
  * fundraisers. It never asks for money or sponsors it can't take.
  */
-export function MeterBand({ meter, donate, unchecked = false, instructions, hostName, fundraisersTo, over = false }: {
+export function MeterBand({ meter, donate, ready = false, unchecked = false, instructions, hostName, fundraisersTo, over = false }: {
   over?: boolean
   /** This copy has a giving link, but it's too old to trust. */
   unchecked?: boolean
   hostName?: string
   meter: HostCampaignMeter
-  donate: PayCheck | null
+  donate: string | null
+  /** The server has just confirmed `donate`, so it can be followed. */
+  ready?: boolean
   instructions?: string | null
   /** Where the open fundraisers are listed. Leave out when there are none. A `#` means they are already on this page, so no link repeats them. */
   fundraisersTo?: string | null
@@ -89,7 +90,7 @@ export function MeterBand({ meter, donate, unchecked = false, instructions, host
           {donate && instructions ? <p className="fd-lead">{instructions}</p> : (about || closed) && <p className="fd-lead">{[about, closed].filter(Boolean).join(' ')}</p>}
           {donate ? (
             <div className="fd-actions">
-              <PayButton check={donate}>Give online</PayButton>
+              <OwnLink href={donate} ready={ready}>Give online</OwnLink>
               <More to="/sponsors">Sponsor the tournament</More>
             </div>
           ) : !over && fundraisersTo && !fundraisersTo.startsWith('#') && <div className="fd-actions"><More to={fundraisersTo}>See the fundraisers</More></div>}

@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import { BackendAvailabilityProvider } from './hooks/useBackendAvailability'
 import { PublicLayout } from './components/PublicLayout'
 import { HomePage } from './pages/public/HomePage'
@@ -44,6 +44,7 @@ export function App() {
           <Route path="host-year" element={<HostYearPage />} />
           <Route path="host-year/:slug" element={<HostYearPage />} />
           <Route path="host-year/events/:id" element={<FundraiserDetailPage />} />
+          <Route path="fundraisers" element={<Navigate to="/host-year" replace />} />
           <Route path="fundraisers/:id" element={<FundraiserDetailPage />} />
           <Route path="today" element={<TodayPage />} />
           <Route path="schedule" element={<SchedulePage />} />

@@ -1,5 +1,6 @@
+import { listingFacts } from './fundraisers'
 import { fundraiserOver, tournamentPhase } from './season'
-import type { CampaignEventKind, CampaignEventStatus, ClassCohort, HafapassEventSummary, HafapassTicketState, HostCampaignStatus, PublicCampaignEvent, PublicTicketFundraiserItem, Tournament } from './types'
+import type { ClassCohort, HafapassEventSummary, HostCampaignStatus, PublicCampaignEvent, PublicTicketFundraiserItem, Tournament } from './types'
 import { safeHttpsHref } from './urls'
 
 type Dates = Pick<Tournament, 'startDate' | 'endDate'> | null
@@ -35,71 +36,63 @@ export function givingUnchecked(campaign: { status: HostCampaignStatus; donation
   return !current && Boolean(givingHref(campaign, { current: true, tournament }))
 }
 
-type Sale = {
-  url: string | null
-  /** Listed on HåfaPass, which then has the only say on whether it is on sale. */
-  listed: boolean
-  state: HafapassTicketState | null
-  stale: boolean
-  /** The address is HåfaPass's, not the organizers' own page. */
-  provider: boolean
-  status: CampaignEventStatus
-  kind?: CampaignEventKind
-  ctaLabel?: string | null
-  isPass?: boolean
-  over: boolean
+export type SaleLink = {
+  href: string
+  label: string
+  /** We can say it is on sale right now. */
+  buy: boolean
+  /** The organizers' own page, which may take money. It needs data we just checked. HåfaPass speaks for itself. */
+  own?: boolean
 }
 
-const passed = (moment?: string | null) => Date.parse(moment || '') <= Date.now()
-
-/** A listing past its end, or past its night when it gives no end. A pass starts on the first night and covers the rest. */
-export function listingOver(listing: Pick<HafapassEventSummary, 'startsAt' | 'endsAt' | 'isPass'>) {
-  return passed(listing.endsAt) || (!listing.isPass && fundraiserOver({ status: 'open', startsAt: listing.startsAt, endsAt: listing.endsAt, dateLabel: null }))
-}
-
-export type SaleLink = { href: string; label: string; buy: boolean }
+const onHafapass = (href: string | null) => Boolean(href && /(^|\.)hafapass\./i.test(new URL(href).hostname))
+const hafapassLink = (href: string, buyLabel: string | null): SaleLink => ({ href, buy: Boolean(buyLabel), label: buyLabel || 'View on HåfaPass' })
 
 /**
- * The one rule for every ticket button. "Buy" needs a fresh HåfaPass listing
- * that is on sale, or an event organizers opened with their own link. Once an
- * event is matched to HåfaPass, that listing has the last word, even with no
- * address of its own. Any other link says what it is: a page to look at.
+ * Where an event's button goes. HåfaPass is the only place that knows whether
+ * its tickets are on sale, so an event linked to it always goes to its listing,
+ * and never to an older address typed in by hand. An event organizers sell
+ * themselves has a link only while the campaign and the event are open.
  */
-function saleLink(sale: Sale, open: boolean): SaleLink | null {
-  if (!sale.url || sale.status === 'completed' || sale.status === 'cancelled' || sale.state === 'cancelled') return null
-  const selling = sale.listed ? sale.provider && !sale.stale && sale.state === 'on_sale' && sale.status !== 'sold_out' : sale.status === 'open'
-  const buy = open && !sale.over && selling
-  if (buy) return { href: sale.url, buy, label: sale.ctaLabel || (sale.isPass ? 'Get a pass' : sale.kind === 'golf' && !sale.listed ? 'Register for golf' : 'Buy tickets') }
-  return { href: sale.url, buy, label: sale.provider ? 'View on HåfaPass' : sale.kind === 'golf' ? 'Golf tournament site' : 'Visit the event website' }
-}
-
-const onHafapass = (url: string | null) => Boolean(url && /(^|\.)hafapass\./i.test(new URL(url).hostname))
-
-export function eventSale(event: PublicCampaignEvent, open: boolean) {
+export function eventSale(event: PublicCampaignEvent, open: boolean): SaleLink | null {
+  if (event.status === 'completed' || event.status === 'cancelled') return null
+  const golf = event.kind === 'golf'
   const { hafapass } = event
-  const listing = safeHttpsHref(hafapass?.buyUrl)
-  const url = listing || safeHttpsHref(event.externalUrl)
-  const provider = Boolean(listing) || onHafapass(url)
-  return saleLink({
-    url, provider, listed: Boolean(hafapass) || provider, state: hafapass?.ticketState ?? null, stale: Boolean(hafapass?.stale),
-    status: event.status, kind: event.kind, ctaLabel: event.ctaLabel, over: fundraiserOver(event) || passed(hafapass?.endsAt),
-  }, open)
+  if (hafapass || event.hafapassEventId || event.hafapassEventSlug) {
+    const href = safeHttpsHref(hafapass?.buyUrl)
+    if (!hafapass || !href || hafapass.ticketState === 'cancelled') return null
+    const { onSale } = listingFacts(hafapass, { fresh: open && !hafapass.stale, over: fundraiserOver(event) })
+    return hafapassLink(href, onSale && event.status !== 'sold_out' ? event.ctaLabel || (hafapass.isPass ? 'Get a pass' : 'Buy tickets') : null)
+  }
+  const href = safeHttpsHref(event.externalUrl)
+  if (!href) return null
+  if (onHafapass(href)) return hafapassLink(href, null)
+  if (!open || fundraiserOver(event)) return null
+  if (event.status === 'open') return { href, own: true, buy: true, label: event.ctaLabel || (golf ? 'Register for golf' : 'Buy tickets') }
+  return golf && event.status === 'planned' ? { href, own: true, buy: false, label: 'Golf tournament site' } : null
 }
 
-export function ticketItemSale(item: PublicTicketFundraiserItem, open: boolean, fallbackHref: string | null = null) {
-  const linked = Boolean(item.ticketState) || item.stale
-  const url = safeHttpsHref(item.buyUrl) || (linked ? fallbackHref : null)
-  // Without a listing address the API sends the organizers' own link, so the address says whose page it is.
-  const provider = Boolean(url) && (url === fallbackHref || onHafapass(url))
-  return saleLink({
-    url, provider, listed: linked || provider, state: item.ticketState, stale: item.stale,
-    status: item.status, kind: item.kind, ctaLabel: item.ctaLabel, over: fundraiserOver(item),
-  }, open)
+export function listingSale(listing: HafapassEventSummary, { open, stale, fallbackHref = null }: { open: boolean; stale: boolean; fallbackHref?: string | null }): SaleLink | null {
+  if (listing.ticketState === 'cancelled') return null
+  const href = safeHttpsHref(listing.buyUrl)
+  if (!href) return fallbackHref ? hafapassLink(fallbackHref, null) : null
+  const { onSale } = listingFacts(listing, { fresh: open && !stale })
+  return hafapassLink(href, onSale ? listing.isPass ? 'Get a pass' : 'Buy tickets' : null)
 }
 
-export function listingSale(listing: HafapassEventSummary, { open, stale, fallbackHref = null }: { open: boolean; stale: boolean; fallbackHref?: string | null }) {
-  return saleLink({
-    url: safeHttpsHref(listing.buyUrl) || fallbackHref, provider: true, listed: true, state: listing.ticketState, stale,
-    status: 'open', isPass: listing.isPass, over: listingOver(listing),
-  }, open)
+/** A row that is only on HåfaPass. The rest are the host class's own events. */
+export const isListingOnly = (item: Pick<PublicTicketFundraiserItem, 'id'>) => item.id.startsWith('hp-')
+
+/**
+ * The tickets list doesn't say when a host class event's HåfaPass listing ends,
+ * or whether an address on it is an old one. So it links to HåfaPass without
+ * promising a sale, and the event's own page has the rest.
+ */
+export function ticketItemSale(item: PublicTicketFundraiserItem, open: boolean, fallbackHref: string | null = null): SaleLink | null {
+  if (item.status === 'completed' || item.status === 'cancelled' || item.ticketState === 'cancelled') return null
+  const address = safeHttpsHref(item.buyUrl)
+  const href = isListingOnly(item) || onHafapass(address) ? address : null
+  if (!href) return (item.ticketState || item.stale) && fallbackHref ? hafapassLink(fallbackHref, null) : null
+  const { onSale } = listingFacts(item, { fresh: open && !item.stale })
+  return hafapassLink(href, isListingOnly(item) && onSale ? 'Buy tickets' : null)
 }

@@ -17,8 +17,8 @@ export function classesForTeamName(name?: string | null) {
  * is read out of a headline.
  */
 const inStories = known.flatMap(({ label, aliases = [], classes }) => [label, ...aliases]
-  .filter((name) => (/[a-z]/i.test(name) && !/pack/i.test(name)) || name === '430-5')
-  .map((name) => [new RegExp(`(^|[^\\w])${name}(?!\\w)`, 'g'), ` Class of ${classes.join('/')} `] as const))
+  .filter((name) => (/[a-z]/i.test(name) && !/pack/i.test(name)) || name === '430-5' || name === '4:30/5')
+  .map((name) => [new RegExp(`(^|[^\\w])${name}(?!\\w| ?[ap]\\.?m)`, 'g'), ` Class of ${classes.join('/')} `] as const))
 
 /** The same text with team names written out as their classes. */
 export function spellOutTeamNames(text: string) {

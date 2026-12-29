@@ -89,6 +89,10 @@
           try { season = localStorage.getItem('fd-hub-season') } catch (error) {}
           if (path.indexOf('/admin') === 0) document.getElementById('boot').remove()
           else if (path !== '/' || season === 'tournament_live' || season === 'tournament_recap') document.documentElement.setAttribute('data-boot', 'page')
+          // The app clears this script away when it starts. If it couldn't, because an older worker had a broken file
+          // saved, open the page again as soon as a new worker is in charge: it has every file.
+          var waiting = document.currentScript
+          if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('controllerchange', function () { if (waiting.isConnected) location.reload() })
         })()
       </script>
     </div>

@@ -225,7 +225,7 @@ describe('Public UX polish pages', () => {
     // Only what someone can still buy is on the ticket page. Finished nights live on the host-year page.
     const cards = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
     expect(cards).toEqual(['Hafapass Snapshot Event'])
-    expect(screen.getByRole('link', { name: 'Buy tickets' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Buy tickets' })).toHaveAttribute('href', 'https://hafapass.com/e/99')
     expect(screen.queryByRole('link', { name: /Event details/i })).not.toBeInTheDocument()
   })
 

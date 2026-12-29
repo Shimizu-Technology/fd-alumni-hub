@@ -86,6 +86,12 @@ describe('stories', () => {
     expect(namesClass(story('2006 to square off with 2002/4', 2017), '04', 2004)).toBe(true)
   })
 
+  it('reads 430-5 and 4:30/5 as the team, never as 2005, and leaves a tip-off time alone', () => {
+    const named = (title: string) => [['90', 1990], ['93', 1993], ['94', 1994], ['95', 1995], ['05', 2005], ['30', 1930]].filter(([key, year]) => namesClass(story(title, 2018), String(key), Number(year))).map(([key]) => key)
+    for (const name of ['430-5', '4:30/5']) expect(named(`${name} wins`)).toEqual(['90', '93', '94', '95'])
+    for (const time of ['4:30-5', '4:30/5 p.m.', '4:30-5pm']) expect(named(`Doors open ${time}`)).toEqual([])
+  })
+
   it('does not take a tournament year, a date or a score for a class', () => {
     expect(namesClass(story("YOUTH PREVAILS: '25 SNAGS FIRST ALUMNI CROWN", 2026), '91', 1991)).toBe(false)
     expect(namesClass(story('2016 FD Alumni Tournament opens', 2016), '16', 2016)).toBe(false)

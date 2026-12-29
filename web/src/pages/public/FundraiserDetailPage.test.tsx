@@ -35,7 +35,7 @@ it('shows the full flyer and live purchase link on the alternate detail route', 
   expect(screen.getByText('Tickets on sale')).toBeInTheDocument()
   expect(screen.getByText('Main hall')).toBeInTheDocument()
   expect(screen.getByText('Dinner with the host class.')).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Buy tickets' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Buy tickets' })).toHaveAttribute('href', 'https://example.com/tickets')
   expect(screen.getByRole('link', { name: 'All fundraisers' })).toHaveAttribute('href', `/host-year/${campaign.slug}`)
   expect(screen.queryByRole('heading', { name: 'How it went' })).toBeNull()
 })
