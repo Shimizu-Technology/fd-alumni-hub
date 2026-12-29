@@ -167,3 +167,15 @@ export function tidyScore(score?: string | null) {
 export function shortClass(label?: string | null) {
   return (label || '').replace(/^class\s+of\s+/i, '').trim()
 }
+
+/**
+ * A record's note without the bookkeeping: how a fact was checked is for the
+ * organizers. A final with no runner-up on file says so.
+ */
+export function publicNote(record: Pick<TournamentChampion, 'notes' | 'status' | 'runnerUpLabel'>) {
+  const kept = (record.notes || '').split(/;\s*/)
+    .filter((part) => part.trim() && !/\b(?:verified|confirmed) via\b|\bunrecorded\b/i.test(part))
+    .map((part) => `${part.trim().replace(/\.$/, '')}.`)
+  if (record.status === 'completed' && !record.runnerUpLabel) kept.push('Runner-up not on record.')
+  return kept.join(' ') || null
+}

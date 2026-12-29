@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useMotionOk } from '../../hooks/useMotionOk'
 import { formatGuamDate } from '../../lib/datetime'
+import { wholeDollars } from '../../lib/fundraisers'
 import type { HostCampaignMeter } from '../../lib/types'
 import { CourtFloor } from './Court'
-
-const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
 
 /**
  * The gym's own floor, painted from one baseline to the other as money comes in.
@@ -36,10 +35,10 @@ export function CourtMeter({ meter }: { meter: Extract<HostCampaignMeter, { enab
   const percent = Math.min(100, Math.max(0, raw))
   const shown = meter.goalReached ? Math.round(percent) : Math.min(99, Math.round(percent))
   const filled = painted ? percent : 0
-  const raised = dollars.format(meter.raisedCents / 100)
-  const goal = dollars.format(meter.goalCents / 100)
+  const raised = wholeDollars(meter.raisedCents)
+  const goal = wholeDollars(meter.goalCents)
   const extra = meter.raisedCents - meter.goalCents
-  const remaining = dollars.format(Math.max(meter.goalCents - meter.raisedCents, 0) / 100)
+  const remaining = wholeDollars(Math.max(meter.goalCents - meter.raisedCents, 0))
 
   return (
     <div ref={box} className="court-meter">
@@ -60,7 +59,7 @@ export function CourtMeter({ meter }: { meter: Extract<HostCampaignMeter, { enab
       </div>
       <p className="court-meter-note">
         <span>{meter.goalReached
-          ? <><strong>The whole floor is painted.</strong> {extra > 0 ? `${dollars.format(extra / 100)} past the goal. ` : ''}Thank you to everyone who gave.</>
+          ? <><strong>The whole floor is painted.</strong> {extra > 0 ? `${wholeDollars(extra)} past the goal. ` : ''}Thank you to everyone who gave.</>
           : <><strong>{shown > 0 ? `${shown}% painted.` : percent > 0 ? 'Less than 1% painted.' : 'Nothing painted yet.'}</strong> {remaining} to go.</>}</span>
         {meter.updatedAt && <small>Updated {formatGuamDate(meter.updatedAt)}</small>}
       </p>

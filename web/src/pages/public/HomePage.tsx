@@ -17,10 +17,12 @@ import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { mergeChampionRecords, recordTag, shortClass, tidyScore } from '../../lib/classLegacy'
 import { formatGuamDate, guamDayLabel } from '../../lib/datetime'
-import { DEFAULT_GAME_VENUE, isTentativeDateText } from '../../lib/games'
+import { DEFAULT_GAME_VENUE, isTentativeDateText, longTournamentWindow } from '../../lib/games'
 import { graduationYearFor } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
-import { isHomeTagged, isRealPhoto, photoCredit, photoNotes } from '../../lib/photos'
+import { pressStories } from '../../lib/articles'
+import { eventTitle } from '../../lib/fundraisers'
+import { classTeamPhoto, isHomeTagged, isRealPhoto, photoCredit, photoNotes } from '../../lib/photos'
 import type { SiteMode } from '../../lib/siteMode'
 import type { Game, PredictionPoll, PublicCampaignEvent, Tournament, TournamentChampion } from '../../lib/types'
 import { fundraiserOver, rememberedMode, rememberMode, tournamentPhase } from '../../lib/season'
@@ -90,6 +92,7 @@ export function HomePage() {
   const alerts = data?.alerts?.filter((alert) => alert.active) || []
   const poll = featuredPoll((data?.predictionPolls || []).map((item) => pollOverrides[item.id] || item))
   const note = data?.gameDayNote || null
+  const news = pressStories(data?.latestNews)
   const hostPath = campaign?.slug || hostCampaign?.slug ? `/host-year/${campaign?.slug || hostCampaign?.slug}` : '/host-year'
   const finder = <ClassFinder hostNote={tournament ? `${over ? 'Hosted' : 'Hosting'} in ${tournament.year}` : 'Host class'} championRecords={data?.championRecords} hostYear={hostYear} lastYear={lastYear} />
   const recapChampions = mode === 'tournament_recap'
@@ -146,9 +149,9 @@ export function HomePage() {
         <ChampionsBoard records={mainTitles.slice(0, 6)} openYear={mode === 'tournament_recap' ? null : tournament?.year} />
       </Band>
 
-      {sections.coverage && Boolean(data?.latestNews.length) && (
+      {sections.coverage && news.length > 0 && (
         <Band tone="wall" title="In the news" action={<More to="/news">All stories</More>}>
-          <StoryList articles={data!.latestNews.slice(0, 4)} />
+          <StoryList articles={news.slice(0, 4)} />
         </Band>
       )}
 
@@ -211,8 +214,11 @@ function SeasonOpening({ siteMode, tournament, open, hostName, hasFundraisers, d
       facts={(
         <>
           <DateBoard tournament={tournament} />
-          {tournament && tentative && <p className="home-hero-note">Tentative. FDMSAA sets the final dates.</p>}
-          {countdown && <p className="home-hero-note">{countdown}</p>}
+          {tournament?.startDate && tournament.endDate && (
+            <p className="home-hero-note">
+              {longTournamentWindow(tournament)}. {tentative ? 'Tentative until FDMSAA sets the final dates.' : countdown && `${countdown}.`}
+            </p>
+          )}
         </>
       )}
       actions={scheduleOpen ? (
@@ -222,10 +228,10 @@ function SeasonOpening({ siteMode, tournament, open, hostName, hasFundraisers, d
         </>
       ) : (
         <>
-          {open?.note && <p className="home-hero-open">Open now: {open.note}</p>}
+          {open?.note && <p className="home-hero-open">Open now: {eventTitle(open.note).name}</p>}
           {open && <Out className="fd-btn" href={open.href}>{open.label}</Out>}
           <a className={open ? 'fd-btn fd-btn--line' : 'fd-btn'} href="#find-your-class">Find your class</a>
-          {phase === 'after' ? <Link className="fd-btn fd-btn--line" to="/history">Past champions</Link> : !open && sections.fundraisers && <Link className="fd-btn fd-btn--line" to="/host-year">{hasFundraisers ? 'See the fundraisers' : `Meet the ${hostName || 'host class'}`}</Link>}
+          {phase === 'after' ? <Link className="fd-btn fd-btn--line" to="/history">Past champions</Link> : !open && sections.fundraisers && <Link className="fd-btn fd-btn--line" to="/host-year">{hasFundraisers ? 'Fundraisers' : `Meet the ${hostName || 'host class'}`}</Link>}
         </>
       )}
     />
@@ -237,8 +243,10 @@ function RecapHero({ siteMode, tournament, champion, imageUrl }: { siteMode: Sit
   const year = tournament?.year
   const title = (sections.recap && recap.headline) || (champion ? `${shortClass(champion.championLabel)} won it.` : `${year || 'The'} tournament is in the books.`)
   const score = tidyScore(champion?.score)
+  const team = winnersPhoto(champion, year)
   return (
     <HomeHero
+      photo={team}
       title={title}
       kicker={champion
         ? `${sections.recap && recap.headline ? `${shortClass(champion.championLabel)} won it` : `${year} champions`}${score ? `, ${score}` : ''}${champion.runnerUpLabel ? ` over ${shortClass(champion.runnerUpLabel)}` : ''}`
@@ -253,6 +261,13 @@ function RecapHero({ siteMode, tournament, champion, imageUrl }: { siteMode: Sit
       )}
     />
   )
+}
+
+/** The winners open the page after the final: this year's picture of them, or the newest one on file, which says its own year. */
+function winnersPhoto(champion?: TournamentChampion, year?: number) {
+  const photos = (champion?.championComponents || []).flatMap((key) => classTeamPhoto(key) || []).filter((note) => (note.w || 0) >= 1200)
+  const photo = photos.find((note) => note.year === year) || photos.sort((a, b) => (b.year || 0) - (a.year || 0))[0]
+  return photo ? { url: photo.url, credit: [photo.alt, photo.credit].filter(Boolean).join('. ') } : null
 }
 
 function NightFacts({ note }: { note: { hostClass: string | null; foodMenu: string | null; announcement: string | null; sponsorShoutout: string | null; hostSpotlight?: { hostClassLabel?: string }; menuItems?: { name: string; price?: string; available?: boolean }[] } }) {
@@ -283,8 +298,8 @@ function HomeLoading() {
         <HomeHero
           title={openingTitle}
           kicker="The FD Alumni Basketball Tournament"
-          facts={<><DateBoardOff /><p className="home-hero-note" aria-hidden="true">&nbsp;</p></>}
-          actions={<><a className="fd-btn" href="#find-your-class">Find your class</a><span className="fd-btn fd-btn--line is-blank" aria-hidden="true">See the fundraisers</span></>}
+          facts={<><DateBoardOff /><p className="home-hero-note is-waiting" aria-hidden="true">&nbsp;</p></>}
+          actions={<><a className="fd-btn" href="#find-your-class">Find your class</a><span className="fd-btn fd-btn--line is-blank" aria-hidden="true">Fundraisers</span></>}
         />
       )}
       <div className="home-wait" />

@@ -24,19 +24,20 @@ type PublicNavItem = {
   label: string
   section?: SiteSection
   alwaysVisible?: boolean
-  hideInFundraising?: boolean
+  /** Listed before the season too. The page says plainly what isn't open yet. */
+  inFundraising?: boolean
   requiresScheduleOrTonight?: boolean
 }
 
 const navItems: PublicNavItem[] = [
   { to: '/', label: 'Home', alwaysVisible: true },
-  { to: '/host-year', label: 'Fundraisers', section: 'fundraisers', hideInFundraising: true },
+  { to: '/host-year', label: 'Fundraisers', section: 'fundraisers' },
   { to: '/today', label: 'Tonight', section: 'tonight' },
   { to: '/schedule', label: 'Schedule', section: 'schedule' },
   { to: '/teams', label: 'Teams', section: 'teams' },
   { to: '/bracket', label: 'Bracket', section: 'bracket' },
   { to: '/standings', label: 'Standings', section: 'standings' },
-  { to: '/tickets', label: 'Tickets', section: 'tickets' },
+  { to: '/tickets', label: 'Tickets', section: 'tickets', inFundraising: true },
   { to: '/watch', label: 'Watch', requiresScheduleOrTonight: true },
   { to: '/history', label: 'History', alwaysVisible: true },
   { to: '/gallery', label: 'Gallery', alwaysVisible: true },
@@ -57,12 +58,27 @@ function activeNavItemsForMode(siteMode: SiteMode): PublicNavItem[] {
   return navItems.filter((item) => {
     if (hideInSeason && inSeasonPaths.has(item.to)) return false
     if (primaryPaths.has(item.to)) return true
-    if (item.hideInFundraising && siteMode.mode === 'fundraising') return false
     if (item.alwaysVisible) return true
+    if (item.inFundraising && siteMode.mode === 'fundraising' && siteMode.sections.fundraisers) return true
     if (item.requiresScheduleOrTonight) return Boolean(siteMode.sections.schedule || siteMode.sections.tonight)
     if (item.section) return Boolean(siteMode.sections[item.section])
     return false
   })
+}
+
+/** While the host class is fundraising, that page is what most visitors came for, so it sits next to Home. */
+function withFundraisers({ mode, sections, navItems: links }: SiteMode): SiteLink[] {
+  if (mode !== 'fundraising' || !sections.fundraisers || links.some((item) => item.to === '/host-year')) return links
+  const after = links.findIndex((item) => item.to === '/') + 1
+  return [...links.slice(0, after), { label: 'Fundraisers', to: '/host-year' }, ...links.slice(after)]
+}
+
+/** On game nights people want the standings in the short row; fundraisers stay in the menu. */
+function gameWeekLinks({ mode, navItems: links, mobileBottomNav }: SiteMode): SiteLink[] {
+  const short = mobileBottomNav.filter((item): item is SiteLink => item.to !== null)
+  const standings = links.find((item) => item.to === '/standings')
+  if (mode !== 'tournament_live' || !standings || short.some((item) => item.to === '/standings')) return short
+  return short.map((item) => (item.to === '/host-year' ? standings : item))
 }
 
 export function PublicLayout() {
@@ -83,11 +99,11 @@ function PublicShell() {
   const closeButtonRef = useRef<HTMLButtonElement | null>(null)
   const menuPanelRef = useRef<HTMLDivElement | null>(null)
   const hideInSeason = isFundraisingUnpublished(siteMode)
-  const desktopNavItems = siteMode.navItems.filter((item) => !(hideInSeason && inSeasonPaths.has(item.to)))
+  const desktopNavItems = withFundraisers(siteMode).filter((item) => !(hideInSeason && inSeasonPaths.has(item.to)))
   // The quick links only earn a row of their own once there are games to look up.
   const quickLinks = siteMode.mode === 'fundraising'
     ? []
-    : siteMode.mobileBottomNav.filter((item): item is SiteLink => item.to !== null && !(hideInSeason && inSeasonPaths.has(item.to)))
+    : gameWeekLinks(siteMode).filter((item) => !(hideInSeason && inSeasonPaths.has(item.to)))
   const visibleMenuItems = activeNavItemsForMode(siteMode)
   // "Recap" points at /history/2027, so History lets go of the highlight there.
   const recapPath = siteMode.navItems.some((item) => item.to.startsWith('/history/'))

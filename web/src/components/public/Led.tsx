@@ -8,7 +8,7 @@ const SEGMENTS = {
   f: 'M1.1 .7L4.3 4.4V9.4L2.6 11L1.1 10Z',
   g: 'M3.2 11L4.8 9.4H7.2L8.8 11L7.2 12.6H4.8Z',
 }
-const DIGIT: Record<string, string> = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', ' ': '' }
+const DIGIT: Record<string, string> = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abcf', 8: 'abcdefg', 9: 'abcdfg', ' ': '' }
 
 /**
  * Numbers lit up on a scoreboard. Screen readers get the plain text. `slots`
@@ -19,7 +19,7 @@ export function Led({ children, slots = 0, tone = 'red', className = '' }: { chi
   const marks = [...text.padStart(slots, ' ')]
   let x = 0
   const cells = marks.map((mark) => {
-    const width = /[\d ]/.test(mark) ? 13 : mark === '–' || mark === '-' ? 11 : 5
+    const width = /[\d ]/.test(mark) ? 14 : mark === '–' || mark === '-' ? 11 : 5
     const cell = { mark, x }
     x += width
     return cell

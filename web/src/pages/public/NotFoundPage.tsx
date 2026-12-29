@@ -1,10 +1,10 @@
 import { Link } from 'react-router-dom'
 import { Photo } from '../../components/public/Photo'
-import { photoNotes } from '../../lib/photos'
+import { pagePhoto } from '../../lib/photos'
 import { Band, More, PageTop } from '../../components/public/kit'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 
-const picture = photoNotes.find((note) => note.pick === 1)
+const picture = pagePhoto('missing')
 
 export function NotFoundPage() {
   const { siteMode } = useSiteMode()

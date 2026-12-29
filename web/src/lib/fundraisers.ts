@@ -15,6 +15,13 @@ export function ticketStateLabel(state: HafapassTicketState) {
   return ticketLabels[state]
 }
 
+const whole = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
+
+/** Meter totals, in whole dollars. */
+export function wholeDollars(cents: number) {
+  return whole.format(cents / 100)
+}
+
 export function formatTicketPrice(cents: number | null) {
   if (cents == null) return null
   return cents <= 0 ? 'Free' : `From ${currency.format(cents / 100)}`
@@ -95,4 +102,18 @@ export function fundraiserDateStamp(event: Pick<PublicCampaignEvent, 'startsAt' 
     .map((word) => monthAbbrev[word.toLowerCase()] || word)
     .join('')
   return { main: main || year || lead, sub: main ? year : null, detail, dateTime: null }
+}
+
+/**
+ * "Two Pints, One Purpose — Antigu Brewery × FDMS '17" is a name and who it was
+ * with. The name is the headline; the rest goes on the line below.
+ */
+export function eventTitle(title: string): { name: string; partner: string | null } {
+  const [name, ...rest] = title.split(/\s+—\s+/)
+  return { name, partner: rest.join(' — ') || null }
+}
+
+/** Until golf registration opens, the link is only a look at the golf site. */
+export function golfLabel(event: Pick<PublicCampaignEvent, 'kind' | 'status'>) {
+  return event.kind === 'golf' && event.status !== 'open' ? 'Golf tournament site' : null
 }

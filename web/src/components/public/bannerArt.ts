@@ -44,6 +44,8 @@ export function footLines({ headline, years, notes }: Foot) {
 export const JERSEY = 'M92 84L118 84C122 116 178 116 182 84L208 84C210 118 222 138 244 150V330H56V150C78 138 90 118 92 84Z'
 export const NECKLINE = 'M118 84C122 116 178 116 182 84'
 export const ARMHOLES = ['M92 84C90 118 78 138 56 150', 'M208 84C210 118 222 138 244 150']
+/** The curve under FD ALUMNI: ends at y0, control point at yc. */
+export const ARC = { x0: 92, x1: 208, y0: 168, yc: 142 }
 export const NUMBER_BOX = { x: 86, y: 188, scale: 1.02 }
 
 export const COLORS = {

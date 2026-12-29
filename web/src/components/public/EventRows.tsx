@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import type { PublicCampaignEvent } from '../../lib/types'
-import { eventKindLabel, fundraiserDateStamp, fundraiserStatus } from '../../lib/fundraisers'
+import { eventKindLabel, eventTitle, fundraiserDateStamp, fundraiserStatus } from '../../lib/fundraisers'
 import { IconArrowRight } from '../Icons'
 
 /** One line per fundraiser: when, what, and only the status that matters. */
@@ -15,7 +15,8 @@ export function EventRows({ events }: { events: PublicCampaignEvent[] }) {
         const note = event.status === 'completed' && event.raisedDisplay
           ? event.raisedDisplay
           : status.label !== 'Upcoming' ? [status.label, status.price].filter(Boolean).join(' · ') : null
-        const place = venue && !/\bTBA\b/i.test(venue) ? venue : null
+        const { name, partner } = eventTitle(event.title)
+        const place = partner ? null : venue && !/\bTBA\b/i.test(venue) ? venue : null
         return (
           <li key={event.id}>
             <Link to={`/fundraisers/${encodeURIComponent(event.id)}`} className="event-row">
@@ -25,8 +26,8 @@ export function EventRows({ events }: { events: PublicCampaignEvent[] }) {
                 {!set && event.status !== 'completed' && <span className="sr-only">, date not final</span>}
               </span>
               <span className="event-copy">
-                <strong>{event.title}</strong>
-                <span>{[eventKindLabel(event.kind), place].filter(Boolean).join(' · ')}</span>
+                <strong>{name}</strong>
+                <span>{[partner || eventKindLabel(event.kind), place].filter(Boolean).join(' · ')}</span>
                 {note && <em className={`event-note event-note--${status.tone}`}>{note}</em>}
               </span>
               <IconArrowRight size={18} />

@@ -11,7 +11,8 @@ import { ordinal } from './HomePage'
 import { SponsorLogos } from './SponsorsPage'
 import { StandingsTable } from './StandingsPage'
 import { api } from '../../lib/api'
-import { recordTag } from '../../lib/classLegacy'
+import { pressStories } from '../../lib/articles'
+import { publicNote, recordTag } from '../../lib/classLegacy'
 import { formatTournamentWindow } from '../../lib/games'
 import { hasResult } from '../../lib/gameView'
 import { publicSourceLabel } from '../../lib/history'
@@ -91,6 +92,7 @@ export function HistoryDetailPage() {
   const cover = yearCover(uniquePhotos)
   // A table of zeros says nothing, so a division needs at least one result.
   const played = (archive?.standings || []).filter((row, _, all) => all.some((other) => other.team.division === row.team.division && other.wins + other.losses > 0))
+  const stories = pressStories(archive?.articles)
   const videos = (archive?.media || []).filter((asset) => asset.mediaType === 'video')
   const empty = archive && !games.length && !archive.articles.length && !archive.media.length
 
@@ -143,8 +145,8 @@ export function HistoryDetailPage() {
 
       {videos.length > 0 && <Band tone={uniquePhotos.length > 0 && !played.length ? 'paint' : 'night'} title="Video"><VideoCards videos={videos} /></Band>}
 
-      {Boolean(archive?.articles.length) && (
-        <Band tone="wall" title="Stories"><StoryList articles={archive!.articles} step={6} /></Band>
+      {stories.length > 0 && (
+        <Band tone="wall" title="Stories"><StoryList articles={stories} step={6} /></Band>
       )}
 
       {Boolean(archive?.sponsors.length) && <Band tone="paint" title="Sponsors"><SponsorLogos sponsors={archive!.sponsors} /></Band>}
@@ -187,7 +189,8 @@ function yearLead(tournament: Tournament | null, cancelled: boolean) {
 /** A team or crowd picture first; any real photo otherwise. */
 function yearCover(photos: MediaAsset[]) {
   const usable = photos.filter((asset) => (photoNote(asset.imageUrl)?.w || 0) >= 800)
-    .sort((a, b) => Number(isTall(a)) - Number(isTall(b)))
+    // Wide pictures first, and one that another page already uses last.
+    .sort((a, b) => Number(isTall(a)) - Number(isTall(b)) || Number(Boolean(photoNote(a.imageUrl)?.page)) - Number(Boolean(photoNote(b.imageUrl)?.page)))
   return usable.find((asset) => photoNote(asset.imageUrl)?.kind === 'team')
     || usable.find((asset) => ['action', 'crowd'].includes(photoNote(asset.imageUrl)?.kind || ''))
     || null
@@ -208,6 +211,7 @@ export function photoCaption(asset: MediaAsset) {
 }
 
 function ChampionCard({ record, articles, videos }: { record: TournamentChampion; articles: Article[]; videos: MediaAsset[] }) {
+  const note = publicNote(record)
   if (record.status === 'cancelled') return <p className="fd-lead">{record.notes || 'The tournament was cancelled.'}</p>
   const recap = safeHttpsHref(articles.find((article) => article.id === record.recapArticleId)?.url || record.sourceUrl)
   const highlight = videos.find((video) => video.id === record.highlightVideoId)
@@ -215,7 +219,7 @@ function ChampionCard({ record, articles, videos }: { record: TournamentChampion
   return (
     <FinalBoard record={record} label={tag ? `${tag} champions` : 'Champions'}>
       {(record.mvpName || record.mvpNote) && <p>{record.mvpName && <strong>{record.mvpName}{record.mvpNote ? ': ' : ''}</strong>}{record.mvpNote}</p>}
-      {record.notes && <p>{record.notes}</p>}
+      {note && <p>{note}</p>}
       {(recap || highlight) && (
         <div className="fd-actions">
           {recap && <Out href={recap}>Read the story</Out>}

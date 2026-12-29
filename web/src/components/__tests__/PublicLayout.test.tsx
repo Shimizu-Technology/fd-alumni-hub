@@ -189,6 +189,29 @@ describe('seasonal navigation', () => {
     expect(drawer.queryByRole('link', { name: 'Fundraisers' })).not.toBeInTheDocument()
   })
 
+  it.each([
+    ['fundraising', 'Primary navigation', ['Home', 'Fundraisers', 'History']],
+    ['tournament_live', 'Tournament quick links', ['Tonight', 'Schedule', 'Tickets', 'Standings']],
+  ] as const)('puts what people came for first during %s', async (mode, name, expected) => {
+    vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockReturnValue({
+      status: 'available', isUnavailable: false, isChecking: false,
+      retry: vi.fn(async () => {}), reportUnavailable: vi.fn(), reportAvailable: vi.fn(),
+    })
+    const link = (label: string, to = `/${label.toLowerCase()}`) => ({ label, to })
+    const live = mode === 'tournament_live'
+    vi.spyOn(api, 'publicSiteMode').mockResolvedValue({ alerts: [], siteMode: {
+      ...offlineSiteMode, mode, schedulePublished: live, sections: { ...offlineSiteMode.sections, fundraisers: true },
+      navItems: live ? [link('Tonight', '/today'), link('Schedule'), link('Standings')] : [link('Home', '/'), link('History')],
+      mobileBottomNav: live ? [link('Tonight', '/today'), link('Schedule'), link('Tickets'), link('Fundraisers', '/host-year')] : [],
+    } })
+    render(<MemoryRouter initialEntries={['/history']}><Routes><Route element={<PublicLayout />}><Route path="*" element={<div>Page</div>} /></Route></Routes></MemoryRouter>)
+    await screen.findByText('Page')
+    expect(within(screen.getByRole('navigation', { name })).getAllByRole('link').map((entry) => entry.textContent)).toEqual(expected)
+    const footer = within(screen.getByRole('navigation', { name: 'All pages' }))
+    expect(footer.getByRole('link', { name: 'Fundraisers' })).toHaveAttribute('href', '/host-year')
+    if (!live) expect(footer.getByRole('link', { name: 'Tickets' })).toHaveAttribute('href', '/tickets')
+  })
+
   it('fetches /site-mode only once across checking->available transitions and releases skeleton after 3s timeout', async () => {
     vi.useFakeTimers()
     const siteModeSpy = vi.spyOn(api, 'publicSiteMode').mockReturnValue(new Promise(() => {}))

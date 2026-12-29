@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { api } from '../../lib/api'
 import type { BracketDivisionGroup, Game } from '../../lib/types'
-import { BracketPage } from './BracketPage'
+import { BracketPage, inBracketOrder, named } from './BracketPage'
 
 const team = (id: string, displayName: string) => ({ id, displayName, division: 'Maroon', classYearLabel: displayName, classCohorts: [] })
 const game: Game = {
@@ -45,4 +45,19 @@ it('stops saying winners move on once every title is decided', async () => {
   render(<MemoryRouter><BracketPage /></MemoryRouter>)
   expect(await screen.findByText('The titles are settled.')).toBeInTheDocument()
   expect(screen.queryByText(/Lose and you’re out/)).toBeNull()
+})
+
+it('follows the organizers’ links between games, and guesses nothing without them', () => {
+  const quarter = (id: string, away: string, home: string, links: Partial<Game> = {}): Game => ({ ...game, id, awayTeam: team(`${id}a`, away), homeTeam: team(`${id}h`, home), ...links })
+  const open: Game = { ...game, id: 's1', homeTeam: undefined, awayTeam: undefined }
+  const top = quarter('q1', '2024', '2021', { nextGameId: 's1', nextGameSlot: 'away' })
+  const bottom = quarter('q2', '2006', '2016', { nextGameId: 's1', nextGameSlot: 'home' })
+
+  const [first] = inBracketOrder([{ round: 'quarterfinal', label: 'Quarterfinals', games: [bottom, top] }, { round: 'semifinal', label: 'Semifinals', games: [open] }])
+  expect(first.games.map(({ id }) => id)).toEqual(['q1', 'q2'])
+  expect(named(open, [bottom, top])).toMatchObject({ awayTeam: { displayName: 'Winner of 2024 and 2021' }, homeTeam: { displayName: 'Winner of 2006 and 2016' } })
+
+  const unlinked = named(open, [quarter('q1', '2024', '2021'), quarter('q2', '2006', '2016')])
+  expect(unlinked.homeTeam).toBeUndefined()
+  expect(unlinked.awayTeam).toBeUndefined()
 })

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { eventKindLabel, fundraiserDateStamp, fundraiserStatus, isClosedFundraiser } from '../../lib/fundraisers'
+import { eventKindLabel, eventTitle, golfLabel, fundraiserDateStamp, fundraiserStatus, isClosedFundraiser } from '../../lib/fundraisers'
 import { SITE_NAME } from '../../components/SeoManager'
 import { Band, Empty, Loading, Out, PageTop, Prose, Trouble } from '../../components/public/kit'
 import { Photo } from '../../components/public/Photo'
@@ -21,16 +21,16 @@ function FundraiserDetail({ id }: { id: string }) {
   const { siteMode } = useSiteMode()
   const { pathname } = useLocation()
   const { data, loading, error, errorStatus, reload } = useAsync(() => api.publicFundraiser(id), [id])
-  const eventTitle = data?.event.title
+  const pageTitle = data?.event.title
 
   useEffect(() => {
-    if (!eventTitle) return
-    const nextTitle = `${eventTitle} | ${SITE_NAME}`
+    if (!pageTitle) return
+    const nextTitle = `${pageTitle} | ${SITE_NAME}`
     document.title = nextTitle
     for (const selector of ['meta[name="title"]', 'meta[property="og:title"]', 'meta[name="twitter:title"]']) {
       document.head.querySelector<HTMLMetaElement>(selector)?.setAttribute('content', nextTitle)
     }
-  }, [eventTitle, pathname])
+  }, [pageTitle, pathname])
 
   const slug = data?.campaign.slug || siteMode.hostCampaign?.slug
   const back = { to: slug ? `/host-year/${encodeURIComponent(slug)}` : '/host-year', label: 'All fundraisers' }
@@ -59,10 +59,12 @@ function FundraiserDetail({ id }: { id: string }) {
   const showRecap = Boolean(event.recapNotes || event.recapHighlights || event.raisedDisplay)
   const venue = event.venue || event.hafapass?.venueName
   const ticket = ticketAction(event)
+  const { name, partner } = eventTitle(event.title)
+  const closed = isClosedFundraiser(event)
 
   return (
     <>
-      <PageTop title={event.title} back={back} lead={`${eventKindLabel(event.kind)}, ${campaign.hostClass?.displayName || campaign.title}`} />
+      <PageTop title={name} back={back} lead={partner || `${eventKindLabel(event.kind)}, ${campaign.hostClass?.displayName || campaign.title}`} />
       <Band tone="wall">
         <div className={`event-detail${cover ? ' event-detail--cover' : ''}`}>
           <div>
@@ -74,10 +76,15 @@ function FundraiserDetail({ id }: { id: string }) {
               {event.raisedDisplay && <div><dt>Raised</dt><dd>{event.raisedDisplay}</dd></div>}
             </dl>
             {event.description && <Prose>{event.description}</Prose>}
-            {!isClosedFundraiser(event) && event.hafapass?.stale && event.hafapass.availabilityLabel && <p className="ticket-stale">{event.hafapass.availabilityLabel}</p>}
+            {!closed && event.hafapass?.stale && event.hafapass.availabilityLabel && <p className="ticket-stale">{event.hafapass.availabilityLabel}</p>}
             {ticket && <div className="fd-actions"><Out className="fd-btn" href={ticket.href}>{ticket.label}</Out></div>}
           </div>
-          {cover && <Photo className="event-flyer" url={cover} alt={`Flyer for ${event.title}`} eager sizes="(min-width: 900px) 34rem, 92vw" />}
+          {cover && (
+            <figure>
+              <Photo className="event-flyer" url={cover} alt={`Flyer for ${name}`} eager sizes="(min-width: 900px) 34rem, 92vw" />
+              {closed && <figcaption className="event-flyer-note">This event is over, so the tickets and codes on its flyers no longer apply.</figcaption>}
+            </figure>
+          )}
         </div>
       </Band>
       {showRecap && (event.recapNotes || event.recapHighlights) && (
@@ -88,7 +95,7 @@ function FundraiserDetail({ id }: { id: string }) {
           </div>
         </Band>
       )}
-      {photos.length > 0 && <Band tone="wall" title="More pictures"><PhotoWall photos={photos} label="picture" /></Band>}
+      {photos.length > 0 && <Band tone="wall" title="More pictures"><PhotoWall photos={photos} label="picture" whole /></Band>}
     </>
   )
 }
@@ -113,8 +120,7 @@ export function ticketAction(event: PublicCampaignEvent) {
   const hafapass = event.hafapass
   const href = safeHttpsHref(hafapass?.buyUrl) || safeHttpsHref(event.externalUrl)
   if (!href) return null
-  // Until golf registration opens, the link is only a look at the golf site.
-  const label = event.kind === 'golf' && event.status !== 'open' && !hafapass?.buyUrl ? 'Golf tournament site' : event.ctaLabel || (event.kind === 'golf' ? 'Register for golf'
+  const label = (hafapass?.buyUrl ? null : golfLabel(event)) || event.ctaLabel || (event.kind === 'golf' ? 'Register for golf'
     : hafapass?.buyUrl ? (hafapass.ticketState === 'sold_out' || hafapass.ticketState === 'sales_ended' || hafapass.stale ? 'View on HåfaPass' : 'Buy tickets')
     : 'Visit the event website')
   return { href, label }

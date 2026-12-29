@@ -481,7 +481,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
     await expect(page).toHaveURL(/date=2027-07-14/)
     await expect(page.getByRole('button', { name: 'Wed, Jul 14' })).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByText('BBQ plate')).toBeVisible()
-    await page.getByLabel('Pick a date').fill('2027-07-11')
+    await page.getByLabel('Look up another date').fill('2027-07-11')
     await expect(page.getByRole('heading', { name: 'Rest day. No games tonight.' })).toBeVisible()
     await page.getByRole('button', { name: /Next game night/ }).click()
     await expect(page).toHaveURL(/date=2027-07-12/)

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { isRealArticleImage } from '../articles'
-import { fundraiserDateStamp } from '../fundraisers'
-import { isHomeTagged, isRealPhoto } from '../photos'
-import type { MediaAsset } from '../types'
+import { isRealArticleImage, namesClass, pressStories } from '../articles'
+import { publicNote } from '../classLegacy'
+import { eventTitle, fundraiserDateStamp, golfLabel } from '../fundraisers'
+import { longTournamentWindow } from '../games'
+import { isFlyer, isHomeTagged, isRealPhoto, pagePhoto, photoNotes } from '../photos'
+import type { Article, MediaAsset } from '../types'
 
 describe('fundraiserDateStamp', () => {
   it('uses the Guam day and month when the start is known', () => {
@@ -57,5 +59,69 @@ describe('softenShoutedTitle', () => {
     expect(softenShoutedTitle("CLASS OF '91 MAKES FD ALUMNI HOOPS HISTORY")).toBe("Class of '91 Makes FD Alumni Hoops History")
     expect(softenShoutedTitle('SAN JOSÉ WINS TITLE')).toBe('San José Wins Title')
     expect(softenShoutedTitle('FD Basketball Night of Champions')).toBe('FD Basketball Night of Champions')
+  })
+})
+
+describe('stories', () => {
+  const story = (title: string, tournamentYear: number, excerpt: string | null = null, url = 'https://www.guamsportsnetwork.com/story') => ({ id: title, title, excerpt, tournamentYear, publishedAt: null, url } as Article)
+
+  it('leaves old ticket listings out of the news', () => {
+    const listing = story('Season Pass', 2026, null, 'https://events.guamtime.net/event/season-pass')
+    expect(pressStories([listing, story('A win', 2026)]).map(({ title }) => title)).toEqual(['A win'])
+  })
+
+  it('knows when a story names a class', () => {
+    expect(namesClass(story("CLASS OF '91 MAKES FD ALUMNI HOOPS HISTORY", 2026), '91', 1991)).toBe(true)
+    expect(namesClass(story('Class of 2002/04 reclaims the title', 2022), '04', 2004)).toBe(true)
+    expect(namesClass(story('Estella wins it', 2017, 'The combined Class of 02/04 had to go through 2006.'), '02', 2002)).toBe(true)
+    expect(namesClass(story('2006 KNOCKS OUT 2010', 2013), '10', 2010)).toBe(true)
+    expect(namesClass(story('2006 to square off with 2002/4', 2017), '04', 2004)).toBe(true)
+  })
+
+  it('does not take a tournament year, a date or a score for a class', () => {
+    expect(namesClass(story("YOUTH PREVAILS: '25 SNAGS FIRST ALUMNI CROWN", 2026), '91', 1991)).toBe(false)
+    expect(namesClass(story('2016 FD Alumni Tournament opens', 2016), '16', 2016)).toBe(false)
+    expect(namesClass(story('Finals recap', 2018, 'A 91-88 thriller on July 16.'), '91', 1991)).toBe(false)
+    expect(namesClass(story('Finals recap', 2018, 'A 91-88 thriller on July 16.'), '16', 2016)).toBe(false)
+  })
+})
+
+describe('plain words for visitors', () => {
+  it('splits a fundraiser’s name from who it was with', () => {
+    expect(eventTitle('Two Pints, One Purpose — Antigu Brewery × FDMS ’17')).toEqual({ name: 'Two Pints, One Purpose', partner: 'Antigu Brewery × FDMS ’17' })
+    expect(eventTitle('Golf Tournament 2027')).toEqual({ name: 'Golf Tournament 2027', partner: null })
+  })
+
+  it('calls the golf link a site until registration opens', () => {
+    expect(golfLabel({ kind: 'golf', status: 'planned' })).toBe('Golf tournament site')
+    expect(golfLabel({ kind: 'golf', status: 'open' })).toBeNull()
+  })
+
+  it('keeps how a record was checked out of its note', () => {
+    expect(publicNote({ status: 'completed', runnerUpLabel: 'Class of 2010', notes: 'Class of 2006 won while hosting; verified via KUAM News broadcast (2016-07-18).' })).toBe('Class of 2006 won while hosting.')
+    expect(publicNote({ status: 'completed', runnerUpLabel: null, notes: 'Confirmed via tournament coordinator archive; runner-up unrecorded.' })).toBe('Runner-up not on record.')
+    expect(publicNote({ status: 'completed', runnerUpLabel: 'Class of 2005', notes: null })).toBeNull()
+  })
+
+  it('writes the dates out in full', () => {
+    expect(longTournamentWindow({ startDate: '2027-06-25', endDate: '2027-07-16' })).toBe('June 25 to July 16, 2027')
+  })
+})
+
+describe('photo notes', () => {
+  it('gives each page its own picture, none of them on the home page', () => {
+    const pages = ['tickets', 'today', 'schedule', 'bracket', 'teams', 'standings', 'sponsors', 'info', 'missing'] as const
+    const urls = pages.map((page) => pagePhoto(page)?.url)
+    expect(urls.every(Boolean)).toBe(true)
+    expect(new Set(urls).size).toBe(pages.length)
+    expect(photoNotes.filter((note) => note.page && (note.pick || note.hero))).toEqual([])
+  })
+
+  it('shows posters as flyers, and logos nowhere', () => {
+    const asset = (url: string) => ({ title: 'Image', imageUrl: url, mediaType: 'photo' }) as MediaAsset
+    const flyer = photoNotes.find((note) => note.kind === 'flyer')!
+    const logo = photoNotes.find((note) => note.kind === 'graphic')!
+    expect([isFlyer(asset(flyer.url)), isRealPhoto(asset(flyer.url))]).toEqual([true, false])
+    expect([isFlyer(asset(logo.url)), isRealPhoto(asset(logo.url))]).toEqual([false, false])
   })
 })

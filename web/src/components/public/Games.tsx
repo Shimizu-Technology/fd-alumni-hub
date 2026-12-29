@@ -62,13 +62,16 @@ export function RosterList({ entries }: { entries: RosterEntry[] }) {
 }
 
 /** One game on two lines: who, the score or the time, and only the links that exist. */
-export function GameRow({ game, ticketUrl, rosters = false, big = false, heading, showDate = false }: {
+export function GameRow({ game, ticketUrl, rosters = false, big = false, heading, showDate = false, lit = big }: {
   game: Game
   ticketUrl?: string | null
   rosters?: boolean
   big?: boolean
   heading?: 'h2' | 'h3'
-  showDate?: boolean
+  /** 'year' on pages that mix years, so every date carries its own. */
+  showDate?: boolean | 'year'
+  /** Scores in scoreboard digits, for games shown on a dark board. */
+  lit?: boolean
 }) {
   const view = gameView(game)
   const over = view.tone === 'final' || view.tone === 'quiet' || game.status === 'cancelled'
@@ -79,6 +82,8 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
   const venue = game.venue && !/\bjungle\b/i.test(game.venue) ? game.venue : null
   const stage = gameStage(game)
   const Heading = heading
+  // Two empty sides say one thing: nobody is in this game yet.
+  const open = teamName(game.awayTeam, '') === '' && teamName(game.homeTeam, '') === ''
   // Looking back, the day is enough. On the night, the time is.
   const played = !showDate && (view.tone === 'final' || view.tone === 'live' || view.tone === 'off') && !game.dateOnly ? formatGuamTime(game.startTime) : null
   const leaders = game.topPerformers || []
@@ -89,13 +94,17 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
       {Heading && <Heading className="sr-only">{teamName(game.awayTeam)} at {teamName(game.homeTeam)}</Heading>}
       <div className="game-when">
         <strong className={`game-state game-state--${view.tone}`}>{view.label}</strong>
-        {(showDate || played) && <span>{[showDate && shortDay(game.startTime), played].filter(Boolean).join(', ')}</span>}
+        {(showDate || played) && <span>{[showDate && shortDay(game.startTime, showDate === 'year'), played].filter(Boolean).join(', ')}</span>}
         {stage && <span>{stage}</span>}
         {venue && <span>{venue}</span>}
       </div>
       <div className="game-sides" role="group" aria-label="Matchup">
-        <TeamSide game={game} side="away" lit={big} />
-        <TeamSide game={game} side="home" lit={big} />
+        {open ? <div className="game-side"><span className="game-side-tbd">To be decided</span></div> : (
+          <>
+            <TeamSide game={game} side="away" lit={lit} />
+            <TeamSide game={game} side="home" lit={lit} />
+          </>
+        )}
       </div>
       {(decided || leaders.length > 0 || game.statusNote || tickets || stream || boxScore) && (
         <div className="game-extra">
@@ -112,11 +121,11 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
   )
 }
 
-/** "July 30" this year, "July 30, 2021" for any other. */
-function shortDay(startTime: string) {
+/** "July 30" this year, "July 30, 2021" for any other or when the year is asked for. */
+function shortDay(startTime: string, withYear = false) {
   const year = formatGuamDate(startTime, { month: undefined, day: undefined, year: 'numeric' })
   const day = guamDayLabel(startTime).replace(/^[^,]+,\s*/, '')
-  return year === String(new Date().getFullYear()) || day.includes(year) ? day : `${day}, ${year}`
+  return (!withYear && year === String(new Date().getFullYear())) || day.includes(year) ? day : `${day}, ${year}`
 }
 
 export function groupByDay(games: Game[]) {

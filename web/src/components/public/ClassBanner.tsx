@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { bannerFoot, type ClassLegacy } from '../../lib/classLegacy'
-import { ARMHOLES, BANNER, COLORS, DIGIT_GAP, DIGIT_WIDTH, DIGITS, footLines, JERSEY, NECKLINE, NUMBER_BOX } from './bannerArt'
+import { ARC, ARMHOLES, BANNER, COLORS, DIGIT_GAP, DIGIT_WIDTH, DIGITS, footLines, JERSEY, NECKLINE, NUMBER_BOX } from './bannerArt'
 
 /**
  * A class banner in the style of the jersey banners in the gym: maroon cloth,
@@ -31,7 +31,7 @@ export function ClassBanner({ legacy, className = '', small = false }: { legacy:
           <stop offset=".4" stopColor="#f8c02c" />
           <stop offset="1" stopColor="#eaa910" />
         </linearGradient>
-        <path id={`${id}-arc`} d="M92 172Q150 146 208 172" />
+        <path id={`${id}-arc`} d={`M${ARC.x0} ${ARC.y0}Q${(ARC.x0 + ARC.x1) / 2} ${ARC.yc} ${ARC.x1} ${ARC.y0}`} />
       </defs>
       <rect width={width} height={height} fill={`url(#${id}-gold)`} />
       <rect x="11" y="11" width={width - 22} height={height - 22} fill={`url(#${id}-cloth)`} />

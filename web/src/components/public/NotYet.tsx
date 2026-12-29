@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { tournamentPhase } from '../../lib/season'
 import { formatTournamentWindow, isTentativeDateText } from '../../lib/games'
-import { photoNotes } from '../../lib/photos'
+import { pagePhoto, type PagePhoto } from '../../lib/photos'
 import { staticChampionRecords } from '../../lib/staticChampions'
 import { Band, More } from './kit'
 import { Photo } from './Photo'
@@ -13,12 +13,12 @@ const lastPlayed = Math.max(...staticChampionRecords().filter((record) => record
  * Before the schedule is out, tournament pages say when the tournament is
  * planned and offer the last one to look through.
  */
-export function NotYet({ title, children, photo = 1 }: { title: string; children: ReactNode; photo?: number }) {
+export function NotYet({ title, children, photo, where }: { title: string; children: ReactNode; photo: PagePhoto; where?: string }) {
   const { siteMode } = useSiteMode()
   const { tournament, hostCampaign, sections } = siteMode
   const tentative = tournamentPhase(tournament) !== 'after' && (isTentativeDateText(hostCampaign?.countdownLabel) || isTentativeDateText(tournament?.name))
   const lastYear = tournament ? Math.min(lastPlayed, tournament.year - 1) : lastPlayed
-  const picture = photoNotes.find((note) => note.pick === photo)
+  const picture = pagePhoto(photo)
   return (
     <Band tone="wall">
       <div className="not-yet">
@@ -29,6 +29,7 @@ export function NotYet({ title, children, photo = 1 }: { title: string; children
             <dl className="fact-list">
               <div><dt>Dates</dt><dd>{formatTournamentWindow(tournament)}{tentative && <small>Tentative. FDMSAA sets the final dates.</small>}</dd></div>
               {(tournament.hostClassLabel || hostCampaign?.hostClass) && <div><dt>Hosts</dt><dd>{hostCampaign?.hostClass?.displayName || tournament.hostClassLabel}</dd></div>}
+              {where && <div><dt>Where</dt><dd>{where}</dd></div>}
             </dl>
           )}
           <div className="fd-actions">

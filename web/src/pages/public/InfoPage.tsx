@@ -4,7 +4,7 @@ import { Photo } from '../../components/public/Photo'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { useAsync } from '../../lib/hooks'
-import { photoNotes } from '../../lib/photos'
+import { pagePhoto } from '../../lib/photos'
 import type { InfoGuide } from '../../lib/types'
 import { safeHttpsHref } from '../../lib/urls'
 
@@ -21,7 +21,7 @@ const fallback: InfoGuide = {
   bylawDisclaimer: 'Follow the full tournament bylaws and current instructions from tournament staff.',
 }
 
-const gym = photoNotes.find((note) => note.pick === 5)
+const gym = pagePhoto('info')
 
 export function InfoPage() {
   const { siteMode } = useSiteMode()
@@ -37,6 +37,8 @@ export function InfoPage() {
   const ticketPath = /^\/(?!\/)[^\\\s]*$/.test(guide.ticketSourceUrl) ? guide.ticketSourceUrl : null
   const externalTicket = safeHttpsHref(guide.ticketSourceUrl)
   const scheduleOpen = siteMode.sections.schedule && !(siteMode.mode === 'fundraising' && !siteMode.schedulePublished)
+  // Before the season there is no ticket to look up or scan, so the page says that instead.
+  const ticketsOpen = siteMode.sections.tickets
   const rules = [
     { title: 'Who can play', items: guide.eligibilityHighlights },
     { title: 'How games work', items: guide.gameRuleHighlights },
@@ -51,10 +53,10 @@ export function InfoPage() {
         <div className="info-grid">
           <dl className="fact-list fact-list--big">
             <div><dt>Where</dt><dd>{guide.venueName}{guide.venueAddress && <small>{guide.venueAddress}</small>}</dd></div>
-            <div><dt>At the door</dt><dd>{guide.doorInfo}</dd></div>
-            <div><dt>Tickets</dt><dd>{guide.ticketSummary}
+            {ticketsOpen && <div><dt>At the door</dt><dd>{guide.doorInfo}</dd></div>}
+            <div><dt>Tickets</dt><dd>{ticketsOpen ? guide.ticketSummary : siteMode.mode === 'tournament_recap' ? 'This tournament is over.' : `Not on sale yet. They’ll be sold on ${guide.ticketSourceName}.`}
               <span className="fd-actions">
-                {!ticketPath && externalTicket ? <Out href={externalTicket}>{guide.ticketSourceName}</Out> : <Link className="fd-link" to={ticketPath || '/tickets'}>Tournament tickets</Link>}
+                {ticketsOpen && !ticketPath && externalTicket ? <Out href={externalTicket}>{guide.ticketSourceName}</Out> : <Link className="fd-link" to={(ticketsOpen && ticketPath) || '/tickets'}>Tournament tickets</Link>}
                 {scheduleOpen && <More to="/schedule">Schedule</More>}
               </span>
             </dd></div>

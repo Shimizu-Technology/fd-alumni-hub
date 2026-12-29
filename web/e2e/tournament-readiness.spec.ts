@@ -762,7 +762,7 @@ test('3. Bracket advancement flow + Today page per-row scores without pending ch
   // Step 2: Public /bracket displays advanced winner in Championship round
   await page.goto(`${ORIGIN}/bracket`)
   await expect(page.getByRole('heading', { name: '2027 playoffs' })).toBeVisible()
-  const final = page.locator('.bracket-final')
+  const final = page.locator('.bracket-round--final')
   await expect(final.locator('a[href="/teams/t-16"]')).toBeVisible()
   await expect(final.locator('a[href="/teams/t-18"]')).toBeVisible()
 

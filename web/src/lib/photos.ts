@@ -2,6 +2,8 @@ import notesData from '../../../data/historical/photo-notes.json'
 import { safePublicImageHref } from './urls'
 import type { MediaAsset } from './types'
 
+export type PagePhoto = 'tickets' | 'today' | 'schedule' | 'bracket' | 'teams' | 'standings' | 'sponsors' | 'info' | 'missing'
+
 /**
  * What the archive knows about a photo beyond its URL: true size, smaller
  * copies the photo's own site already serves, who took it, who is in it, and
@@ -19,8 +21,12 @@ export type PhotoNote = {
   year?: number
   /** Two-digit class keys in the photo. */
   classes?: string[]
-  /** team = a team photo that can stand for the class. */
-  kind?: 'team' | 'action' | 'crowd' | 'ceremony' | 'graphic'
+  /**
+   * team = a team photo that can stand for the class. flyer = a poster or
+   * bracket sheet people may want to read. graphic = a logo or stock picture
+   * that came in with the import; it is never shown.
+   */
+  kind?: 'team' | 'action' | 'crowd' | 'ceremony' | 'flyer' | 'graphic'
   /** CSS object-position for tight crops. */
   focus?: string
   /** Bottom share of the picture taken up by the photo site's stamp. Hidden where the credit is printed instead. */
@@ -31,6 +37,8 @@ export type PhotoNote = {
   same?: boolean
   /** Shown on the home page, in this order, unless organizers tag photos `home`. */
   pick?: number
+  /** The one page this picture belongs to, so pages don't repeat each other. */
+  page?: PagePhoto
   /** The picture no longer loads at its source. */
   dead?: boolean
 }
@@ -40,6 +48,10 @@ const byUrl = new Map(photoNotes.map((note) => [note.url, note]))
 
 export function photoNote(url?: string | null): PhotoNote | null {
   return (url && byUrl.get(url)) || null
+}
+
+export function pagePhoto(page: PagePhoto) {
+  return photoNotes.find((note) => note.page === page && !note.dead) || null
 }
 
 export function photoSrcSet(note?: PhotoNote | null) {
@@ -58,8 +70,12 @@ export function classTeamPhoto(key: string) {
 
 export function classPhotos(key: string) {
   return photoNotes
-    .filter((note) => !note.dead && note.kind !== 'graphic' && note.classes?.includes(key))
+    .filter((note) => !note.dead && !isPrinted(note) && note.classes?.includes(key))
     .sort((a, b) => Number(b.kind === 'team') - Number(a.kind === 'team') || (b.year || 0) - (a.year || 0))
+}
+
+function isPrinted(note?: PhotoNote | null) {
+  return note?.kind === 'graphic' || note?.kind === 'flyer'
 }
 
 const GRAPHIC = /\b(schedule|playoffs\d*|bracket|ladder|flyer|logo)\b|image unavailable/i
@@ -68,9 +84,19 @@ const GRAPHIC = /\b(schedule|playoffs\d*|bracket|ladder|flyer|logo)\b|image unav
 export function isRealPhoto(asset: Pick<MediaAsset, 'title' | 'imageUrl' | 'mediaType'>) {
   if ((asset.mediaType || 'photo') !== 'photo' || !safePublicImageHref(asset.imageUrl)) return false
   const note = photoNote(asset.imageUrl)
-  if (note?.dead || note?.kind === 'graphic') return false
+  if (note?.dead || isPrinted(note)) return false
   if (note?.kind) return true
   return !GRAPHIC.test(`${asset.title} ${asset.imageUrl || ''}`.replace(/[_-]+/g, ' '))
+}
+
+/** A poster, schedule or bracket sheet. Logos and stock pictures don't count. */
+export function isFlyer(asset: Pick<MediaAsset, 'title' | 'imageUrl' | 'mediaType'>) {
+  if ((asset.mediaType || 'photo') !== 'photo' || !safePublicImageHref(asset.imageUrl)) return false
+  const note = photoNote(asset.imageUrl)
+  if (note?.dead) return false
+  if (note?.kind) return note.kind === 'flyer'
+  const words = `${asset.title} ${asset.imageUrl || ''}`.replace(/[_-]+/g, ' ')
+  return GRAPHIC.test(words) && !/logo|image unavailable/i.test(words)
 }
 
 const HOME_TAGS = new Set(['home', 'hero'])

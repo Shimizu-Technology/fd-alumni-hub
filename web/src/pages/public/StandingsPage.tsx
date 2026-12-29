@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { StatLeaders } from './StatLeaders'
 import { Band, Chips, Empty, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
+import { Led } from '../../components/public/Led'
 import { NotYet } from '../../components/public/NotYet'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
@@ -35,7 +36,7 @@ export function StandingsPage() {
     <>
       <PageTop title={options?.tournament ? `${options.tournament.year} standings` : 'Standings'} lead={!offSeason && total > 0 ? `${scored} of ${total} pool games are final.` : undefined} />
       {offSeason ? (
-        <NotYet title="No standings yet">Win and loss records show up here once pool play starts.</NotYet>
+        <NotYet title="No standings yet" photo="standings">Win and loss records show up here once pool play starts.</NotYet>
       ) : (
         <Band tone="wall" className="page-body">
           {error && data && <StaleNote onRetry={reload}>Standings couldn’t refresh. These are the last ones we have.</StaleNote>}
@@ -72,6 +73,7 @@ export function StandingsTable({ standings, label, limit }: { standings: Standin
   const shown = limit && !all ? standings.slice(0, limit) : standings
   return (
     <>
+      <div className="standings-board fd-band--night">
       <table className="standings" aria-label={label}>
         <thead><tr><th scope="col"><span className="sr-only">Rank</span></th><th scope="col">Team</th><th scope="col">W</th><th scope="col">L</th><th scope="col"><abbr title="Points scored minus points allowed">+/−</abbr></th></tr></thead>
         <tbody>
@@ -79,13 +81,14 @@ export function StandingsTable({ standings, label, limit }: { standings: Standin
             <tr key={standing.id}>
               <td>{standing.rank || index + 1}</td>
               <th scope="row"><Link to={`/teams/${standing.team.id}`}>{teamName(standing.team)}</Link></th>
-              <td>{standing.wins}</td>
-              <td>{standing.losses}</td>
+              <td><Led tone="amber">{standing.wins}</Led></td>
+              <td><Led>{standing.losses}</Led></td>
               <td>{standing.pointDifferential > 0 ? `+${standing.pointDifferential}` : String(standing.pointDifferential).replace('-', '−')}</td>
             </tr>
           ))}
         </tbody>
       </table>
+      </div>
       {limit && standings.length > limit && !all && <p className="fd-more"><button type="button" className="fd-link" onClick={() => setAll(true)}>Show all {standings.length} teams</button></p>}
     </>
   )

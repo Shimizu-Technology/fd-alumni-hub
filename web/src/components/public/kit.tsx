@@ -93,6 +93,30 @@ export function Empty({ title, children, action }: { title: string; children?: R
   )
 }
 
+/**
+ * Days in one sliding row that keeps the chosen one in the middle. A wide
+ * screen can't be swiped, so it also gets a step back and forward.
+ */
+export function DayPicker({ label, options, value, onChange }: {
+  label: string
+  options: { value: string; label: ReactNode; name?: string }[]
+  value: string
+  onChange: (value: string) => void
+}) {
+  const at = options.findIndex((option) => option.value === value)
+  const step = (offset: number, name: string) => {
+    const next = options[at + offset]
+    return <button type="button" className={`day-step${offset < 0 ? ' day-step--back' : ''}`} aria-label={name} disabled={at < 0 || !next} onClick={() => next && onChange(next.value)}><IconArrowRight size={22} /></button>
+  }
+  return (
+    <div className="day-picker">
+      {step(-1, 'Earlier day')}
+      <Chips label={label} value={value} onChange={onChange} options={options} />
+      {step(1, 'Later day')}
+    </div>
+  )
+}
+
 /** Something failed to load. Always says what still works or how to try again. */
 export function Trouble({ title, children, onRetry, action }: { title: string; children?: ReactNode; onRetry?: () => void; action?: ReactNode }) {
   return (

@@ -3,6 +3,7 @@ import { GameRow, RosterList } from '../../components/public/Games'
 import { Band, Empty, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { ChampionsBoard } from '../../components/public/ChampionsBoard'
 import { StoryList } from '../../components/public/Stories'
+import { pressStories } from '../../lib/articles'
 import { api } from '../../lib/api'
 import { sortedClassCohorts } from '../../lib/classes'
 import { gameView, hasResult, teamName } from '../../lib/gameView'
@@ -34,15 +35,17 @@ export function TeamProfilePage() {
 
   const { team, tournament, standing, games, articles, titleRecords } = data
   const name = teamName(team)
+  const stories = pressStories(articles)
   const cohorts = sortedClassCohorts(team.classCohorts || [])
   const roster = (team.rosterEntries || []).filter((entry) => entry.active)
   const byTime = [...games].sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))
-  const ahead = byTime.filter((game) => ['next', 'live', 'off'].includes(gameView(game).tone))
-  const played = byTime.filter((game) => !ahead.includes(game)).reverse()
+  const live = byTime.filter((game) => gameView(game).tone === 'live')
+  const ahead = byTime.filter((game) => ['next', 'off'].includes(gameView(game).tone))
+  const played = byTime.filter((game) => !ahead.includes(game) && !live.includes(game)).reverse()
   const scored = played.filter(hasResult)
   const unscored = played.filter((game) => !hasResult(game))
   // Records come from the standings only, so a half-filled archive never invents one.
-  const record = standing && standing.wins + standing.losses > 0 ? `${standing.wins} wins, ${standing.losses} losses in pool play` : null
+  const record = standing && standing.wins + standing.losses > 0 ? `${count(standing.wins, 'win', 'wins')}, ${count(standing.losses, 'loss', 'losses')} in pool play` : null
 
   return (
     <>
@@ -56,6 +59,7 @@ export function TeamProfilePage() {
         )}
       </PageTop>
       {error && <StaleNote onRetry={reload}>This page couldn’t refresh. You’re seeing the last copy.</StaleNote>}
+      {live.length > 0 && <Band tone="night" title="Playing now">{live.map((game) => <GameRow key={game.id} game={game} big />)}</Band>}
       {ahead.length > 0 && <Band tone="wall" title="Coming up"><div className="game-list game-list--grid">{ahead.map((game) => <GameRow key={game.id} game={game} showDate />)}</div></Band>}
       {(played.length > 0 || !games.length) && (
         <Band tone="wall" title={`${tournament.year} games`}>
@@ -72,7 +76,11 @@ export function TeamProfilePage() {
       {titleRecords.length > 0 && (
         <Band tone="night" title={cohorts.length > 1 ? 'Titles won by these classes' : 'Titles won by this class'}><ChampionsBoard records={titleRecords} /></Band>
       )}
-      {articles.length > 0 && <Band tone="wall" title="Stories"><StoryList articles={articles} step={5} /></Band>}
+      {stories.length > 0 && <Band tone="wall" title="Stories"><StoryList articles={stories} step={5} /></Band>}
     </>
   )
+}
+
+function count(value: number, one: string, many: string) {
+  return `${value} ${value === 1 ? one : many}`
 }

@@ -1,4 +1,4 @@
-import { ARMHOLES, BANNER, COLORS, DIGIT_GAP, DIGIT_WIDTH, DIGITS, footLines, JERSEY, NECKLINE, NUMBER_BOX } from '../components/public/bannerArt'
+import { ARC, ARMHOLES, BANNER, COLORS, DIGIT_GAP, DIGIT_WIDTH, DIGITS, footLines, JERSEY, NECKLINE, NUMBER_BOX } from '../components/public/bannerArt'
 import { bannerFoot, type ClassLegacy } from './classLegacy'
 
 export type BannerImageResult = 'shared' | 'downloaded' | 'cancelled' | 'unavailable'
@@ -59,7 +59,7 @@ export function renderBannerCanvas(legacy: ClassLegacy): HTMLCanvasElement | nul
   }
   ctx.fillStyle = COLORS.cloth
   ctx.font = `700 21px ${FIGURES}`
-  ctx.fillText('FD ALUMNI', 150, 166)
+  arcText(ctx, 'FD ALUMNI')
 
   ctx.save()
   ctx.translate(NUMBER_BOX.x, NUMBER_BOX.y)
@@ -95,6 +95,24 @@ export function renderBannerCanvas(legacy: ClassLegacy): HTMLCanvasElement | nul
   ctx.font = `700 56px ${FIGURES}`
   ctx.fillText(siteHost(), 540, 1200, 960)
   return canvas
+}
+
+/** Canvas has no text on a path, so each letter is turned to sit on the same curve the drawn banner uses. */
+function arcText(ctx: CanvasRenderingContext2D, text: string) {
+  const [x0, y0, bend, x1] = [ARC.x0, ARC.y0, ARC.y0 - ARC.yc, ARC.x1]
+  const spacing = 1.26
+  const widths = [...text].map((letter) => ctx.measureText(letter).width + spacing)
+  let x = (x0 + x1) / 2 - (widths.reduce((sum, width) => sum + width, 0) - spacing) / 2
+  ;[...text].forEach((letter, index) => {
+    const middle = x + (widths[index] - spacing) / 2
+    const t = (middle - x0) / (x1 - x0)
+    ctx.save()
+    ctx.translate(middle, y0 - 2 * bend * t * (1 - t))
+    ctx.rotate(Math.atan((-2 * bend * (1 - 2 * t)) / (x1 - x0)))
+    ctx.fillText(letter, 0, 0)
+    ctx.restore()
+    x += widths[index]
+  })
 }
 
 /** The address people should type, even when the picture is made on a preview. */

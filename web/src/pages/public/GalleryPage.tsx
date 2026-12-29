@@ -5,9 +5,9 @@ import { SelectField } from '../../components/public/SelectField'
 import { VideoCards } from '../../components/public/Videos'
 import { api } from '../../lib/api'
 import { useAsync } from '../../lib/hooks'
-import { isHomeTagged, isRealPhoto, photoCredit, photoNote } from '../../lib/photos'
+import { isFlyer, isHomeTagged, isRealPhoto, photoCredit, photoNote } from '../../lib/photos'
 import type { MediaAsset } from '../../lib/types'
-import { safeHttpsHref, safePublicImageHref } from '../../lib/urls'
+import { safeHttpsHref } from '../../lib/urls'
 import { photoCaption } from './HistoryDetailPage'
 
 type Kind = 'photo' | 'video' | 'flyer'
@@ -21,14 +21,14 @@ export function GalleryPage() {
   const inYear = assets.filter((asset) => !year || assetYear(asset) === Number(year))
   const photos = onePerPicture(inYear.filter(isRealPhoto)).sort((a, b) => Number(isHomeTagged(b)) - Number(isHomeTagged(a)))
   const videos = inYear.filter((asset) => asset.mediaType === 'video')
-  const flyers = onePerPicture(inYear.filter((asset) => (asset.mediaType || 'photo') === 'photo' && !isRealPhoto(asset) && isShowable(asset)))
-  const hasFlyers = assets.some((asset) => (asset.mediaType || 'photo') === 'photo' && !isRealPhoto(asset) && isShowable(asset))
+  const flyers = onePerPicture(inYear.filter(isFlyer)).sort((a, b) => (assetYear(b) || 0) - (assetYear(a) || 0))
+  const hasFlyers = assets.some(isFlyer)
   const shown = kind === 'flyer' ? flyers : photos
   const noun = { photo: 'photos', video: 'videos', flyer: 'flyers' }[kind]
 
   return (
     <>
-      <PageTop title="Photos and videos" lead="Tap a photo to see it full size." />
+      <PageTop title="Photos and videos" lead="Open a photo to see it full size." />
       <Band tone="night" className="page-body">
         {error && data && <StaleNote onRetry={reload}>The gallery couldn’t refresh. This is the last copy.</StaleNote>}
         {error && !data ? <Trouble title="The gallery didn’t load" onRetry={reload} />
@@ -43,7 +43,7 @@ export function GalleryPage() {
               {kind === 'video'
                 ? (videos.length ? <VideoCards key={year} videos={videos} step={9} /> : <Empty title={`No videos${year ? ` from ${year}` : ''} yet`} />)
                 : (shown.length
-                  ? <PhotoWall key={`${kind}${year}`} label={kind} step={17} lead={kind === 'photo' && shown.length > 4} photos={shown.map((asset) => ({ url: asset.imageUrl!, caption: caption(asset), credit: photoCredit(asset), href: safeHttpsHref(asset.articleUrl) }))} />
+                  ? <PhotoWall key={`${kind}${year}`} label={kind} step={17} lead={kind === 'photo' && shown.length > 4} whole={kind === 'flyer'} photos={shown.map((asset) => ({ url: asset.imageUrl!, caption: caption(asset), credit: photoCredit(asset), href: safeHttpsHref(asset.articleUrl) }))} />
                   : <Empty title={`No ${noun}${year ? ` from ${year}` : ''} yet`} />)}
             </>
           )}
@@ -65,8 +65,4 @@ function caption(asset: MediaAsset) {
 
 function onePerPicture(assets: MediaAsset[]) {
   return [...new Map(assets.map((asset) => [asset.imageUrl, asset])).values()]
-}
-
-function isShowable(asset: MediaAsset) {
-  return Boolean(safePublicImageHref(asset.imageUrl)) && !photoNote(asset.imageUrl)?.dead && !/image unavailable/i.test(asset.title)
 }

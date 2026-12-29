@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { EventRows } from '../../components/public/EventRows'
 import { GameRow } from '../../components/public/Games'
-import { Band, Chips, Empty, Loading, More, PageTop, Prose, StaleNote, Trouble } from '../../components/public/kit'
+import { Band, DayPicker, Empty, Loading, More, PageTop, Prose, StaleNote, Trouble } from '../../components/public/kit'
 import { NotYet } from '../../components/public/NotYet'
 import { Photo } from '../../components/public/Photo'
 import { PhotoWall } from '../../components/public/PhotoWall'
@@ -109,38 +109,41 @@ export function TodayPage() {
     ) || isEmptyUnpublishedPayload
   )
   const dates = currentSeason?.payload.scheduledDates || []
+  const finishedYear = siteMode.mode === 'tournament_recap' && !hasExplicitOverride ? siteMode.tournament?.year || null : null
 
   return (
     <>
       <PageTop title={<>Tonight in The&nbsp;Jungle</>} lead={!offSeason && data?.date ? `${formatGuamDate(data.date, { weekday: 'long' })}, Guam time` : undefined}>
-        {!offSeason && (
+        {!offSeason && (dates.length > 0 || selectedDate !== today) && (
           <div className="night-dates">
-            {(dates.length > 0 || selectedDate !== today) && (
-              <Chips label="Game nights (Guam time)" value={selectedDate} onChange={(next) => changeDate(next === today ? '' : next)}
+              <DayPicker label="Game nights (Guam time)" value={selectedDate} onChange={(next) => changeDate(next === today ? '' : next)}
                 options={[...new Set([today, ...dates])].sort().map((night) => ({ value: night, label: night === today ? 'Today' : formatGuamDate(night, { weekday: 'short', year: undefined }) }))} />
-            )}
-            <label className="fd-field"><span>Pick a date</span><input type="date" value={selectedDate} onChange={(event) => changeDate(event.target.value)} /></label>
           </div>
         )}
       </PageTop>
       {error && !data && !loading ? (
         <Band tone="wall"><Trouble title="Tonight’s guide didn’t load" onRetry={reload} action={<More to="/schedule">Schedule</More>} /></Band>
       ) : offSeason ? (
-        <NotYet title="No games tonight" photo={2}>On game nights this page has live scores, the food menu and fan votes.</NotYet>
+        <NotYet title="No games tonight" photo="today">On game nights this page has live scores, the food menu and fan votes.</NotYet>
       ) : !data ? (
         <Loading label="Loading tonight’s guide" />
       ) : (
         <>
           {!online && <p className="stale-note" role="status">You’re offline. Showing saved scores{data.lastUpdatedAt ? ` from ${formatGuamTime(data.lastUpdatedAt)}` : ''}.</p>}
           {online && error && <StaleNote onRetry={reload}>Scores couldn’t refresh. These are the last ones we have.</StaleNote>}
-          <TonightGuide data={{ ...data, predictionPolls: polls, alerts: data.alerts?.filter((alert) => !layoutAlerts.some((shown) => shown.id === alert.id)) }} onJump={changeDate} onVote={vote} voteError={voteError} />
+          <TonightGuide data={{ ...data, predictionPolls: polls, alerts: data.alerts?.filter((alert) => !layoutAlerts.some((shown) => shown.id === alert.id)) }} onJump={changeDate} onVote={vote} voteError={voteError} finishedYear={finishedYear} />
+          <Band tone="wall" tight>
+            <label className="fd-field"><span>Look up another date</span><input type="date" value={selectedDate} onChange={(event) => changeDate(event.target.value)} /></label>
+          </Band>
         </>
       )}
     </>
   )
 }
 
-export function TonightGuide({ data, onJump, onVote, voteError }: {
+export function TonightGuide({ data, onJump, onVote, voteError, finishedYear = null }: {
+  /** The tournament is over, so a quiet night points back at it, not at a next game. */
+  finishedYear?: number | null
   data: TonightPayload
   onJump?: (date: string) => void
   onVote?: (poll: PredictionPoll, teamId: string) => Promise<void>
@@ -167,18 +170,23 @@ export function TonightGuide({ data, onJump, onVote, voteError }: {
   // What is on the floor comes first, then what is next, then finished games.
   const order = { live: 0, off: 1, next: 1, final: 2, quiet: 2 }
   const games = [...data.games].sort((a, b) => order[gameView(a).tone] - order[gameView(b).tone])
+  const live = games.filter((game) => gameView(game).tone === 'live')
+  const rest = games.filter((game) => !live.includes(game))
 
   return (
     <>
       {Boolean(data.alerts?.length) && <AlertNotices alerts={data.alerts!} />}
       {games.length > 0 && (
-        <Band tone="wall" title="Games">
-          <div className="game-list game-list--grid">{games.map((game) => <GameRow key={game.id} game={game} heading="h3" rosters ticketUrl={data.fallbackTicketUrl || null} />)}</div>
+        <Band tone="wall" title="Games" className="page-body">
+          {live.length > 0 && <div className="live-boards">{live.map((game) => <div key={game.id} className="game-board fd-band--night"><GameRow game={game} heading="h3" rosters big ticketUrl={data.fallbackTicketUrl || null} /></div>)}</div>}
+          {rest.length > 0 && <div className="game-list game-list--grid">{rest.map((game) => <GameRow key={game.id} game={game} heading="h3" rosters ticketUrl={data.fallbackTicketUrl || null} />)}</div>}
         </Band>
       )}
       {nothing && (
         <Band tone="wall">
-          <Empty title={data.isRestDay ? 'Rest day. No games tonight.' : 'No games on this night'} action={data.nextScheduledDate && onJump
+          <Empty title={finishedYear ? `The ${finishedYear} tournament is over` : data.isRestDay ? 'Rest day. No games tonight.' : 'No games on this night'} action={finishedYear
+            ? <Link className="fd-btn" to={`/history/${finishedYear}`}>See how it finished</Link>
+            : data.nextScheduledDate && onJump
             ? <button type="button" className="fd-btn" onClick={() => onJump(data.nextScheduledDate!)}>Next game night: {formatGuamDate(data.nextScheduledDate, { weekday: 'short', year: undefined })}</button>
             : <More to="/schedule">See the schedule</More>} />
         </Band>

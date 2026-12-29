@@ -39,7 +39,7 @@
       ]
     ],
     "year": 2025,
-    "kind": "graphic"
+    "kind": "flyer"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2025/06/WhatsApp-Image-2025-06-27-at-11.15.12-PM-scaled.jpeg",
@@ -81,7 +81,10 @@
     "h": 683,
     "year": 2025,
     "credit": "Photo: Guam Sports Network",
-    "cut": 0.14
+    "cut": 0.14,
+    "alt": "A jump shot in front of the phoenix mural on opening night, 2025",
+    "kind": "action",
+    "page": "today"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2025/06/WhatsApp-Image-2025-06-27-at-11.15.24-PM-1-1024x683.jpeg",
@@ -125,7 +128,10 @@
     "h": 683,
     "year": 2025,
     "credit": "Photo: Guam Sports Network",
-    "cut": 0.14
+    "cut": 0.14,
+    "alt": "A layup rolls off the rim, 2025",
+    "kind": "action",
+    "page": "missing"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2025/07/WhatsApp-Image-2025-07-19-at-9.33.15-AM-scaled.jpeg",
@@ -181,7 +187,7 @@
       ]
     ],
     "year": 2024,
-    "kind": "graphic"
+    "kind": "flyer"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2024/06/FD-Alumni.jpg",
@@ -194,7 +200,7 @@
       ]
     ],
     "year": 2024,
-    "kind": "graphic"
+    "kind": "flyer"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2024/07/DSC0116-Enhanced-NR-scaled.jpg",
@@ -267,7 +273,7 @@
     "kind": "action",
     "focus": "50% 50%",
     "cut": 0.14,
-    "pick": 5
+    "page": "info"
   },
   {
     "url": "https://bloximages.newyork1.vip.townnews.com/guampdn.com/content/tncms/assets/v3/editorial/5/5d/55d5ef64-25ed-11ee-9026-9f03c985eb90/64b7677940773.image.jpg?crop=1589%2C834%2C0%2C234&resize=1200%2C630&order=crop%2Cresize",
@@ -339,8 +345,8 @@
       "13"
     ],
     "kind": "team",
-    "focus": "50% 45%",
-    "cut": 0.13
+    "focus": "30% 40%",
+    "cut": 0.2
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2023/07/DSC01175-1.jpg",
@@ -499,7 +505,10 @@
     ],
     "year": 2022,
     "credit": "Photo: Guam Sports Network",
-    "cut": 0.14
+    "cut": 0.14,
+    "alt": "Players line up for a jump ball at center court, 2022",
+    "kind": "action",
+    "page": "teams"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2022/07/DSC00591.jpg",
@@ -535,7 +544,10 @@
     ],
     "year": 2022,
     "credit": "Photo: Guam Sports Network",
-    "cut": 0.14
+    "cut": 0.14,
+    "alt": "A jump shot under the championship banners in a full gym, 2022",
+    "kind": "action",
+    "page": "tickets"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2022/07/DSC08418.jpg",
@@ -564,22 +576,26 @@
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2022/07/FD-gold-ladder.jpg",
     "year": 2022,
-    "kind": "graphic"
+    "kind": "flyer",
+    "alt": "Gold division playoff ladder, 2022"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2022/07/FD-maroon-ladder.jpg",
     "year": 2022,
-    "kind": "graphic"
+    "kind": "flyer",
+    "alt": "Maroon division playoff ladder, 2022"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2022/07/FD-playoffs1.jpg",
     "year": 2022,
-    "kind": "graphic"
+    "kind": "flyer",
+    "alt": "Playoff schedule, page 1, 2022"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2022/07/FD-playoffs2.jpg",
     "year": 2022,
-    "kind": "graphic"
+    "kind": "flyer",
+    "alt": "Playoff schedule, page 2, 2022"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2022/07/FDMS-logo.png",
@@ -645,7 +661,8 @@
       "08"
     ],
     "kind": "action",
-    "cut": 0.14
+    "cut": 0.14,
+    "page": "standings"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2021/07/FDalumnitournamentchampionship2021-1-2.jpg",
@@ -687,7 +704,11 @@
     ],
     "year": 2021,
     "credit": "Photo: Guam Sports Network",
-    "cut": 0.14
+    "cut": 0.14,
+    "alt": "Two players meet at the rim under the sponsor banners, 2021",
+    "kind": "action",
+    "page": "sponsors",
+    "focus": "35% 40%"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2021/07/FDalumnitournamentchampionship2021-18.jpg",
@@ -729,7 +750,10 @@
     ],
     "year": 2021,
     "credit": "Photo: Guam Sports Network",
-    "cut": 0.14
+    "cut": 0.14,
+    "alt": "Fists up along the sideline in front of a packed gym, 2021",
+    "kind": "crowd",
+    "pick": 5
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2021/07/FDalumnitournamentchampionship2021-8.jpg",
@@ -792,13 +816,14 @@
     ],
     "year": 2019,
     "credit": "Photo: Guam Sports Network",
-    "alt": "Class of 2006 against 2016 on opening night, 2019",
+    "alt": "A layup under the championship banners on opening night, 2019",
     "classes": [
       "06",
       "16"
     ],
     "kind": "action",
-    "cut": 0.14
+    "cut": 0.14,
+    "page": "schedule"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2019/06/06-V-16-ALUMNI-TOURNEY-2019-2.jpg",
@@ -1009,7 +1034,10 @@
     ],
     "year": 2019,
     "credit": "Photo: Guam Sports Network",
-    "cut": 0.14
+    "cut": 0.14,
+    "alt": "A drive against a tight defender, 2019",
+    "kind": "action",
+    "page": "bracket"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2019/07/IMG-6076.jpg",
@@ -1381,5 +1409,25 @@
     "w": 200,
     "h": 200,
     "year": 2008
+  },
+  {
+    "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2019/08/GSPNNAVLOGO-1-1.jpg",
+    "kind": "graphic"
+  },
+  {
+    "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2017/05/orange-copy.jpg",
+    "kind": "graphic"
+  },
+  {
+    "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2019/08/GSPNFAVICONLOGO-1.png",
+    "kind": "graphic"
+  },
+  {
+    "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2017/06/logo-3.png",
+    "kind": "graphic"
+  },
+  {
+    "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2014/07/FD-logo1.jpg",
+    "kind": "graphic"
   }
 ]

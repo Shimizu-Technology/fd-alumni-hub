@@ -1,5 +1,5 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { formatTicketPrice, ticketStateLabel } from '../../lib/fundraisers'
+import { formatTicketPrice, ticketStateLabel, wholeDollars } from '../../lib/fundraisers'
 import { EventRows, hasOpenDates } from '../../components/public/EventRows'
 import { hostPhoto, MeterBand } from '../../components/public/HostSections'
 import { Band, Empty, Loading, More, Out, PageTop, Prose, Trouble } from '../../components/public/kit'
@@ -51,6 +51,10 @@ function HostYear({ data }: { data: HostYearResponse }) {
   const golf = safeHttpsHref(campaign.golfUrl)
   const allTickets = safeHttpsHref(hafapass.allTicketsUrl)
   const donate = safeHttpsHref(campaign.donationUrl)
+  const golfEvent = events.find((event) => event.kind === 'golf')
+  // Golf has its own row below. It only comes up here once people can sign up.
+  const showGolf = golf && (!golfEvent || (golfEvent.status === 'open' && !fundraiserOver(golfEvent)))
+  const { meter } = campaign
 
   return (
     <>
@@ -58,20 +62,25 @@ function HostYear({ data }: { data: HostYearResponse }) {
         title={hostClass ? phase === 'after' ? `The ${hostClass.displayName} hosted.` : `The ${hostClass.displayName} is hosting.` : campaign.title}
         lead={tournament ? `${tournament.year} tournament: ${formatTournamentWindow(tournament)}${tentative ? ', tentative' : ''}` : undefined}
         media={cover && <Photo url={cover} ratio="3 / 2" eager sizes="(min-width: 900px) 46vw, 100vw" credit={cover === photo?.url ? photo?.credit : null} />}
-        actions={(donate || allTickets || golf) && (
+        actions={(donate || allTickets || showGolf || open.length > 0) && (
           <>
             {donate && <Out className="fd-btn" href={donate}>Give online</Out>}
             {allTickets && <Out className={donate ? 'fd-link' : 'fd-btn'} href={allTickets}>Tickets on HåfaPass</Out>}
-            {golf && <Out className={donate || allTickets ? 'fd-link' : 'fd-btn'} href={golf}>Golf tournament site</Out>}
+            {open.length > 0 && <a className={donate || allTickets ? 'fd-btn fd-btn--line' : 'fd-btn'} href="#upcoming-fundraisers">See what’s coming up</a>}
+            {showGolf && <Out href={golf}>Golf tournament site</Out>}
           </>
         )}
-      />
+      >
+        {meter.enabled && meter.goalCents > 0 && (
+          <p className="raised-line"><a href="#raised"><strong>{wholeDollars(meter.raisedCents)}</strong> of {wholeDollars(meter.goalCents)} raised</a></p>
+        )}
+      </PageTop>
 
       <Band tone="wall" id="upcoming-fundraisers" title={phase === 'after' && !open.length ? 'That’s a wrap' : 'Coming up'}>
         {open.length ? (
           <>
             <EventRows events={open} />
-            {hasOpenDates(open) && <p className="event-legend">Dashed dates aren’t final yet. Tap a row for details.</p>}
+            {hasOpenDates(open) && <p className="event-legend">Dashed dates aren’t final yet. Open a row for details.</p>}
           </>
         ) : <p className="fd-lead">{phase === 'after' ? 'The tournament is over. Thank you to everyone who came out.' : 'Nothing is scheduled right now. New dates are listed here first.'}</p>}
       </Band>
@@ -87,7 +96,7 @@ function HostYear({ data }: { data: HostYearResponse }) {
       )}
 
       {posts.length > 0 && (
-        <Band tone="night" title={hostClass ? `From the ${hostClass.displayName}` : 'From the host class'}>
+        <Band tone="night" id="updates" title={hostClass ? `From the ${hostClass.displayName}` : 'From the host class'}>
           <div className="post-list">{posts.map((post) => <Post key={post.id} post={post} />)}</div>
         </Band>
       )}

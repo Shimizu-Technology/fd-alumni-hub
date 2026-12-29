@@ -64,7 +64,7 @@ export function MeterBand({ meter, donationUrl, instructions, hostName, fundrais
   meter: HostCampaignMeter
   donationUrl?: string | null
   instructions?: string | null
-  /** Where the open fundraisers are listed. Leave out when there are none. */
+  /** Where the open fundraisers are listed. Leave out when there are none. A `#` means they are already on this page, so no link repeats them. */
   fundraisersTo?: string | null
 }) {
   const donate = safeHttpsHref(donationUrl)
@@ -74,7 +74,7 @@ export function MeterBand({ meter, donationUrl, instructions, hostName, fundrais
   const about = goal && !goal.goalReached && !over ? `The court fills in as the ${hostName || 'host class'} gets closer to its host-year goal.` : null
   const closed = donate || over || goal?.goalReached ? null : `Online giving isn’t open right now.${fundraisersTo ? ' You can help by coming to a fundraiser.' : ''}`
   return (
-    <Band tone="paint" className="meter-band">
+    <Band tone="paint" className="meter-band" id="raised">
       <div className="meter-band-grid">
         <div>
           <h2 className="fd-h2">{!goal ? 'How to help' : goal.goalReached ? 'The floor is painted.' : over ? 'What they raised.' : donate ? 'Help paint the floor.' : 'The floor so far.'}</h2>
@@ -84,15 +84,10 @@ export function MeterBand({ meter, donationUrl, instructions, hostName, fundrais
               <Out className="fd-btn" href={donate}>Give online</Out>
               <More to="/sponsors">Sponsor the tournament</More>
             </div>
-          ) : !over && fundraisersTo && <div className="fd-actions"><MoreHere to={fundraisersTo}>See the fundraisers</MoreHere></div>}
+          ) : !over && fundraisersTo && !fundraisersTo.startsWith('#') && <div className="fd-actions"><More to={fundraisersTo}>See the fundraisers</More></div>}
         </div>
         {goal && <CourtMeter meter={goal} />}
       </div>
     </Band>
   )
-}
-
-/** A link that also works for a section further up the same page. */
-function MoreHere({ to, children }: { to: string; children: string }) {
-  return to.startsWith('#') ? <a className="fd-link" href={to}>{children}</a> : <More to={to}>{children}</More>
 }

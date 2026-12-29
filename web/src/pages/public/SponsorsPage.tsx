@@ -4,12 +4,12 @@ import { Photo } from '../../components/public/Photo'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { useAsync } from '../../lib/hooks'
-import { photoNotes } from '../../lib/photos'
+import { pagePhoto } from '../../lib/photos'
 import { groupSponsorsByTier, SPONSOR_TIER_OPTIONS } from '../../lib/sponsors'
 import type { Sponsor } from '../../lib/types'
 import { safeHttpsHref } from '../../lib/urls'
 
-const crowd = photoNotes.find((note) => note.pick === 2)
+const rim = pagePhoto('sponsors')
 
 export function SponsorsPage() {
   const { siteMode } = useSiteMode()
@@ -34,7 +34,7 @@ export function SponsorsPage() {
               <p className="fd-lead">{siteMode.sections.fundraisers ? `You can still help the ${host || 'host class'} by coming to a fundraiser.` : 'This page will say so when it opens.'}</p>
               {siteMode.sections.fundraisers && <div className="fd-actions"><Link className="fd-btn" to="/host-year">See the fundraisers</Link></div>}
             </div>
-            {crowd && <Photo url={crowd.url} ratio="4 / 3" sizes="(min-width: 900px) 46vw, 92vw" credit={crowd.credit} />}
+            {rim && <Photo url={rim.url} ratio="4 / 3" sizes="(min-width: 900px) 46vw, 92vw" credit={rim.credit} />}
           </div>
         </Band>
       )}

@@ -25,9 +25,9 @@ export function TeamsPage() {
 
   return (
     <>
-      <PageTop title={data?.tournament ? `${data.tournament.year} teams` : 'Teams'} lead={data?.schedulePublished && data.teams.length ? `${data.teams.length} ${data.teams.length === 1 ? 'team' : 'teams'}. Tap one for its games and roster.` : undefined} />
+      <PageTop title={data?.tournament ? `${data.tournament.year} teams` : 'Teams'} lead={data?.schedulePublished && data.teams.length ? `${data.teams.length} ${data.teams.length === 1 ? 'team' : 'teams'}. Pick one for its games and roster.` : undefined} />
       {waiting ? (
-        <NotYet title="No teams yet" photo={4}>Teams and rosters go up with the schedule.</NotYet>
+        <NotYet title="No teams yet" photo="teams">Teams and rosters go up with the schedule.</NotYet>
       ) : (
         <Band tone="wall" className="page-body">
           {error && data && <StaleNote onRetry={reload}>Teams couldn’t refresh. This is the last list we loaded.</StaleNote>}

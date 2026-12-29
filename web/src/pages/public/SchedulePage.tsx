@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { GameDays, groupByDay } from '../../components/public/Games'
-import { Band, Chips, Empty, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
+import { Band, DayPicker, Empty, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { NotYet } from '../../components/public/NotYet'
 import { SelectField } from '../../components/public/SelectField'
 import { useSiteMode } from '../../contexts/SiteModeContext'
@@ -46,7 +46,7 @@ export function SchedulePage() {
         )}
       />
       {offSeason ? (
-        <NotYet title="No games yet" photo={2}>Every game, with its time and matchup, goes up here when the schedule is published.</NotYet>
+        <NotYet title="No games yet" photo="schedule">Every game, with its time and matchup, goes up here when the schedule is published.</NotYet>
       ) : (
         <Band tone="wall" className="page-body">
           {error && data && <StaleNote onRetry={reload}>The schedule couldn’t refresh. These are the last games we loaded.</StaleNote>}
@@ -69,7 +69,7 @@ export function SchedulePage() {
           ) : (
             <>
               {days.length > 1 && !filtered && (
-                <Chips label="Day" value={day} onChange={setPicked}
+                <DayPicker label="Day" value={day} onChange={setPicked}
                   options={[{ value: everyDay, label: 'Every day' }, ...days.map(([option]) => ({ value: option, label: option === todayLabel ? 'Today' : shortDay(option), name: option }))]} />
               )}
               <GameDays games={day === everyDay ? games : games.filter((game) => guamDayLabel(game.startTime) === day)} aside={(shown) => (shown === todayLabel && siteMode.sections.tonight ? <Link className="fd-link" to="/today">Tonight’s guide</Link> : null)} />

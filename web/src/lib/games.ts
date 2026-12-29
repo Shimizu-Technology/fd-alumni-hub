@@ -69,3 +69,12 @@ export function gameResultLabel(game?: GameResult | null) {
   const winner = game.homeScore > game.awayScore ? game.homeTeam?.displayName : game.awayTeam?.displayName
   return winner ? `Winner: ${winner}` : 'Winner recorded'
 }
+
+const longDay = (day: string, year = false) => formatGuamDate(day, { month: 'long', year: year ? 'numeric' : undefined })
+
+/** The same dates in full: "June 25 to July 16, 2027". */
+export function longTournamentWindow(tournament?: Pick<Tournament, 'startDate' | 'endDate'> | null) {
+  const { startDate, endDate } = tournament || {}
+  if (!startDate || !endDate || startDate === endDate) return formatTournamentWindow(tournament)
+  return `${longDay(startDate, startDate.slice(0, 4) !== endDate.slice(0, 4))} to ${longDay(endDate, true)}`
+}

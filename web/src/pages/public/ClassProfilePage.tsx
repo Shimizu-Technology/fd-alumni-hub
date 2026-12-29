@@ -7,17 +7,21 @@ import { GameRow } from '../../components/public/Games'
 import { Band, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { StoryList } from '../../components/public/Stories'
+import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
+import { namesClass, pressStories } from '../../lib/articles'
 import { classLegacy, mergeChampionRecords } from '../../lib/classLegacy'
 import { graduationYearForClassKey } from '../../lib/classes'
 import { hasResult, isPlaceholderTeam, teamName } from '../../lib/gameView'
 import { classDisplayLabel, classKeyFromRoute } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
 import { classPhotos } from '../../lib/photos'
+import { tournamentPhase } from '../../lib/season'
 import type { Team } from '../../lib/types'
 
 export function ClassProfilePage() {
   const { classKey = '' } = useParams()
+  const { siteMode } = useSiteMode()
   const key = classKeyFromRoute(classKey)
   const { data: raw, loading, error, errorStatus, reload } = useAsync(async () => ({ key: classKey, payload: await api.publicClass(classKey) }), [classKey])
   const data = raw?.key === classKey ? raw.payload : null
@@ -44,7 +48,11 @@ export function ClassProfilePage() {
   const scored = (data?.games || []).filter(hasResult)
   const next = (data?.games || []).filter((game) => !hasResult(game) && Date.parse(game.startTime) > Date.now()).sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))
   const recent = [...scored].sort((a, b) => Date.parse(b.startTime) - Date.parse(a.startTime))
-  const nothing = !loading && !photos.length && !scored.length && !next.length && !data?.teams.length
+  // The feed sends every story from a year the class played; keep the ones about them.
+  const stories = pressStories(data?.articles).filter((article) => legacies.some((legacy) => namesClass(article, legacy.key, legacy.year)))
+  const hosting = siteMode.tournament && parts.includes(siteMode.hostCampaign?.hostClass?.key || '') ? `${tournamentPhase(siteMode.tournament) === 'after' ? 'Hosted' : 'Hosting'} in ${siteMode.tournament.year}` : null
+  // Only say there's nothing once the page has loaded and there really is nothing.
+  const nothing = !loading && (!error || unknown) && !photos.length && !scored.length && !next.length && !data?.teams.length
 
   return (
     <>
@@ -61,6 +69,7 @@ export function ClassProfilePage() {
             <Link className="page-top-back" to={back.to}><IconArrowRight size={16} /> {back.label}</Link>
             <h1 className="fd-h1">{name}</h1>
             {single && <LegacyHeadline legacy={single} />}
+            {hosting && <p className="legacy-host">{hosting}</p>}
             {single ? <><LegacyFacts legacy={single} limit={12} /><ShareBanner legacy={single} /></>
               : <p className="fd-lead">These classes played as one team. A shared title counts for each of them.</p>}
           </div>
@@ -74,17 +83,17 @@ export function ClassProfilePage() {
           <PhotoWall label="photo" step={9} lead={photos.length > 3} photos={photos.map((note) => ({ url: note.url, caption: note.alt || `${name}, ${note.year}`, credit: note.credit }))} />
         </Band>
       )}
-      {next.length > 0 && <Band tone="wall" title="Next games"><div className="game-list game-list--grid">{next.slice(0, 6).map((game) => <GameRow key={game.id} game={game} showDate />)}</div></Band>}
+      {next.length > 0 && <Band tone="wall" title="Next games"><div className="game-list game-list--grid">{next.slice(0, 6).map((game) => <GameRow key={game.id} game={game} showDate="year" />)}</div></Band>}
       {recent.length > 0 && (
         <Band tone="wall" title="Scores on record">
-          <div className="game-list game-list--grid">{recent.slice(0, 8).map((game) => <GameRow key={game.id} game={game} showDate />)}</div>
+          <div className="game-list game-list--grid">{recent.slice(0, 8).map((game) => <GameRow key={game.id} game={game} showDate="year" />)}</div>
         </Band>
       )}
       {Boolean(data?.teams.some((team) => !isPlaceholderTeam(team))) && <Band tone="paint" title="Teams"><TeamYears teams={data!.teams} /></Band>}
-      {Boolean(data?.articles.length) && <Band tone="wall" title="Stories"><StoryList articles={data!.articles} step={5} showYear /></Band>}
+      {stories.length > 0 && <Band tone="wall" title="Stories"><StoryList articles={stories} step={5} showYear /></Band>}
       {nothing && (
         <Band tone="paint" tight>
-          <p className="fd-lead">We don’t have photos or games for the {name} yet. {error && !unknown ? '' : 'The archive goes back to 1985 and is still being filled in.'}</p>
+          <p className="fd-lead">We don’t have photos or games for the {name} yet. The archive goes back to 1985 and is still being filled in.</p>
         </Band>
       )}
     </>

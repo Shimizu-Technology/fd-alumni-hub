@@ -79,13 +79,13 @@ it('makes whatever is on sale the main button, and asks for nothing when nothing
   mockHome('fundraising', { hostYear: { ...hostYear, campaign: { ...campaign, donationUrl: null }, events: hostYear.events.map((event) => ({ ...event, status: 'planned' as const, startsAt: null, endsAt: null, externalUrl: null, hafapass: null })) } })
   open()
   await screen.findByText('$4,200')
-  expect(main().getAllByRole('link').map((link) => link.textContent)).toEqual(['Find your class', 'See the fundraisers'])
+  expect(main().getAllByRole('link').map((link) => link.textContent)).toEqual(['Find your class', 'Fundraisers'])
 })
 
 it('says dates are tentative instead of counting down to them', async () => {
   mockHome('fundraising', { hostYear: { ...hostYear, campaign: { ...campaign, countdownLabel: 'Tentative tournament dates' } } })
   open()
-  expect(await screen.findByText('Tentative. FDMSAA sets the final dates.')).toBeInTheDocument()
+  expect(await screen.findByText(/Tentative until FDMSAA sets the final dates\.$/)).toBeInTheDocument()
   expect(screen.queryByText(/to tip-off/)).toBeNull()
 })
 

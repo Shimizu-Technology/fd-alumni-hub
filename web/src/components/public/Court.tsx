@@ -22,10 +22,12 @@ export function FdMark({ line = '#f3ecdf', floor = '#6f1430', x = 0, y = 0, size
   )
 }
 
+const ARC_LINE = 'M8 62H60A188 188 0 0 1 60 438H8'
+
 function End({ line, gold, floor }: { line: string; gold: string; floor: string }) {
   return (
     <>
-      <path d="M8 62H60A188 188 0 0 1 60 438H8" fill="none" stroke={gold} strokeWidth="6" />
+      <path d={ARC_LINE} fill="none" stroke={gold} strokeWidth="6" />
       <path d="M8 190H190V310H8" fill={floor} stroke={line} strokeWidth="6" />
       <path d="M8 178H190V202H8ZM8 298H190V322H8Z" fill={line} />
       <path d="M62 178V202M98 178V202M134 178V202M62 298V322M98 298V322M134 298V322" stroke={floor} strokeWidth="5" />
@@ -51,12 +53,12 @@ export function CourtFloor({ line = '#f3ecdf', gold = '#f5b81c', floor = '#6f143
   )
 }
 
-/** One end of the floor as a big shape: lane, circle and arc, no fill. */
+/** The baseline and three-point arc as a big shape. A photo sits where the lane would be. */
 export function CourtEnd({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 270 500" aria-hidden="true" focusable="false" preserveAspectRatio="xMinYMid slice">
       <path d="M4 0V500" stroke="#f3ecdf" strokeWidth="8" />
-      <End line="#f3ecdf" gold="#f5b81c" floor="#64112b" />
+      <path d={ARC_LINE} fill="none" stroke="#f5b81c" strokeWidth="6" />
     </svg>
   )
 }
