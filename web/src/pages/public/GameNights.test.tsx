@@ -1,6 +1,9 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { PublicLayout } from '../../components/PublicLayout'
+import { SiteModeProvider } from '../../contexts/SiteModeContext'
+import * as backendHook from '../../hooks/useBackendAvailability'
 import { api, ApiError } from '../../lib/api'
 import { withoutFilledSlots } from '../../lib/gameView'
 import { offlineSiteMode } from '../../lib/siteMode'
@@ -72,6 +75,14 @@ it('Home offers a retry when it never loaded, and tries again by itself', async 
   load.mockResolvedValue(home as never)
   await after(16_000)
   expect(screen.getByText('$4,200')).toBeInTheDocument()
+})
+
+it('says the server is down once, not twice', async () => {
+  vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockReturnValue({ status: 'unavailable', isUnavailable: true, isChecking: false, retry: vi.fn() } as never)
+  vi.spyOn(api, 'publicHome').mockRejectedValue(new Error('Offline'))
+  render(<MemoryRouter><SiteModeProvider><Routes><Route element={<PublicLayout />}><Route index element={<HomePage />} /></Route></Routes></SiteModeProvider></MemoryRouter>)
+  expect(await screen.findByText('Dates didn’t load')).toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1)
 })
 
 it('never turns a missing score into a zero', async () => {

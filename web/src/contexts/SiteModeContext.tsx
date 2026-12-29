@@ -14,6 +14,8 @@ const SiteModeContext = createContext({
   siteModeReady: true,
   /** The last answer about the season is a saved copy, or the last try failed. */
   siteModeStale: false,
+  /** The layout already says the server can’t be reached. */
+  serverDown: false,
   alerts: [] as TournamentAlert[],
   acceptSiteMode: (_payload: Payload) => {},
   homeAlertsInline: false,
@@ -96,7 +98,7 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
   const siteModeReady = pathname === '/' || status === 'unavailable' || settled || Boolean(resolved)
 
   return (
-    <SiteModeContext.Provider value={{ siteMode: resolved || offlineSiteMode, siteModeResolved: Boolean(resolved), siteModeReady, siteModeStale: stale, alerts, acceptSiteMode, homeAlertsInline, setHomeAlertsInline }}>
+    <SiteModeContext.Provider value={{ siteMode: resolved || offlineSiteMode, siteModeResolved: Boolean(resolved), siteModeReady, siteModeStale: stale, serverDown: backendUnavailable, alerts, acceptSiteMode, homeAlertsInline, setHomeAlertsInline }}>
       {children}
     </SiteModeContext.Provider>
   )

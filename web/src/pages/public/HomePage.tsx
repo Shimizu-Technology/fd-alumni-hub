@@ -37,7 +37,7 @@ export function HomePage() {
   const [voterToken] = useState(readOrCreateVoterToken)
   const [pollOverrides, setPollOverrides] = useState<Record<string, PredictionPoll>>({})
   const [voteError, setVoteError] = useState('')
-  const { siteMode: layoutMode, acceptSiteMode, setHomeAlertsInline } = useSiteMode()
+  const { siteMode: layoutMode, serverDown, acceptSiteMode, setHomeAlertsInline } = useSiteMode()
   const page = useAsync(() => api.publicHome(voterToken), [voterToken])
   const { data, loading, error, reload } = page
 
@@ -112,7 +112,7 @@ export function HomePage() {
       )}
 
       {readIsStale(page, data) && <StaleNote onRetry={reload}>This page couldn’t refresh. You’re seeing the last copy.</StaleNote>}
-      {error && !data && <StaleNote onRetry={reload}>The latest news and dates didn’t load.</StaleNote>}
+      {error && !data && !serverDown && <StaleNote onRetry={reload}>The latest news and dates didn’t load.</StaleNote>}
 
       {sections.tonight && (note || poll) && (
         <Band tone="wall" title={isLive || !note?.date ? 'While you’re here' : `Game night, ${formatGuamDate(note.date, { month: 'long', year: undefined })}`}>
