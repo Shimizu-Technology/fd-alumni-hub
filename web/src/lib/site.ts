@@ -17,3 +17,6 @@ function normalizeSiteUrl(rawValue?: string) {
 }
 
 export const SITE_URL = normalizeSiteUrl(import.meta.env.VITE_SITE_URL as string | undefined)
+
+/** Where tickets are sold, for the moments the hub can't load its own list. The server uses the same address. */
+export const hafapassUrl = 'https://hafapass.shimizu-technology.com'

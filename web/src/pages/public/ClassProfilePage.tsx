@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ClassBanner } from '../../components/public/ClassBanner'
 import { LegacyFacts, LegacyHeadline, ShareBanner } from '../../components/public/ClassFinder'
@@ -19,9 +19,12 @@ import { classPhotos, wallPhotos } from '../../lib/photos'
 import { tournamentPhase } from '../../lib/season'
 import type { Team } from '../../lib/types'
 
+const firstScores = 8
+
 export function ClassProfilePage() {
   const { classKey = '' } = useParams()
   const { siteMode } = useSiteMode()
+  const [everyScore, setEveryScore] = useState<string | null>(null)
   const key = classKeyFromRoute(classKey)
   const { data: raw, loading, error, errorStatus, reload } = useAsync(async () => ({ key: classKey, payload: await api.publicClass(classKey) }), [classKey])
   const data = raw?.key === classKey ? raw.payload : null
@@ -86,7 +89,8 @@ export function ClassProfilePage() {
       )}
       {recent.length > 0 && (
         <Band tone="wall" title="Scores on record">
-          <div className="game-list game-list--grid">{recent.slice(0, 8).map((game) => <GameRow key={game.id} game={game} showDate="year" />)}</div>
+          <div className="game-list game-list--grid">{recent.slice(0, everyScore === classKey ? undefined : firstScores).map((game) => <GameRow key={game.id} game={game} showDate="year" />)}</div>
+          {recent.length > firstScores && everyScore !== classKey && <p className="fd-more"><button type="button" className="fd-btn fd-btn--line" onClick={() => setEveryScore(classKey)}>Show all {recent.length} games</button></p>}
         </Band>
       )}
       {Boolean(data?.teams.some((team) => !isPlaceholderTeam(team))) && <Band tone="paint" title="Teams"><TeamYears teams={data!.teams} /></Band>}

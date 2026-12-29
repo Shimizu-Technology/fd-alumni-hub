@@ -36,6 +36,7 @@ it('keeps general guidance and the tickets route available offline', async () =>
   // Nobody can say tickets aren't on sale when nothing loaded.
   expect(screen.getByText(/Ticket details didn’t load/)).toBeInTheDocument()
   expect(screen.queryByText(/Not on sale/)).toBeNull()
+  expect(screen.getByRole('link', { name: /HåfaPass/ })).toHaveAttribute('href', 'https://hafapass.shimizu-technology.com')
   expect(screen.getByRole('link', { name: 'Tournament tickets' })).toHaveAttribute('href', '/tickets')
   expect(screen.queryByText(/2026|GuamTime/)).not.toBeInTheDocument()
 })

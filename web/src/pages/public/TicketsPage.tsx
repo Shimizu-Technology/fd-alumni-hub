@@ -9,6 +9,7 @@ import { formatGuamDateTime } from '../../lib/datetime'
 import { useAsync } from '../../lib/hooks'
 import { fundraiserOver } from '../../lib/season'
 import type { PublicTicketFundraiserItem, TicketsDoorInfo } from '../../lib/types'
+import { hafapassUrl } from '../../lib/site'
 import { safeHttpsHref } from '../../lib/urls'
 import { TicketRows } from './HostYearPage'
 
@@ -72,7 +73,7 @@ export function TicketsPage() {
         actions={hasTournamentListings && allTickets && <Out className="fd-btn" href={allTickets}>All tickets on HåfaPass</Out>}
       />
       {loading && !data ? <Loading label="Loading tickets" />
-        : error && !data ? <Band tone="wall"><Trouble title="Tickets didn’t load" onRetry={reload}>{showDoors ? 'The door info below still applies.' : 'HåfaPass has the latest listings.'}</Trouble></Band>
+        : error && !data ? <Band tone="wall"><Trouble title="Tickets didn’t load" onRetry={reload} action={<Out href={hafapassUrl}>Open HåfaPass</Out>}>{showDoors ? 'The door info below still applies.' : 'HåfaPass has the latest listings.'}</Trouble></Band>
         : (
           <>
             {error && <StaleNote onRetry={reload}>Tickets couldn’t refresh. Check HåfaPass for the latest.</StaleNote>}

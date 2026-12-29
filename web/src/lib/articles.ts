@@ -15,8 +15,16 @@ function isTicketListing(article: Article) {
   try { return /(^|\.)(guamtime\.net|hafapass\.)/i.test(new URL(article.url).hostname) } catch { return false }
 }
 
+/** Imported rows that don't match the story at its source: a page that is gone, and a wrong date. */
+const deadStories = new Set(['https://www.guamsportsnetwork.com/2022/0204-reclaims-fd-alumni-hoops-reign/'])
+const storyDates: Record<string, string> = {
+  'https://www.guampdn.com/sports/top-10-sports-stories-of-2025-geckos-football-gets-1/article_0b1e68aa-8654-470a-8e12-a44274c6561d.html': '2025-12-29T17:30:00+10:00',
+}
+
 export function pressStories(articles?: Article[] | null) {
-  return (articles || []).filter((article) => !isTicketListing(article))
+  return (articles || [])
+    .filter((article) => !isTicketListing(article) && !deadStories.has(article.url))
+    .map((article) => (storyDates[article.url] ? { ...article, publishedAt: storyDates[article.url] } : article))
 }
 
 const twoDigits = (value: string) => value.slice(-2).padStart(2, '0')

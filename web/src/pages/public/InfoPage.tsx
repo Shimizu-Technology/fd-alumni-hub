@@ -6,6 +6,8 @@ import { api } from '../../lib/api'
 import { useAsync } from '../../lib/hooks'
 import { pagePhoto } from '../../lib/photos'
 import type { InfoGuide } from '../../lib/types'
+import { tournamentPhase } from '../../lib/season'
+import { hafapassUrl } from '../../lib/site'
 import { safeHttpsHref } from '../../lib/urls'
 
 const fallback: InfoGuide = {
@@ -56,6 +58,7 @@ export function InfoPage() {
             {ticketsOpen && <div><dt>At the door</dt><dd>{guide.doorInfo}</dd></div>}
             <div><dt>Tickets</dt><dd>{ticketsOpen ? guide.ticketSummary : !siteModeResolved ? `Ticket details didn’t load. Check ${guide.ticketSourceName} for the latest.` : siteMode.mode === 'tournament_recap' ? 'This tournament is over.' : `Not on sale yet. They’ll be sold on ${guide.ticketSourceName}.`}
               <span className="fd-actions">
+                {!siteModeResolved && <Out href={hafapassUrl}>HåfaPass</Out>}
                 {ticketsOpen && !ticketPath && externalTicket ? <Out href={externalTicket}>{guide.ticketSourceName}</Out> : <Link className="fd-link" to={(ticketsOpen && ticketPath) || '/tickets'}>Tournament tickets</Link>}
                 {scheduleOpen && <More to="/schedule">Schedule</More>}
               </span>
@@ -64,7 +67,7 @@ export function InfoPage() {
           {gym && <Photo url={gym.url} ratio="4 / 3" sizes="(min-width: 900px) 40vw, 92vw" credit={gym.credit} />}
         </div>
       </Band>
-      <Band tone="paint" title="Rules in short" lead={guide.bylawDisclaimer}>
+      <Band tone="paint" title="Rules in short" lead={<>{guide.bylawDisclaimer}{season && tournamentPhase(season.tournament) === 'before' && ` Rules can change before the ${season.tournament.year} games start.`}</>}>
         <div className="rule-groups">
           {rules.map(({ title, items }) => (
             <section key={title}><h3 className="fd-h3">{title}</h3><ul className="fd-bullets">{items.map((item, index) => <li key={index}>{item}</li>)}</ul></section>

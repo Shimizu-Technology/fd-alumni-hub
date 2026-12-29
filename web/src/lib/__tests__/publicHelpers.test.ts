@@ -156,3 +156,14 @@ describe('photo notes', () => {
     expect([isFlyer(asset(logo.url)), isRealPhoto(asset(logo.url))]).toEqual([false, false])
   })
 })
+
+it('leaves out a story whose page is gone and corrects a wrong import date', () => {
+  const story = (url: string, publishedAt: string) => ({ id: url, url, title: 'A story', publishedAt }) as Article
+  const top10 = 'https://www.guampdn.com/sports/top-10-sports-stories-of-2025-geckos-football-gets-1/article_0b1e68aa-8654-470a-8e12-a44274c6561d.html'
+  const shown = pressStories([
+    story('https://www.guamsportsnetwork.com/2022/0204-reclaims-fd-alumni-hoops-reign/', '2022-07-15'),
+    story(top10, '2025-12-19'),
+    story('https://www.guamsportsnetwork.com/2022/02-04-reclaims-fd-alumni-hoops-reign/', '2022-07-15'),
+  ])
+  expect(shown.map(({ publishedAt }) => publishedAt?.slice(0, 10))).toEqual(['2025-12-29', '2022-07-15'])
+})
