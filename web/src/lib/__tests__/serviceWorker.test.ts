@@ -184,7 +184,7 @@ describe('public/sw.js offline caching', () => {
     expect(await offlineCss!.text()).toBe('body{color:#fff}')
   })
 
-  it('falls back to /offline.html instead of a blank page if any required shell bundle is missing from cache', async () => {
+  it('doesn’t take over while any file of its page is missing, and shows /offline.html rather than a blank page', async () => {
     let online = true
     const sw = loadServiceWorker(async (input) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
@@ -199,7 +199,8 @@ describe('public/sw.js offline caching', () => {
       return new Response('ok', { status: 200 })
     })
 
-    await sw.triggerLifecycle('install')
+    await expect(sw.triggerLifecycle('install')).rejects.toThrow('did not finish downloading')
+    expect(sw.skipWaiting).not.toHaveBeenCalled()
     online = false
 
     const navResponse = await sw.dispatchFetch(
@@ -207,6 +208,31 @@ describe('public/sw.js offline caching', () => {
     )
     expect(navResponse).not.toBeNull()
     expect(await navResponse!.text()).toBe('<html>Offline Page</html>')
+  })
+
+  it('keeps the last whole release saved when the next one only half downloads', async () => {
+    let version = 1
+    let online = true
+    const sw = loadServiceWorker(async (input) => {
+      if (!online) throw new Error('Offline')
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      if (url === '/' || url === 'https://fd-alumni.shimizu-technology.com/' || url.endsWith('/today')) {
+        return new Response(version === 1 ? SHELL_HTML_V1 : SHELL_HTML_V2, { status: 200, headers: { 'Content-Type': 'text/html' } })
+      }
+      if (url.endsWith('/assets/index-v2.js')) throw new Error('Bundle fetch failed')
+      return new Response(`bundle:${url}`, { status: 200, headers: { 'Content-Type': 'application/javascript' } })
+    })
+    await sw.triggerLifecycle('install')
+    version = 2
+    await expect(sw.triggerLifecycle('install')).rejects.toThrow()
+    expect(sw.skipWaiting).toHaveBeenCalledOnce()
+    await sw.dispatchFetch(makeRequest('https://fd-alumni.shimizu-technology.com/today', { mode: 'navigate' }))
+
+    online = false
+    const page = await sw.dispatchFetch(makeRequest('https://fd-alumni.shimizu-technology.com/today', { mode: 'navigate' }))
+    expect(await page!.text()).toBe(SHELL_HTML_V1)
+    const script = await sw.dispatchFetch(makeRequest('https://fd-alumni.shimizu-technology.com/assets/index-v1.js', { destination: 'script' }))
+    expect(script!.ok).toBe(true)
   })
 
   it('prunes old hashed /assets/* bundles when a newer shell HTML is cached on navigation', async () => {

@@ -6,7 +6,8 @@ import { FinalBoard } from '../../components/public/FinalBoard'
 import { GameDays } from '../../components/public/Games'
 import { HomeHero } from '../../components/public/HomeHero'
 import { HostBand, MeterBand } from '../../components/public/HostSections'
-import { Band, More, Out, StaleNote } from '../../components/public/kit'
+import { Band, More, StaleNote } from '../../components/public/kit'
+import { JustClosed, PayButton, type PayCheck } from '../../components/public/PayButton'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { PollCard } from '../../components/public/PollCard'
 import { Scoreboard } from '../../components/public/Scoreboard'
@@ -19,7 +20,7 @@ import { mergeChampionRecords, recordTag, shortClass, tidyScore } from '../../li
 import { formatGuamDate, guamDayLabel } from '../../lib/datetime'
 import { DEFAULT_GAME_VENUE, isTentativeDateText, longTournamentWindow } from '../../lib/games'
 import { graduationYearFor } from '../../lib/history'
-import { readIsCurrent, readIsStale, useAsync, useRefresh } from '../../lib/hooks'
+import { readIsCurrent, readIsStale, useAskAgain, useAsync, useRefresh } from '../../lib/hooks'
 import { campaignOpen, eventSale, givingHref, givingUnchecked, ownTournament } from '../../lib/openNow'
 import { pressStories } from '../../lib/articles'
 import { eventTitle } from '../../lib/fundraisers'
@@ -40,6 +41,7 @@ export function HomePage() {
   const { siteMode: layoutMode, serverDown, acceptSiteMode, setHomeAlertsInline } = useSiteMode()
   const page = useAsync(() => api.publicHome(voterToken), [voterToken])
   const { data, loading, error, reload } = page
+  const { check, closed } = useAskAgain(page)
 
   useLayoutEffect(() => {
     setPollOverrides({})
@@ -85,6 +87,14 @@ export function HomePage() {
   const current = readIsCurrent(page, data)
   const selling = current && campaignOpen(campaign)
   const donate = givingHref(campaign, { current })
+  const give: PayCheck = () => check((fresh) => givingHref(fresh.hostYear?.campaign, { current: true }))
+  const offer = openNow(selling ? data?.hostYear?.events || [] : [], donate)
+  // The same event, or giving, has to still be open. Something else being open isn't what they tapped.
+  const takeOffer: PayCheck = () => (offer?.eventId ? check((fresh) => {
+    const event = fresh.hostYear?.events.find(({ id }) => id === offer.eventId)
+    const sale = event && eventSale(event, campaignOpen(fresh.hostYear?.campaign))
+    return sale?.buy ? sale.href : null
+  }) : give())
   const over = mode === 'tournament_recap' || tournamentPhase(tournament) === 'after'
   const lastYear = Math.max(records[0]?.year || 0, (tournament?.year || new Date().getFullYear()) - 1)
   const games = nightGames(data?.liveGames || [], data?.todayGames || [])
@@ -108,7 +118,7 @@ export function HomePage() {
       ) : mode === 'tournament_recap' ? (
         <RecapHero siteMode={siteMode} tournament={tournament} champion={recapChampions.find((record) => record.primary) || recapChampions[0]} imageUrl={safeHttpsHref(campaign?.heroImageUrl)} />
       ) : (
-        <SeasonOpening siteMode={siteMode} tournament={tournament} failed={Boolean(error && !data)} open={openNow(selling ? data?.hostYear?.events || [] : [], donate)} hostName={hostClass?.displayName} hasFundraisers={Boolean(data?.hostYear?.events.some((event) => !fundraiserOver(event)))} dateNote={campaign?.countdownLabel || hostCampaign?.countdownLabel} imageUrl={safeHttpsHref(campaign?.heroImageUrl)} />
+        <SeasonOpening siteMode={siteMode} tournament={tournament} failed={Boolean(error && !data)} open={offer} onOpen={takeOffer} justClosed={closed} hostName={hostClass?.displayName} hasFundraisers={Boolean(data?.hostYear?.events.some((event) => !fundraiserOver(event)))} dateNote={campaign?.countdownLabel || hostCampaign?.countdownLabel} imageUrl={safeHttpsHref(campaign?.heroImageUrl)} />
       )}
 
       {readIsStale(page, data) && <StaleNote onRetry={reload}>This page couldn’t refresh. You’re seeing the last copy.</StaleNote>}
@@ -143,7 +153,7 @@ export function HomePage() {
       {sections.fundraisers && !data?.hostYear && hostCampaign && !isLive && (mode !== 'tournament_recap' || siteMode.recap.handoffBannerEnabled) && (
         <HostBand current={current && campaignOpen(hostCampaign, ownTournament(siteMode.tournament, hostCampaign.hostClass))} recap={over} hostClass={hostClass} title={hostCampaign.title} events={hostCampaign.nextEvent ? [hostCampaign.nextEvent] : []} to={hostPath} />
       )}
-      {sections.fundraisers && campaign && <MeterBand meter={campaign.meter} donate={donate} unchecked={givingUnchecked(campaign, { current })} instructions={null} fundraisersTo={data?.hostYear?.events.some((event) => !fundraiserOver(event)) ? hostPath : null} over={over} hostName={hostClass?.displayName} />}
+      {sections.fundraisers && campaign && <MeterBand meter={campaign.meter} donate={donate ? give : null} unchecked={givingUnchecked(campaign, { current })} instructions={null} fundraisersTo={data?.hostYear?.events.some((event) => !fundraiserOver(event)) ? hostPath : null} over={over} hostName={hostClass?.displayName} />}
 
       <Band tone="night" title="Who won it" action={<More to="/history">Champions back to {records[records.length - 1]?.year}</More>}>
         <ChampionsBoard records={mainTitles.slice(0, 6)} openYear={mode === 'tournament_recap' ? null : tournament?.year} />
@@ -180,7 +190,7 @@ const homePhotos = photoNotes
 
 const openingTitle = <>See you in The&nbsp;Jungle.</>
 
-type OpenNow = { href: string; label: string; note: string | null }
+type OpenNow = { eventId: string | null; label: string; note: string | null }
 
 /**
  * The one thing people can act on today, soonest first: a fundraiser anyone can
@@ -189,12 +199,12 @@ type OpenNow = { href: string; label: string; note: string | null }
 export function openNow(events: PublicCampaignEvent[], donate: string | null): OpenNow | null {
   for (const event of events) {
     const sale = eventSale(event, true)
-    if (sale?.buy) return { href: sale.href, label: sale.label, note: event.title }
+    if (sale?.buy) return { eventId: event.id, label: sale.label, note: event.title }
   }
-  return donate ? { href: donate, label: 'Give online', note: null } : null
+  return donate ? { eventId: null, label: 'Give online', note: null } : null
 }
 
-function SeasonOpening({ siteMode, tournament, failed, open, hostName, hasFundraisers, dateNote, imageUrl }: { hasFundraisers: boolean; failed: boolean; siteMode: SiteMode; tournament: Tournament | null; open: OpenNow | null; hostName?: string; dateNote?: string | null; imageUrl: string | null }) {
+function SeasonOpening({ siteMode, tournament, failed, open, onOpen, justClosed, hostName, hasFundraisers, dateNote, imageUrl }: { onOpen: PayCheck; justClosed: boolean; hasFundraisers: boolean; failed: boolean; siteMode: SiteMode; tournament: Tournament | null; open: OpenNow | null; hostName?: string; dateNote?: string | null; imageUrl: string | null }) {
   const { sections, mode } = siteMode
   const phase = tournamentPhase(tournament)
   const tentative = phase === 'before' && (isTentativeDateText(dateNote) || isTentativeDateText(tournament?.name))
@@ -223,8 +233,9 @@ function SeasonOpening({ siteMode, tournament, failed, open, hostName, hasFundra
         </>
       ) : (
         <>
+          <JustClosed show={justClosed} />
           {open?.note && <p className="home-hero-open">Open now: {eventTitle(open.note).name}</p>}
-          {open && <Out className="fd-btn" href={open.href}>{open.label}</Out>}
+          {open && <PayButton check={onOpen}>{open.label}</PayButton>}
           <a className={open ? 'fd-btn fd-btn--line' : 'fd-btn'} href="#find-your-class">Find your class</a>
           {phase === 'after' ? <Link className="fd-btn fd-btn--line" to="/history">Past champions</Link> : !open && sections.fundraisers && <Link className="fd-btn fd-btn--line" to="/host-year">{hasFundraisers ? 'Fundraisers' : `Meet the ${hostName || 'host class'}`}</Link>}
         </>

@@ -86,7 +86,10 @@ export function HistoryDetailPage() {
   const scored = games.filter(hasResult)
   const unscored = games.filter((game) => !hasResult(game))
   const showAll = allGamesYear === numericYear
-  const over = tournament?.status === 'completed' || Boolean(main)
+  // One division can crown its champion while the others still play, so a champion alone doesn't end a year.
+  const phase = tournamentPhase(tournament)
+  const playing = tournament?.status !== 'completed' && phase !== 'after' && (tournament?.status === 'live' || phase === 'during')
+  const over = !playing && (tournament?.status === 'completed' || Boolean(main))
   const listed = (over ? scored : games).slice().reverse()
   const photos = (archive?.media || []).filter(isRealPhoto)
   const uniquePhotos = photos.filter((photo, index) => !photoNote(photo.imageUrl)?.same && photos.findIndex((other) => other.imageUrl === photo.imageUrl) === index)
@@ -96,7 +99,7 @@ export function HistoryDetailPage() {
   // During play the table is as good as the scores so far, and says how many that is. Once the year is
   // finished, one built from some of the scores contradicts the games above it, so only a complete one shows.
   const { scoredPoolGames: scoredPool = 0, totalPoolGames: totalPool } = archive?.coverage || {}
-  const finished = over || tournamentPhase(tournament) === 'after'
+  const finished = over || phase === 'after'
   const poolGames = games.filter((game) => game.phase === 'pool')
   const complete = poolGames.length > 0 && scoredPool === poolGames.length && poolGames.every(hasResult)
   const played = (finished ? complete : scoredPool > 0) ? archive?.standings || [] : []

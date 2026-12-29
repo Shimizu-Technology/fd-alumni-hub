@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ClassBanner } from '../../components/public/ClassBanner'
 import { LegacyFacts, LegacyHeadline, ShareBanner } from '../../components/public/ClassFinder'
@@ -18,6 +18,7 @@ import { useAsync } from '../../lib/hooks'
 import { classPhotos, wallPhotos } from '../../lib/photos'
 import { tournamentPhase } from '../../lib/season'
 import { usePageTitle } from '../../lib/usePageTitle'
+import { classesForTeamName } from '../../lib/teamNames'
 import type { Team } from '../../lib/types'
 
 const firstScores = 8
@@ -26,15 +27,17 @@ export function ClassProfilePage() {
   const { classKey = '' } = useParams()
   const { siteMode } = useSiteMode()
   const [everyScore, setEveryScore] = useState<string | null>(null)
-  const { data: raw, loading, error, errorStatus, reload } = useAsync(async () => ({ key: classKey, payload: await api.publicClass(classKey) }), [classKey])
+  // The server reads "430-5" as two numbers, so a team name we know is asked for by its classes.
+  const askFor = classesForTeamName(classKey) ? classKeyFromRoute(classKey).replaceAll('/', '-') : classKey
+  const { data: raw, loading, error, errorStatus, reload } = useAsync(async () => ({ key: classKey, payload: await api.publicClass(askFor) }), [askFor])
   const data = raw?.key === classKey ? raw.payload : null
   // Every championship, not only the ones this class won, so a lost final shows up too.
-  const { data: champions } = useAsync(() => api.publicChampions(), [])
+  const { data: champions, error: championsFailed, loading: findingChampions, reload: reloadChampions } = useAsync(() => api.publicChampions(), [])
   // The class feed only has stories from years this class has games on file. The full list has the rest.
-  const { data: archive, loading: findingStories } = useAsync(() => api.publicArticles({ archive: true, limit: 200 }), [])
-  // Teams also go by names: MMX is 2010 and AD7 is 1987. The server knows them; a plain year needs no wait.
+  const { data: archive, error: storiesFailed, loading: findingStories, reload: reloadStories } = useAsync(() => api.publicArticles({ archive: true, limit: 200 }), [])
+  // Teams also go by names: MMX is 2010 and AD7 is 1987. A name we don't know yet waits for the server.
   const resolved = canonicalClassKey(data?.classProfile?.classKey)
-  const key = resolved || (/^(\d{4}|\d{2})([-/](\d{4}|\d{2}))*$/.test(classKey) ? classKeyFromRoute(classKey) : '')
+  const key = resolved || (askFor !== classKey || /^(\d{4}|\d{2})([-/](\d{4}|\d{2}))*$/.test(classKey) ? classKeyFromRoute(classKey) : '')
   // A name such as MMX or 12 Pack says which class it is only after the server answers.
   usePageTitle(key ? classDisplayLabel(key) : loading ? null : errorStatus === 404 ? 'Class not found' : 'Class archive')
   const parts = key.split('/').filter((part) => /^\d{2}$/.test(part))
@@ -77,8 +80,13 @@ export function ClassProfilePage() {
     .sort((a, b) => (Date.parse(b.publishedAt || '') || Date.UTC(b.tournamentYear || 0, 6)) - (Date.parse(a.publishedAt || '') || Date.UTC(a.tournamentYear || 0, 6)))
   const stories = pressStories(everyStory).filter((article) => legacies.some((legacy) => namesClass(article, legacy.key, legacy.year)))
   const hosting = siteMode.tournament && parts.includes(siteMode.hostCampaign?.hostClass?.key || '') ? `${tournamentPhase(siteMode.tournament) === 'after' ? 'Hosted' : 'Hosting'} in ${siteMode.tournament.year}` : null
+  const missing = [
+    { what: 'teams and games', failed: Boolean(error) && !unknown, again: reload },
+    { what: 'championship results', failed: Boolean(championsFailed) && !findingChampions, again: reloadChampions },
+    { what: 'stories', failed: Boolean(storiesFailed) && !findingStories, again: reloadStories },
+  ].filter(({ failed }) => failed)
   // Only say there's nothing once the page has loaded and there really is nothing.
-  const nothing = !loading && !findingStories && !stories.length && (!error || unknown) && !photos.length && !scored.length && !next.length && !data?.teams.length
+  const nothing = !loading && !findingStories && !storiesFailed && !stories.length && (!error || unknown) && !photos.length && !scored.length && !next.length && !data?.teams.length
 
   return (
     <>
@@ -93,7 +101,7 @@ export function ClassProfilePage() {
           </div>
           <div className="class-top-copy">
             <Link className="page-top-back" to={back.to}><IconArrowRight size={16} /> {back.label}</Link>
-            <h1 className="fd-h1">{name}</h1>
+            <h1 className="fd-h1">{name.split('/').map((part, index) => <Fragment key={part}>{index > 0 && <>/<wbr /></>}{part}</Fragment>)}</h1>
             {single && <LegacyHeadline legacy={single} />}
             {hosting && <p className="legacy-host">{hosting}</p>}
             {single ? <><LegacyFacts legacy={single} limit={12} /><ShareBanner legacy={single} /></>
@@ -101,7 +109,7 @@ export function ClassProfilePage() {
           </div>
         </div>
       </section>
-      {error && !unknown && <StaleNote onRetry={reload}>Teams and games for this class didn’t load.</StaleNote>}
+      {missing.length > 0 && <StaleNote onRetry={() => missing.forEach(({ again }) => void again())}>{missingSentence(missing.map(({ what }) => what))}</StaleNote>}
       {loading && !data && <Loading label="Loading teams and games" />}
 
       {next.length > 0 && <Band tone="wall" title="Next games"><div className="game-list game-list--grid">{next.slice(0, 6).map((game) => <GameRow key={game.id} game={game} showDate="year" />)}</div></Band>}
@@ -125,6 +133,12 @@ export function ClassProfilePage() {
       )}
     </>
   )
+}
+
+/** "Championship results and stories for this class didn’t load." */
+function missingSentence(parts: string[]) {
+  const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]
+  return `${list[0].toUpperCase()}${list.slice(1)} for this class didn’t load.`
 }
 
 function TeamYears({ teams }: { teams: Team[] }) {

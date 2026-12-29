@@ -1,12 +1,13 @@
 import { Link, useParams } from 'react-router-dom'
 import { eventKindLabel, eventTitle, fundraiserDateStamp, fundraiserStatus, isClosedFundraiser, plannedFor, venueName } from '../../lib/fundraisers'
 import { Band, Empty, Loading, Out, PageTop, Prose, StaleNote, Trouble } from '../../components/public/kit'
+import { JustClosed, PayButton } from '../../components/public/PayButton'
 import { Photo } from '../../components/public/Photo'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { formatGuamDate, formatGuamTime } from '../../lib/datetime'
-import { readIsCurrent, readIsStale, useAsync, useRefresh } from '../../lib/hooks'
+import { readIsCurrent, readIsStale, useAskAgain, useAsync, useRefresh } from '../../lib/hooks'
 import { campaignOpen, eventSale } from '../../lib/openNow'
 import type { PublicCampaignEvent } from '../../lib/types'
 import { planLapsed } from '../../lib/season'
@@ -23,6 +24,7 @@ function FundraiserDetail({ id }: { id: string }) {
   const page = useAsync(() => api.publicFundraiser(id), [id])
   const { data, loading, errorStatus, reload } = page
   useRefresh(page)
+  const { check, closed: justClosed } = useAskAgain(page)
   usePageTitle(data?.event.title)
 
   const slug = data?.campaign.slug || siteMode.hostCampaign?.slug
@@ -53,6 +55,10 @@ function FundraiserDetail({ id }: { id: string }) {
   const showRecap = Boolean(event.recapNotes || event.recapHighlights || event.raisedDisplay)
   const venue = venueName(event.venue || event.hafapass?.venueName)
   const ticket = eventSale(event, selling)
+  const buy = () => check((fresh) => {
+    const sale = eventSale(fresh.event, campaignOpen(fresh.campaign))
+    return sale?.buy ? sale.href : null
+  })
   const { name, partner } = eventTitle(event.title)
   const closed = isClosedFundraiser(event)
 
@@ -72,7 +78,8 @@ function FundraiserDetail({ id }: { id: string }) {
             </dl>
             {event.description && <Prose>{event.description}</Prose>}
             {!closed && event.hafapass?.stale && event.hafapass.availabilityLabel && <p className="ticket-stale">{event.hafapass.availabilityLabel}</p>}
-            {ticket && <div className="fd-actions"><Out className={ticket.buy ? 'fd-btn' : 'fd-btn fd-btn--line'} href={ticket.href}>{ticket.label}</Out></div>}
+            <JustClosed show={justClosed} />
+            {ticket && <div className="fd-actions">{ticket.buy ? <PayButton check={buy}>{ticket.label}</PayButton> : <Out className="fd-btn fd-btn--line" href={ticket.href}>{ticket.label}</Out>}</div>}
           </div>
           {cover && (
             <figure>

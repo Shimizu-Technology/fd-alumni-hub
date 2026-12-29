@@ -50,7 +50,10 @@ for (const width of [320, 390, 1440]) {
     await page.goForward()
     await expect(page).toHaveURL(/\/fundraisers\/20$/)
     await expect(page.getByRole('img', { name: 'Flyer for Alumni dinner' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Buy tickets' })).toHaveAttribute('href', 'https://example.com/tickets')
+    // Buying asks the server once more, then leaves for the address it gives.
+    await page.route('https://example.com/tickets', (route) => route.fulfill({ contentType: 'text/html', body: 'HåfaPass' }))
+    await page.getByRole('link', { name: 'Buy tickets' }).click()
+    await expect(page).toHaveURL('https://example.com/tickets')
 
     await page.goto('/host-year/alumni-host-year')
     const earlier = page.getByRole('region', { name: 'Earlier fundraisers' })

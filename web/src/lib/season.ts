@@ -48,7 +48,7 @@ const MONTH_WORD = /^(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|june?|july?|a
 export function fundraiserOver(event: Pick<PublicCampaignEvent, 'status' | 'startsAt' | 'endsAt' | 'dateLabel'> & { hafapass?: PublicCampaignEvent['hafapass'] }, now = Date.now()) {
   if (event.status === 'completed' || event.status === 'cancelled') return true
   const starts = Date.parse(event.startsAt || event.hafapass?.startsAt || '')
-  const ends = Date.parse(event.endsAt || '')
+  const ends = Date.parse(event.endsAt || event.hafapass?.endsAt || '')
   const end = Number.isFinite(ends) ? ends : Number.isFinite(starts) ? guamDayEnd(starts)
     // A label is only a plan. If organizers say it's open, it's open.
     : event.status === 'open' ? null : dateLabelEnd(event.dateLabel)

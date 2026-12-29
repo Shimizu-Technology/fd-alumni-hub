@@ -1,4 +1,5 @@
 import { photoNote } from './photos'
+import { spellOutTeamNames } from './teamNames'
 import type { Article } from './types'
 
 /** Publisher logos and nav banners stand in for missing art; treat them as "no image". */
@@ -53,7 +54,7 @@ const twoDigits = (value: string) => value.slice(-2).padStart(2, '0')
  * lookbehind, which older iPhones can't read.
  */
 export function namesClass(article: Pick<Article, 'title' | 'excerpt' | 'tournamentYear' | 'publishedAt'>, key: string, year: number) {
-  const text = `${article.title} ${article.excerpt || ''}`.replace(/[‘’`]/g, "'")
+  const text = spellOutTeamNames(`${article.title} ${article.excerpt || ''}`).replace(/[‘’`]/g, "'")
     .replace(/(^|[^\d'/])\d{2} ?[-–] ?\d{2}(?![\d'/])/g, '$1') // a score: "’79 and ’80, 55-54" isn't the Class of 1955
   const season = article.tournamentYear || Number((article.publishedAt || '').slice(0, 4)) || null
   const said = (list: string) => (list.match(/\d+/g) || []).some((value) => (value.length === 4 ? Number(value) === year : twoDigits(value) === key))

@@ -1,6 +1,6 @@
 import type { AdminBoxScore, BoxScoreUpdate, LeaderMetric, LeaderScope, PublicBoxScore, StatLeadersResponse } from './boxScores'
 import type { ScoreMutationPayload } from './scoreQueue'
-import { noteSource, olderWorkerAnswers } from './savedCopy'
+import { connectionBreaks, noteSource, olderWorkerAnswers } from './savedCopy'
 import type { SiteMode, SiteModeAdmin, SiteModePreview, SiteModeSettings } from './siteMode'
 import type { AccessDirectory, GrantScope, GrantSelection } from './access'
 import type {
@@ -124,15 +124,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const reading = path.startsWith('/public/') && !options.method && typeof AbortController !== 'undefined'
   const waiting = reading ? new AbortController() : null
   const timer = waiting ? setTimeout(() => waiting.abort(), PUBLIC_READ_TIMEOUT_MS) : undefined
-  const olderWorker = reading && olderWorkerAnswers()
+  const source = { olderWorker: reading && olderWorkerAnswers(), asked: connectionBreaks() }
   try {
-    return await read<T>(path, await fetch(`${API_BASE_URL}${path}`, { ...options, headers, ...(waiting && { signal: waiting.signal }) }), olderWorker)
+    return await read<T>(path, await fetch(`${API_BASE_URL}${path}`, { ...options, headers, ...(waiting && { signal: waiting.signal }) }), source)
   } finally {
     clearTimeout(timer)
   }
 }
 
-async function read<T>(path: string, response: Response, olderWorker: boolean): Promise<T> {
+async function read<T>(path: string, response: Response, source: { olderWorker: boolean; asked: number }): Promise<T> {
   if (response.status === 204) return undefined as T
 
   const text = await response.text()
@@ -142,7 +142,7 @@ async function read<T>(path: string, response: Response, olderWorker: boolean): 
     throw new ApiError(apiErrorMessage(payload, response.statusText || 'Request failed'), response.status, payload)
   }
 
-  noteSource(payload, path, response, olderWorker)
+  noteSource(payload, path, response, source)
   return payload as T
 }
 

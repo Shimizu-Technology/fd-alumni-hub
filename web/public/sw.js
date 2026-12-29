@@ -8,6 +8,8 @@ const CORE_STATIC_ASSETS = [OFFLINE_URL, '/manifest.json', '/favicon.svg', '/ico
 const NETWORK_TIMEOUT_MS = 5000;
 // A slow answer is still worth having: it refreshes the saved copy, or is the answer when nothing is saved.
 const API_TIMEOUT_MS = 20000;
+// Installing happens behind the page, so a slow phone gets time to finish.
+const INSTALL_TIMEOUT_MS = 30000;
 const SAVED_COPY_HEADER = 'X-FD-Saved-Copy';
 const MAX_API_ENTRIES = 30;
 
@@ -76,7 +78,7 @@ async function pruneOldShellAssets(cache, activeAssetPaths) {
 }
 
 async function cacheShellWithAssets(cache, htmlResponse, options = {}) {
-  const { forcePrune = false } = options;
+  const { forcePrune = false, timeoutMs = NETWORK_TIMEOUT_MS } = options;
   const html = await htmlResponse.clone().text();
   let previousHtml = null;
   try {
@@ -94,19 +96,21 @@ async function cacheShellWithAssets(cache, htmlResponse, options = {}) {
       try {
         const existing = await cache.match(assetPath);
         if (existing) return;
-        const assetResponse = await fetchWithTimeout(assetPath, NETWORK_TIMEOUT_MS);
+        const assetResponse = await fetchWithTimeout(assetPath, timeoutMs);
         if (assetResponse && assetResponse.ok && assetResponse.type !== 'opaque') {
           await cache.put(assetPath, assetResponse.clone());
         }
       } catch {
-        // Leave missing assets uncached; offline navigation verifies completeness before serving '/'.
+        // Checked below: the saved page only changes once everything it needs is here.
       }
     })
   );
+  if (!assetPaths.length || !(await hasCompleteShell(cache, htmlResponse))) return false;
   await cache.put('/', htmlResponse.clone());
   if (forcePrune || htmlChanged) {
     await pruneOldShellAssets(cache, assetPaths);
   }
+  return true;
 }
 
 async function hasCompleteShell(cache, shellResponse) {
@@ -163,17 +167,16 @@ async function answerPublicApi(event, request) {
   });
 }
 
+// A release takes over only once its page and every file that page asks for are saved. Otherwise the install
+// fails, the worker already running keeps its files, and the browser tries again on a later visit.
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL_CACHE);
-    try {
-      const shellResponse = await fetchWithTimeout('/', NETWORK_TIMEOUT_MS);
-      if (shellResponse && shellResponse.ok && shellResponse.type !== 'opaque') {
-        await cacheShellWithAssets(cache, shellResponse, { forcePrune: true });
-      }
-    } catch {
-      // Fall through so static offline fallback assets are still cached when possible.
-    }
+    await cache.add(OFFLINE_URL);
+    const shellResponse = await fetchWithTimeout('/', INSTALL_TIMEOUT_MS);
+    const saved = shellResponse.ok && shellResponse.type !== 'opaque'
+      && await cacheShellWithAssets(cache, shellResponse, { forcePrune: true, timeoutMs: INSTALL_TIMEOUT_MS });
+    if (!saved) throw new Error('This release did not finish downloading');
     await Promise.all(CORE_STATIC_ASSETS.map((asset) => cache.add(asset).catch(() => undefined)));
     await self.skipWaiting();
   })());

@@ -125,9 +125,12 @@ it('keeps a third-place game that shares its night with the final', () => {
   expect(kept([final, game('8', { ...open, bracketRound: 'final' })])).toEqual(['9'])
 })
 
-it('shows the table during play, and how much of it is in', async () => {
+it.each([
+  ['before anyone has won', []],
+  ['with one division’s champion already crowned', [{ ...staticChampionRecords()[0], id: '901', year: 2090, bracket: 'maroon' as const, primary: true, championLabel: 'Class of 2013', championKey: '13', championComponents: ['13'], score: '61-49' }]],
+])('shows the table during play %s, and how much of it is in', async (_, championRecords) => {
   const season = { ...tournament, status: 'live' as const }
-  vi.spyOn(api, 'publicChampions').mockResolvedValue({ championRecords: [], titleCounts: [], entryTitleCounts: [] })
+  vi.spyOn(api, 'publicChampions').mockResolvedValue({ championRecords, titleCounts: [], entryTitleCounts: [] })
   vi.spyOn(api, 'publicSchedule').mockResolvedValue({ tournament: season, games: [game('1', { status: 'final' }), game('2', { status: 'scheduled', homeScore: null, awayScore: null, startTime: '2090-07-09T19:00:00+10:00' })] } as never)
   vi.spyOn(api, 'publicStandings').mockResolvedValue({ tournament: season, scoreCoverage: { scoredGames: 1, totalGames: 2, percent: 50, scoredPoolGames: 1, totalPoolGames: 2 }, divisions: ['Maroon'],
     standings: [{ id: 's1', team: team('h1', 'Class 2017'), wins: 1, losses: 0, pointDifferential: 2, rank: 1 }] } as never)
@@ -158,7 +161,7 @@ it('shows a class its story even when it has no games on file', async () => {
   expect(await screen.findByText(/No scores are on file for the Class of 1966 yet/)).toBeInTheDocument()
 })
 
-it.each([['MMX', '10', 'Class of 2010'], ['AD7', '87', 'Class of 1987'], ['430-5', '90/93/94/95', 'Class of 1990/93/94/95']])('opens a saved link to %s as its class', async (link, classKey, name) => {
+it.each([['MMX', '10', 'Class of 2010'], ['AD7', '87', 'Class of 1987']])('opens a saved link to %s as its class', async (link, classKey, name) => {
   vi.spyOn(api, 'publicChampions').mockResolvedValue({ championRecords: [], titleCounts: [], entryTitleCounts: [] })
   openClass(`/classes/${link}`, { classProfile: { classKey } })
   expect(screen.queryByText('Class not found')).toBeNull()
@@ -171,8 +174,34 @@ it('only says a class isn’t there when the server says so', async () => {
   openClass('/classes/nobody', new ApiError('Class archive not found', 404, {}))
   expect(await screen.findByRole('heading', { name: 'Class not found' })).toBeInTheDocument()
   cleanup()
-  openClass('/classes/MMX', new ApiError('Down', 503, {}))
+  openClass('/classes/somebody', new ApiError('Down', 503, {}))
   expect(await screen.findByRole('heading', { name: 'This class didn’t load' })).toBeInTheDocument()
+})
+
+it('asks for 430-5 by its classes, because the server reads the name as two numbers', async () => {
+  vi.spyOn(api, 'publicChampions').mockResolvedValue({ championRecords: [], titleCounts: [], entryTitleCounts: [] })
+  vi.spyOn(api, 'publicArticles').mockResolvedValue({ tournament: null, articles: [
+    { id: '1', title: '430-5, 06 PICK UP WEEKEND PLAYOFF WINS', source: 'Guam Sports Network', url: 'https://example.com/430', excerpt: null, imageUrl: null, publishedAt: '2018-07-16T10:00:00+10:00', tournamentYear: 2018 },
+  ] } as never)
+  openClass('/classes/430-5', { classProfile: { classKey: '90/93/94/95' } })
+  expect(await screen.findByRole('heading', { name: 'Class of 1990/93/94/95', level: 1 })).toBeInTheDocument()
+  expect(vi.mocked(api.publicClass).mock.calls).toEqual([['90-93-94-95']])
+  expect(await screen.findByText(/Pick up weekend playoff wins/i)).toBeInTheDocument()
+})
+
+it('says which part of a class page didn’t load, and tries only that again', async () => {
+  const down = new ApiError('Down', 503, {})
+  const champions = vi.spyOn(api, 'publicChampions').mockRejectedValue(down)
+  const stories = vi.spyOn(api, 'publicArticles').mockRejectedValue(down)
+  openClass('/classes/66', { classProfile: { classKey: '66' } })
+  expect(await screen.findByText('Championship results and stories for this class didn’t load.')).toBeInTheDocument()
+  expect(screen.queryByText(/No scores are on file/)).toBeNull()
+
+  champions.mockResolvedValue({ championRecords: [], titleCounts: [], entryTitleCounts: [] })
+  stories.mockResolvedValue({ tournament: null, articles: [] } as never)
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: /try again/i })) })
+  expect(screen.queryByText(/didn’t load/)).toBeNull()
+  expect([champions, stories, vi.mocked(api.publicClass)].map((read) => read.mock.calls.length)).toEqual([2, 2, 1])
 })
 
 it('credits a class with a final it lost this year', async () => {

@@ -1,8 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useBackendAvailabilityContext } from '../hooks/useBackendAvailability'
 import { api } from '../lib/api'
-import { isCurrent } from '../lib/savedCopy'
+import { connectionBreaks, isCurrent, watchConnection } from '../lib/savedCopy'
 import { offlineSiteMode, type SiteMode } from '../lib/siteMode'
 import type { TournamentAlert } from '../lib/types'
 
@@ -26,7 +26,11 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const { status } = useBackendAvailabilityContext()
   const [resolved, setResolved] = useState<SiteMode | null>(null)
-  const [stale, setStale] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [accepted, setAccepted] = useState<Payload | null>(null)
+  const [acceptedAt, setAcceptedAt] = useState(0)
+  const breaks = useSyncExternalStore(watchConnection, connectionBreaks, connectionBreaks)
+  const stale = failed || Boolean(accepted && (acceptedAt !== breaks || !isCurrent(accepted)))
   const staleRef = useRef(stale)
   staleRef.current = stale
   const [settled, setSettled] = useState(false)
@@ -34,7 +38,9 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
   const [homeAlertsInline, setHomeAlertsInline] = useState(false)
   const acceptSiteMode = useCallback((payload: Payload) => {
     const { siteMode, alerts } = payload
-    setStale(!isCurrent(payload))
+    setFailed(false)
+    setAccepted(payload)
+    setAcceptedAt(connectionBreaks())
     if (siteMode) setResolved(siteMode)
     if (alerts) setAlerts(alerts)
     setSettled(true)
@@ -46,7 +52,7 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!backendUnavailable) return
     setSettled(true)
-    setStale(true)
+    setFailed(true)
   }, [backendUnavailable])
 
   useEffect(() => {
@@ -80,17 +86,23 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState === 'hidden') return
       api.publicSiteMode().then((payload) => {
         if (active) acceptSiteMode(payload)
-      }).catch(() => { if (active) setStale(true) })
+      }).catch(() => { if (active) setFailed(true) })
     }
+    // Every page load fires pageshow too. Only a page the phone had put away needs a new answer.
+    const reopened = (event: PageTransitionEvent) => { if (event.persisted) refresh() }
     if (staleRef.current) refresh()
     const interval = window.setInterval(refresh, 45_000)
     const workers = navigator.serviceWorker?.controller ? navigator.serviceWorker : null
     document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('online', refresh)
+    window.addEventListener('pageshow', reopened)
     workers?.addEventListener?.('controllerchange', refresh)
     return () => {
       active = false
       window.clearInterval(interval)
       document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('pageshow', reopened)
       workers?.removeEventListener?.('controllerchange', refresh)
     }
   }, [acceptSiteMode, status])

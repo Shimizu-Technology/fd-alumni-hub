@@ -1,4 +1,5 @@
 import { formatGuamTime } from './datetime'
+import { fundraiserOver } from './season'
 import type { HafapassTicketState, PublicCampaignEvent } from './types'
 
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2, minimumFractionDigits: 0 })
@@ -46,7 +47,7 @@ export function fundraiserStatus(event: PublicCampaignEvent, current = true): { 
   const label = completed ? 'Completed'
     : cancelled ? 'Cancelled'
     : event.status === 'sold_out' || ticketState === 'sold_out' ? 'Sold out'
-    : ticketState === 'on_sale' ? 'Tickets on sale'
+    : ticketState === 'on_sale' && !fundraiserOver(event) ? 'Tickets on sale'
     : 'Upcoming'
   const tone: FundraiserStatusTone = completed ? 'completed' : cancelled ? 'cancelled' : label === 'Tickets on sale' ? 'live' : 'upcoming'
   const price = !completed && !cancelled && current && hp && !hp.stale ? formatTicketPrice(hp.minAllInPriceCents) : null

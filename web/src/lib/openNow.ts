@@ -41,6 +41,8 @@ type Sale = {
   listed: boolean
   state: HafapassTicketState | null
   stale: boolean
+  /** The address is HåfaPass's, not the organizers' own page. */
+  provider: boolean
   status: CampaignEventStatus
   kind?: CampaignEventKind
   ctaLabel?: string | null
@@ -48,45 +50,56 @@ type Sale = {
   over: boolean
 }
 
+const passed = (moment?: string | null) => Date.parse(moment || '') <= Date.now()
+
+/** A listing past its end, or past its night when it gives no end. A pass starts on the first night and covers the rest. */
+export function listingOver(listing: Pick<HafapassEventSummary, 'startsAt' | 'endsAt' | 'isPass'>) {
+  return passed(listing.endsAt) || (!listing.isPass && fundraiserOver({ status: 'open', startsAt: listing.startsAt, endsAt: listing.endsAt, dateLabel: null }))
+}
+
 export type SaleLink = { href: string; label: string; buy: boolean }
 
 /**
  * The one rule for every ticket button. "Buy" needs a fresh HåfaPass listing
- * that is on sale, or an event organizers opened with their own link. Any other
- * link says what it is: a page to look at.
+ * that is on sale, or an event organizers opened with their own link. Once an
+ * event is matched to HåfaPass, that listing has the last word, even with no
+ * address of its own. Any other link says what it is: a page to look at.
  */
 function saleLink(sale: Sale, open: boolean): SaleLink | null {
   if (!sale.url || sale.status === 'completed' || sale.status === 'cancelled' || sale.state === 'cancelled') return null
-  const selling = sale.listed ? !sale.stale && sale.state === 'on_sale' && sale.status !== 'sold_out' : sale.status === 'open'
+  const selling = sale.listed ? sale.provider && !sale.stale && sale.state === 'on_sale' && sale.status !== 'sold_out' : sale.status === 'open'
   const buy = open && !sale.over && selling
   if (buy) return { href: sale.url, buy, label: sale.ctaLabel || (sale.isPass ? 'Get a pass' : sale.kind === 'golf' && !sale.listed ? 'Register for golf' : 'Buy tickets') }
-  return { href: sale.url, buy, label: sale.listed ? 'View on HåfaPass' : sale.kind === 'golf' ? 'Golf tournament site' : 'Visit the event website' }
+  return { href: sale.url, buy, label: sale.provider ? 'View on HåfaPass' : sale.kind === 'golf' ? 'Golf tournament site' : 'Visit the event website' }
 }
 
 const onHafapass = (url: string | null) => Boolean(url && /(^|\.)hafapass\./i.test(new URL(url).hostname))
 
 export function eventSale(event: PublicCampaignEvent, open: boolean) {
   const { hafapass } = event
-  const url = safeHttpsHref(hafapass?.buyUrl) || safeHttpsHref(event.externalUrl)
-  const listed = Boolean(hafapass?.buyUrl) || onHafapass(url)
+  const listing = safeHttpsHref(hafapass?.buyUrl)
+  const url = listing || safeHttpsHref(event.externalUrl)
+  const provider = Boolean(listing) || onHafapass(url)
   return saleLink({
-    url, listed, state: hafapass?.ticketState ?? null, stale: Boolean(hafapass?.stale),
-    status: event.status, kind: event.kind, ctaLabel: event.ctaLabel, over: fundraiserOver(event),
+    url, provider, listed: Boolean(hafapass) || provider, state: hafapass?.ticketState ?? null, stale: Boolean(hafapass?.stale),
+    status: event.status, kind: event.kind, ctaLabel: event.ctaLabel, over: fundraiserOver(event) || passed(hafapass?.endsAt),
   }, open)
 }
 
 export function ticketItemSale(item: PublicTicketFundraiserItem, open: boolean, fallbackHref: string | null = null) {
   const linked = Boolean(item.ticketState) || item.stale
   const url = safeHttpsHref(item.buyUrl) || (linked ? fallbackHref : null)
+  // Without a listing address the API sends the organizers' own link, so the address says whose page it is.
+  const provider = Boolean(url) && (url === fallbackHref || onHafapass(url))
   return saleLink({
-    url, listed: linked || onHafapass(url), state: item.ticketState, stale: item.stale,
+    url, provider, listed: linked || provider, state: item.ticketState, stale: item.stale,
     status: item.status, kind: item.kind, ctaLabel: item.ctaLabel, over: fundraiserOver(item),
   }, open)
 }
 
 export function listingSale(listing: HafapassEventSummary, { open, stale, fallbackHref = null }: { open: boolean; stale: boolean; fallbackHref?: string | null }) {
   return saleLink({
-    url: safeHttpsHref(listing.buyUrl) || fallbackHref, listed: true, state: listing.ticketState, stale,
-    status: 'open', isPass: listing.isPass, over: false,
+    url: safeHttpsHref(listing.buyUrl) || fallbackHref, provider: true, listed: true, state: listing.ticketState, stale,
+    status: 'open', isPass: listing.isPass, over: listingOver(listing),
   }, open)
 }

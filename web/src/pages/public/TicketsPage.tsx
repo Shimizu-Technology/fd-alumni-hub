@@ -2,14 +2,15 @@ import { useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { eventKindLabel, eventTitle, formatTicketPrice, ticketStateLabel } from '../../lib/fundraisers'
 import { Band, Loading, More, Out, PageTop, StaleNote, Trouble } from '../../components/public/kit'
+import { JustClosed, PayButton } from '../../components/public/PayButton'
 import { NotYet } from '../../components/public/NotYet'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { formatGuamDateTime } from '../../lib/datetime'
-import { readIsCurrent, readIsStale, useAsync, useRefresh } from '../../lib/hooks'
+import { readIsCurrent, readIsStale, useAskAgain, useAsync, useRefresh } from '../../lib/hooks'
 import { listingSale, ownTournament, ticketItemSale } from '../../lib/openNow'
 import { fundraiserOver, tournamentPhase } from '../../lib/season'
-import type { PublicTicketFundraiserItem, TicketsDoorInfo } from '../../lib/types'
+import type { PublicTicketFundraiserItem, PublicTicketsResponse, TicketsDoorInfo } from '../../lib/types'
 import { hafapassUrl } from '../../lib/site'
 import { safeHttpsHref } from '../../lib/urls'
 import { TicketRows } from './HostYearPage'
@@ -26,6 +27,8 @@ const MAX_COLD_SNAPSHOT_RETRIES = 2
 const COLD_SNAPSHOT_RETRY_DELAY_MS = 2_500
 const isClosed = (item: PublicTicketFundraiserItem) => item.status === 'completed' || item.status === 'cancelled'
 
+const tournamentListings = (data: PublicTicketsResponse | null) => [...(data?.passes || []), ...(data?.gameNights || []), ...(data?.otherEvents || [])]
+
 export function TicketsPage() {
   const { siteMode } = useSiteMode()
   const [searchParams] = useSearchParams()
@@ -40,11 +43,14 @@ export function TicketsPage() {
   )
   const { data: rawData, loading, error, reload } = page
   useRefresh(page)
+  const { check, closed } = useAskAgain(page, ({ payload }) => payload)
   const data = rawData?.queryKey === queryKey ? rawData.payload : null
   // The tickets API already leaves out archived host years. This read has to be fresh, and the host's own tournament not over.
-  const host = siteMode.hostCampaign?.slug === data?.campaign?.slug ? siteMode.hostCampaign?.hostClass : null
-  const hostedYear = campaignSlug || year ? data?.tournament : ownTournament(data?.tournament, host)
-  const selling = readIsCurrent(page, data) && tournamentPhase(hostedYear) !== 'after'
+  const seasonOpen = (payload: PublicTicketsResponse | null) => {
+    const host = siteMode.hostCampaign?.slug === payload?.campaign?.slug ? siteMode.hostCampaign?.hostClass : null
+    return tournamentPhase(campaignSlug || year ? payload?.tournament : ownTournament(payload?.tournament, host)) !== 'after'
+  }
+  const selling = readIsCurrent(page, data) && seasonOpen(data)
   const allTickets = safeHttpsHref(data?.campaign?.allTicketsUrl)
   const { passes = [], gameNights = [], otherEvents = [], fundraiserEvents = [] } = data || {}
   const upcoming = fundraiserEvents.filter((item) => !isClosed(item) && !fundraiserOver(item))
@@ -54,7 +60,21 @@ export function TicketsPage() {
   const fundraisers = hasTournamentListings ? upcoming.filter((item) => safeHttpsHref(item.buyUrl) || item.ticketState) : upcoming.slice(0, 3)
   const listingsAvailable = Boolean(data?.hafapass?.available)
   const stale = Boolean(data?.hafapass?.stale)
-  const onSale = [...passes, ...gameNights, ...otherEvents].some((event) => listingSale(event, { open: selling, stale: event.stale ?? stale })?.buy)
+  const onSale = tournamentListings(data).some((event) => listingSale(event, { open: selling, stale: event.stale ?? stale })?.buy)
+  const recheck = (find: (fresh: PublicTicketsResponse, open: boolean) => string | null | undefined) => check(({ payload }) => find(payload, seasonOpen(payload)))
+  const buyListing = (id: string) => recheck((fresh, open) => {
+    const listing = tournamentListings(fresh).find((event) => event.id === id)
+    const sale = listing && listingSale(listing, { open, stale: listing.stale ?? Boolean(fresh.hafapass?.stale), fallbackHref: safeHttpsHref(fresh.campaign?.allTicketsUrl) })
+    return sale?.buy ? sale.href : null
+  })
+  const buyFundraiser = (id: string) => recheck((fresh, open) => {
+    const item = fresh.fundraiserEvents?.find((event) => event.id === id)
+    const sale = item && ticketItemSale(item, open, safeHttpsHref(fresh.campaign?.allTicketsUrl))
+    return sale?.buy ? sale.href : null
+  })
+  const seeAll = () => recheck((fresh, open) => (
+    tournamentListings(fresh).some((event) => listingSale(event, { open, stale: event.stale ?? Boolean(fresh.hafapass?.stale) })?.buy) ? safeHttpsHref(fresh.campaign?.allTicketsUrl) : null
+  ))
   // Door rules make no sense until there is a ticket to bring.
   const showDoors = hasTournamentListings || (!data && siteMode.sections.tickets)
   const doorInfo = data?.doorInfo || FALLBACK_DOOR_INFO
@@ -79,8 +99,10 @@ export function TicketsPage() {
       <PageTop
         title={data?.tournament ? `${data.tournament.year} tickets` : 'Tickets'}
         lead={hasTournamentListings ? 'Passes and nightly tickets are sold on HåfaPass.' : undefined}
-        actions={hasTournamentListings && allTickets && <Out className={onSale ? 'fd-btn' : 'fd-link'} href={allTickets}>{onSale ? 'All tickets on HåfaPass' : 'View on HåfaPass'}</Out>}
-      />
+        actions={hasTournamentListings && allTickets && (onSale ? <PayButton check={seeAll}>All tickets on HåfaPass</PayButton> : <Out href={allTickets}>View on HåfaPass</Out>)}
+      >
+        <JustClosed show={closed} />
+      </PageTop>
       {loading && !data ? <Loading label="Loading tickets" />
         : error && !data ? <Band tone="wall"><Trouble title="Tickets didn’t load" onRetry={reload} action={<Out href={hafapassUrl}>Open HåfaPass</Out>}>{showDoors ? 'The door info below still applies.' : 'Check HåfaPass for tickets.'}</Trouble></Band>
         : (
@@ -92,12 +114,12 @@ export function TicketsPage() {
                 {recap ? 'Tickets for the next one will be listed here.' : 'Passes and nightly tickets are sold on HåfaPass. They’ll be listed here too.'}
               </NotYet>
             )}
-            {passes.length > 0 && <Band tone="wall" title="Passes"><TicketRows events={passes} stale={stale} open={selling} fallbackHref={allTickets} /></Band>}
-            {gameNights.length > 0 && <Band tone="wall" title="One night"><TicketRows events={gameNights} stale={stale} open={selling} fallbackHref={allTickets} /></Band>}
-            {otherEvents.length > 0 && <Band tone="wall" title="Other tournament events"><TicketRows events={otherEvents} stale={stale} open={selling} fallbackHref={allTickets} /></Band>}
+            {passes.length > 0 && <Band tone="wall" title="Passes"><TicketRows events={passes} check={buyListing} stale={stale} open={selling} fallbackHref={allTickets} /></Band>}
+            {gameNights.length > 0 && <Band tone="wall" title="One night"><TicketRows events={gameNights} check={buyListing} stale={stale} open={selling} fallbackHref={allTickets} /></Band>}
+            {otherEvents.length > 0 && <Band tone="wall" title="Other tournament events"><TicketRows events={otherEvents} check={buyListing} stale={stale} open={selling} fallbackHref={allTickets} /></Band>}
             {fundraisers.length > 0 && (
               <Band tone="floor" title={hasTournamentListings ? 'Fundraisers' : 'Next fundraisers'} action={data?.campaign && <More to={`/host-year/${data.campaign.slug}`}>Every fundraiser</More>}>
-                <ul className="ticket-rows">{fundraisers.map((item) => <FundraiserTicket key={item.id} item={item} open={selling} fallbackHref={allTickets} />)}</ul>
+                <ul className="ticket-rows">{fundraisers.map((item) => <FundraiserTicket key={item.id} item={item} check={() => buyFundraiser(item.id)} open={selling} fallbackHref={allTickets} />)}</ul>
               </Band>
             )}
           </>
@@ -121,10 +143,11 @@ function plainDate(label?: string | null) {
   return /\b(tba|tbd|target)\b/i.test(label) ? `${when}, final date to be announced` : label
 }
 
-function FundraiserTicket({ item, open, fallbackHref }: { item: PublicTicketFundraiserItem; open: boolean; fallbackHref: string | null }) {
+function FundraiserTicket({ item, check, open, fallbackHref }: { check: () => Promise<string | null>; item: PublicTicketFundraiserItem; open: boolean; fallbackHref: string | null }) {
   const cancelled = item.ticketState === 'cancelled'
   const sale = ticketItemSale(item, open, fallbackHref)
-  const state = !item.stale || cancelled ? item.ticketState : null
+  const fresh = !item.stale || cancelled ? item.ticketState : null
+  const state = fresh === 'on_sale' && fundraiserOver(item) ? 'sales_ended' : fresh
   const price = item.stale || cancelled ? null : formatTicketPrice(item.minAllInPriceCents)
   const { name, partner } = eventTitle(item.title)
   return (
@@ -138,7 +161,7 @@ function FundraiserTicket({ item, open, fallbackHref }: { item: PublicTicketFund
       <div className="ticket-buy">
         {price && <strong>{price}</strong>}
         {item.status === 'sold_out' ? <span className="ticket-state">Sold out</span> : state && state !== 'on_sale' && <span className="ticket-state">{ticketStateLabel(state)}</span>}
-        {sale && <Out className={sale.buy ? 'fd-btn' : 'fd-link'} href={sale.href}>{sale.label}</Out>}
+        {sale && (sale.buy ? <PayButton check={check}>{sale.label}</PayButton> : <Out href={sale.href}>{sale.label}</Out>)}
       </div>
     </li>
   )
