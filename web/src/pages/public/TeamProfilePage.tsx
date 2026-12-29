@@ -81,7 +81,7 @@ export function TeamProfilePage() {
   )
 }
 
-/** The standings leave some pool games out, so the record only shows when it agrees with the games listed below it. */
+/** The server does the counting. The record only shows when it agrees with the games listed below it. */
 function poolRecord(teamId: string, games: Game[], standing?: { wins: number; losses: number } | null) {
   if (!standing || standing.wins + standing.losses === 0) return null
   const pool = games.filter((game) => game.phase === 'pool').map((game) => ({ game, view: gameView(game) }))

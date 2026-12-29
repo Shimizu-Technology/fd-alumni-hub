@@ -9,6 +9,9 @@ import { gameView, isPlaceholderTeam, teamName } from '../../lib/gameView'
 import { useAsync } from '../../lib/hooks'
 import type { BracketDivisionGroup, Game } from '../../lib/types'
 
+/** Standings don't decide who plays whom, so nothing here points at them. */
+const boardSetsIt = 'The tournament board sets the bracket. Matchups go up once pool play is done.'
+
 export function BracketPage() {
   const { siteMode, siteModeResolved } = useSiteMode()
   const [search] = useSearchParams()
@@ -28,7 +31,7 @@ export function BracketPage() {
     <>
       <PageTop title={data?.tournament ? `${data.tournament.year} playoffs` : 'Playoff bracket'} lead={offSeason || !divisions.length ? undefined : decided ? 'The titles are settled.' : 'Lose and you’re out. Winners move on as scores go final.'} />
       {offSeason ? (
-        <NotYet title="No bracket yet" photo="bracket">Playoff matchups go up once pool play is done.</NotYet>
+        <NotYet title="No bracket yet" photo="bracket">{boardSetsIt}</NotYet>
       ) : (
         <Band tone="wall" className="page-body">
           {error && data && <StaleNote onRetry={reload}>The bracket couldn’t refresh. This is the last one we loaded.</StaleNote>}
@@ -37,7 +40,7 @@ export function BracketPage() {
           ) : loading && !data ? (
             <Loading label="Loading the bracket" />
           ) : !active ? (
-            <Empty title="No bracket yet" action={<More to="/standings">See the standings</More>}>Playoff matchups go up once pool play is done.</Empty>
+            <Empty title="No bracket yet" action={<More to="/schedule">See the schedule</More>}>{boardSetsIt}</Empty>
           ) : (
             <>
               {divisions.length > 1 && <Chips label="Division" value={active.division.id} onChange={setDivisionId} options={divisions.map(({ division }) => ({ value: division.id, label: division.name }))} />}

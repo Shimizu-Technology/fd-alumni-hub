@@ -139,6 +139,8 @@ describe('Off-season unpublished states', () => {
     renderInPublicLayout('/bracket', <BracketPage />)
 
     expect(await screen.findByRole('heading', { name: 'No bracket yet' })).toBeInTheDocument()
+    expect(screen.getByText(/The tournament board sets the bracket\./)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /standings/i })).toBeNull()
     expect(screen.getByRole('link', { name: 'Look back at 2026' })).toHaveAttribute('href', '/history/2026')
     expect(screen.queryByRole('link', { name: /Full schedule/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Standings/i })).not.toBeInTheDocument()
