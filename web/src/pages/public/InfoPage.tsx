@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { Band, More, Out, PageTop, StaleNote } from '../../components/public/kit'
 import { Photo } from '../../components/public/Photo'
-import { payCheck, usePayRefresh } from '../../components/public/PayLinks'
+import { payCheck, PayLinks, TicketLink, usePayRefresh } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { useAsync } from '../../lib/hooks'
@@ -41,7 +41,6 @@ export function InfoPage() {
   const ticketPath = /^\/(?!\/)[^\\\s]*$/.test(guide.ticketSourceUrl) ? guide.ticketSourceUrl : null
   // An address typed in by organizers. Until the server confirms it, our own tickets page is the way in.
   const typedIn = ticketPath ? null : safeHttpsHref(guide.ticketSourceUrl)
-  const externalTicket = payCheck(page, season).confirmed ? typedIn : null
   const scheduleOpen = siteMode.sections.schedule && !(siteMode.mode === 'fundraising' && !siteMode.schedulePublished)
   // The menu setting doesn't say what is on sale, so before the season this points at the page that knows.
   const ticketsOpen = siteMode.sections.tickets
@@ -52,8 +51,10 @@ export function InfoPage() {
     { title: 'In the gym', items: guide.conductHighlights },
   ].filter(({ items }) => items.length)
 
+  const ourTickets = <Link className="fd-link" to={(ticketsOpen && ticketPath) || '/tickets'}>Tournament tickets</Link>
+
   return (
-    <>
+    <PayLinks check={payCheck(page, season)}>
       <PageTop title="Before you come" lead={season ? `Venue, tickets and rules for ${season.tournament.year}.` : 'Venue, tickets and rules.'} />
       {error && <StaleNote onRetry={reload}>{season ? 'This page couldn’t refresh. You’re seeing the last copy.' : 'This year’s details didn’t load. Here is the general guide.'}</StaleNote>}
       <Band tone="wall">
@@ -64,7 +65,7 @@ export function InfoPage() {
             <div><dt>Tickets</dt><dd>{ticketsOpen ? guide.ticketSummary : !siteModeResolved ? `Ticket details didn’t load. Check ${guide.ticketSourceName} for the latest.` : siteMode.mode === 'tournament_recap' ? 'This tournament is over.' : `Passes and nightly tickets are sold on ${guide.ticketSourceName}. Our tickets page shows what’s listed now.`}
               <span className="fd-actions">
                 {!siteModeResolved && <Out href={hafapassUrl}>HåfaPass</Out>}
-                {ticketsOpen && externalTicket ? <Out href={externalTicket}>{guide.ticketSourceName}</Out> : <Link className="fd-link" to={(ticketsOpen && ticketPath) || '/tickets'}>Tournament tickets</Link>}
+                {ticketsOpen && typedIn ? <TicketLink href={typedIn} instead={ourTickets}>{guide.ticketSourceName}</TicketLink> : ourTickets}
                 {scheduleOpen && <More to="/schedule">Schedule</More>}
               </span>
             </dd></div>
@@ -79,6 +80,6 @@ export function InfoPage() {
           ))}
         </div>
       </Band>
-    </>
+    </PayLinks>
   )
 }

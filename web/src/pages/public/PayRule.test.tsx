@@ -300,3 +300,37 @@ it('a finished year keeps its scores when the phone comes back to no signal', as
   await signal('online')
   expect(screen.getByText('51')).toBeInTheDocument()
 })
+
+it('the table on a year in play keeps up with its games', async () => {
+  let scored = 1
+  const season = { ...tournament, startDate: '2020-07-01', status: 'live' }
+  const result = (id: string, done: boolean) => ({ ...game, id, startTime: '2026-07-03T19:00:00+10:00', status: done ? 'final' : 'live', homeScore: 50, awayScore: 40 })
+  vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+    const body = /schedule/.test(input) ? { ...schedule, tournament: season, games: [result('1', true), result('2', scored > 1)] }
+      : /standings/.test(input) ? { tournament: season, divisions: ['Maroon'], scoreCoverage: { scoredGames: scored, totalGames: 2, percent: 50, scoredPoolGames: scored, totalPoolGames: 2 }, standings: [{ id: 's', team: game.homeTeam, division: 'Maroon', wins: scored, losses: 0, pointDifferential: 10, rank: 1 }] }
+      : /champions/.test(input) ? { championRecords: [] } : {}
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }))
+  render(<MemoryRouter initialEntries={['/history/2090']}><Routes><Route path="/history/:year" element={<HistoryDetailPage />} /></Routes></MemoryRouter>)
+  expect(await screen.findByText('1 of 2 pool games are final.')).toBeInTheDocument()
+  scored = 2
+  await signal('offline')
+  await signal('online')
+  await waitFor(() => expect(screen.queryByText('1 of 2 pool games are final.')).toBeNull())
+  expect(screen.getByRole('heading', { name: 'Pool standings' })).toBeInTheDocument()
+})
+
+it('Info holds the place of its ticket link while it asks', async () => {
+  const siteMode = { ...offlineSiteMode, sections: { ...offlineSiteMode.sections, tickets: true } }
+  vi.spyOn(siteModeContext, 'useSiteMode').mockReturnValue({ siteMode, siteModeResolved: true } as never)
+  const [, path, body, page] = gamePages.find(([name]) => name === 'Info')!
+  let answer = (): Answer | Promise<Answer> => ({ body })
+  open(path, () => answer(), page)
+  await waitFor(() => expect(typedIn()).toBe(1))
+  await settle()
+  answer = () => new Promise(() => undefined)
+  await signal('offline')
+  await signal('online')
+  expect(document.querySelector('.is-blank')).toHaveTextContent('Old checkout')
+  expect(screen.queryByRole('link', { name: 'Tournament tickets' })).toBeNull()
+})

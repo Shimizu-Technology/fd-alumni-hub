@@ -96,6 +96,7 @@ describe('stories', () => {
   it('takes am or pm for a time only as a whole word after one', () => {
     for (const title of ['MMX among finalists', 'MMX amazes the gym']) expect(namesClass(story(title, 2013), '10', 2010)).toBe(true)
     expect(namesClass(story('AD7 amazes the gym', 2013), '87', 1987)).toBe(true)
+    expect(namesClass(story('Final: AD7:42, 1989:37', 2013), '87', 1987)).toBe(true)
   })
 
   it('does not take a tournament year, a date or a score for a class', () => {

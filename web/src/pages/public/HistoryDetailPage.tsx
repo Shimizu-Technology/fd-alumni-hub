@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FinalBoard } from '../../components/public/FinalBoard'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { VideoCards } from '../../components/public/Videos'
@@ -34,16 +34,23 @@ export function HistoryDetailPage() {
   const [allGamesYear, setAllGamesYear] = useState<number | null>(null)
   const { year = '' } = useParams()
   const numericYear = parseArchiveYear(year)
-  // The games are read on their own: a game still to come can have a ticket link, which needs a fresh answer.
-  const schedulePage = useAsync(async () => (numericYear ? { year: numericYear, payload: await api.publicSchedule({ year: numericYear }) } : null), [numericYear])
+  // The games are read apart from the rest: a game still to come can have a ticket link, which needs a fresh answer.
+  // The table comes with them, so the two always agree. If only the table fails, the last one stays.
+  const lastTable = useRef<{ year: number; table: Awaited<ReturnType<typeof api.publicStandings>> } | null>(null)
+  const schedulePage = useAsync(async () => {
+    if (!numericYear) return null
+    const [payload, table] = await Promise.all([api.publicSchedule({ year: numericYear }), api.publicStandings({ year: numericYear }).catch(() => null)])
+    if (table) lastTable.current = { year: numericYear, table }
+    return { year: numericYear, payload, table: lastTable.current?.year === numericYear ? lastTable.current.table : null, tableFailed: !table }
+  }, [numericYear])
+  const table = schedulePage.data?.year === numericYear ? schedulePage.data.table : null
   const schedule = schedulePage.data?.year === numericYear ? schedulePage.data.payload : null
   const gamesFailed = schedulePage.read?.ok === false
   usePayRefresh(schedulePage, offersTickets(schedule?.games || [], schedule?.tournament))
   const { data, error, reload } = useAsync(async () => {
     if (!numericYear) throw new Error('Choose a valid tournament year')
-    const [champions, standings, articles, media, sponsors] = await Promise.allSettled([
+    const [champions, articles, media, sponsors] = await Promise.allSettled([
       api.publicChampions({ year: numericYear }),
-      api.publicStandings({ year: numericYear }),
       api.publicArticles({ year: numericYear, limit: 200 }),
       api.publicMedia({ year: numericYear, limit: 200 }),
       api.publicSponsors({ year: numericYear }),
@@ -51,15 +58,12 @@ export function HistoryDetailPage() {
     return {
       year: numericYear,
       champions: value(champions)?.championRecords || staticChampionsForYear(numericYear),
-      standings: value(standings)?.standings || [],
-      coverage: value(standings)?.scoreCoverage || null,
       articles: value(articles)?.articles || [],
       media: value(media)?.mediaAssets || [],
       sponsors: value(sponsors)?.sponsors || [],
-      tournament: value(standings)?.tournament || value(articles)?.tournament || value(media)?.tournament || null,
+      tournament: value(articles)?.tournament || value(media)?.tournament || null,
       failed: [
         champions.status === 'rejected' && 'champions',
-        standings.status === 'rejected' && 'standings',
         articles.status === 'rejected' && 'stories',
         media.status === 'rejected' && 'photos',
       ].filter(Boolean) as string[],
@@ -85,9 +89,9 @@ export function HistoryDetailPage() {
   // The bundled record names the champion while the rest loads.
   const champions = archive?.champions || staticChampionsForYear(numericYear)
   const main = champions.find((record) => record.primary && record.status === 'completed') || champions.find((record) => record.status === 'completed') || champions[0]
-  const tournament = (archive && (schedule?.tournament || archive.tournament)) || null
+  const tournament = (archive && (schedule?.tournament || table?.tournament || archive.tournament)) || null
   const games = withoutFilledSlots((archive && schedule?.games) || [])
-  const failed = [gamesFailed && 'games', ...(archive?.failed || [])].filter(Boolean)
+  const failed = [gamesFailed && 'games', schedulePage.data?.tableFailed && 'standings', ...(archive?.failed || [])].filter(Boolean)
   const scored = games.filter(hasResult)
   const unscored = games.filter((game) => !hasResult(game))
   const showAll = allGamesYear === numericYear
@@ -103,11 +107,11 @@ export function HistoryDetailPage() {
   const wall = wallPhotos(uniquePhotos).filter((photo) => photo !== cover || uniquePhotos.length === 1)
   // During play the table is as good as the scores so far, and says how many that is. Once the year is
   // finished, one built from some of the scores contradicts the games above it, so only a complete one shows.
-  const { scoredPoolGames: scoredPool = 0, totalPoolGames: totalPool } = archive?.coverage || {}
+  const { scoredPoolGames: scoredPool = 0, totalPoolGames: totalPool } = (archive && table?.scoreCoverage) || {}
   const finished = over || phase === 'after'
   const poolGames = games.filter((game) => game.phase === 'pool')
   const complete = poolGames.length > 0 && scoredPool === poolGames.length && poolGames.every(hasResult)
-  const played = (finished ? complete : scoredPool > 0) ? archive?.standings || [] : []
+  const played = (finished ? complete : scoredPool > 0) ? (archive && table?.standings) || [] : []
   const stories = pressStories(archive?.articles)
   const videos = (archive?.media || []).filter((asset) => asset.mediaType === 'video')
   const empty = archive && !failed.length && main?.status !== 'cancelled' && !games.length && !archive.articles.length && !archive.media.length

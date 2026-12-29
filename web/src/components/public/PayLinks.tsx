@@ -53,9 +53,9 @@ export function SaleButton({ sale, className = sale.buy ? 'fd-btn' : 'fd-link' }
   return <Out className={className === 'fd-btn' ? 'fd-btn fd-btn--line' : className} href={sale.href}>View on HåfaPass</Out>
 }
 
-/** Where to get into a game. Its line stays empty while the server is asked, so a list of games doesn't move. */
-export function TicketLink({ href, children }: { href: string; children: ReactNode }) {
+/** Where to get into a game. Its line stays empty while the server is asked, so a list of games doesn't move. `instead` is for a copy too old to ask from. */
+export function TicketLink({ href, children, instead = null }: { href: string; children: ReactNode; instead?: ReactNode }) {
   const { current, confirmed } = usePayCheck()
   if (confirmed) return <Out href={href}>{children}</Out>
-  return current ? <span className="fd-link is-blank" aria-hidden="true">{children} <IconExternal size={16} /></span> : null
+  return current ? <span className="fd-link is-blank" aria-hidden="true">{children} <IconExternal size={16} /></span> : instead
 }
