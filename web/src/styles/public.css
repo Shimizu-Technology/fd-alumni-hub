@@ -152,6 +152,7 @@ body:has(.site-shell) { background: #fff; }
 .class-banner-arc { letter-spacing: .06em; }
 .class-finder-facts .fd-h3 { font-size: clamp(1.875rem, 4vw, 2.5rem); }
 .site-shell .legacy-headline { margin-top: .25rem; font: 700 1.5rem/1.15 var(--figures); color: var(--maroon); }
+.site-shell .legacy-breakdown { margin-top: .15rem; color: var(--ink-2); }
 .site-shell .legacy-host { margin-top: .25rem; font-weight: 700; color: var(--ink-2); }
 .legacy-facts { margin-block: 1rem 1.25rem !important; border-top: 1px solid var(--rule); }
 .legacy-facts li { display: grid; grid-template-columns: 3.5rem 1fr; gap: .5rem; padding: .6rem 0; border-bottom: 1px solid var(--rule); line-height: 1.4; }

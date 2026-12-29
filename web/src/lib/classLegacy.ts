@@ -11,8 +11,6 @@ export type ClassLegacy = {
   key: string
   /** Every completed title the class is credited with, newest first. */
   titles: TournamentChampion[]
-  /** Titles that decided the tournament (not a Gold or Platinum bracket). */
-  mainTitles: number
   /** Finals the class lost, newest first. */
   finals: TournamentChampion[]
   titleYears: number[]
@@ -44,7 +42,6 @@ export function classLegacy(year: number, records: TournamentChampion[]): ClassL
     year,
     key,
     titles,
-    mainTitles: titles.filter((record) => record.primary).length,
     finals: completed.filter((record) => keyParts(record.runnerUpKey).includes(key)),
     titleYears: [...new Set(titles.map((record) => record.year))],
   }
@@ -53,20 +50,72 @@ export function classLegacy(year: number, records: TournamentChampion[]): ClassL
 /** The other classes on a shared title: "2016", or "2001 and 2003". */
 export function sharedWith(record: TournamentChampion, key: string) {
   const years = record.championComponents.filter((part) => part !== key).flatMap((part) => graduationYearForClassKey(part) ?? [])
-  return years.length ? years.join(' and ') : null
+  return years.length ? listed(years) : null
+}
+
+/**
+ * Do Gold and Platinum wins count toward a class's number of titles? This one
+ * line decides it for the banners, headlines, shared pictures and the leaders.
+ */
+const COUNT_DIVISION_TITLES = true
+
+export function countsAsTitle(record: Pick<TournamentChampion, 'primary'>) {
+  return COUNT_DIVISION_TITLES || record.primary
+}
+
+/** The titles behind a class's number. One that only won in Gold still gets credit for those. */
+function countedTitles(titles: TournamentChampion[]) {
+  const counted = titles.filter(countsAsTitle)
+  return counted.length ? counted : titles
+}
+
+/** "8-time", "3-time Gold" or "Gold": what goes in front of "champions". */
+function titleName(counted: TournamentChampion[]) {
+  const brackets = [...new Set(counted.map(bracketName))]
+  const name = counted.some((record) => record.primary) ? '' : brackets.length === 1 ? brackets[0] : 'division'
+  return [counted.length > 1 && `${counted.length}-time`, name].filter(Boolean).join(' ')
 }
 
 /** "8-time champions", "2024 champions with 2016", "2-time Gold champions", or null. */
-export function legacyHeadline({ mainTitles, titles, key }: ClassLegacy) {
-  if (mainTitles > 1) return `${mainTitles}-time champions`
-  const main = titles.find((record) => record.primary)
-  if (main) return [`${main.year} champions`, sharedWith(main, key)].filter(Boolean).join(' with ')
-  if (titles.length > 1) {
-    const brackets = [...new Set(titles.map(bracketName))]
-    return `${titles.length}-time ${brackets.length === 1 ? brackets[0] : 'division'} champions`
-  }
-  if (titles.length === 1) return `${bracketName(titles[0])} champions, ${titles[0].year}`
-  return null
+export function legacyHeadline({ titles, key }: ClassLegacy) {
+  const counted = countedTitles(titles)
+  if (!counted.length) return null
+  const [only] = counted
+  if (counted.length > 1) return `${titleName(counted)} champions`
+  if (!only.primary) return `${titleName(counted)} champions, ${only.year}`
+  return [`${only.year} champions`, sharedWith(only, key)].filter(Boolean).join(' with ')
+}
+
+/** "5 main titles, Gold 2018, Platinum 2026" for a class that has won in more than one division. */
+export function titleBreakdown({ titles }: ClassLegacy) {
+  const main = titles.filter((record) => record.primary).length
+  const side = titles.filter((record) => !record.primary)
+  if (!main || !side.length) return null
+  return [`${main} main ${main === 1 ? 'title' : 'titles'}`, ...sideYears(side)].join(', ')
+}
+
+function sideYears(side: TournamentChampion[]) {
+  return [...new Set(side.map(bracketName))].map((name) => ({ name, years: side.filter((record) => bracketName(record) === name).map((record) => record.year).sort((a, b) => a - b) }))
+    .sort((a, b) => a.years[0] - b.years[0])
+    .map(({ name, years }) => `${name} ${listed(years)}`)
+}
+
+/** "Gold began in 2018 and Platinum in 2026", from the first record of each. */
+export function divisionsBegan(records: TournamentChampion[]) {
+  const first = (['gold', 'platinum'] as const).flatMap((bracket) => {
+    const years = records.filter((record) => record.bracket === bracket && !record.primary).map((record) => record.year)
+    return years.length ? [{ name: bracketName({ bracket }), year: Math.min(...years) }] : []
+  })
+  return first.length ? `${first.map(({ name, year }, index) => `${name} ${index ? '' : 'began '}in ${year}`).join(' and ')}.` : null
+}
+
+export function titleRule() {
+  return `A shared title counts for each class on the team. ${COUNT_DIVISION_TITLES ? 'Gold and Platinum titles count too.' : 'Only the main title counts here, not Gold or Platinum.'}`
+}
+
+/** "2016", "2001 and 2003", "1999, 2001 and 2002". */
+function listed(items: number[]) {
+  return items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}` : items.join('')
 }
 
 export function bracketName(record: Pick<TournamentChampion, 'bracket'>) {
@@ -74,28 +123,25 @@ export function bracketName(record: Pick<TournamentChampion, 'bracket'>) {
 }
 
 /**
- * What the foot of a class banner says. Only main titles count toward "4-time";
- * shared titles name the other class, and other brackets get their own line.
+ * What the foot of a class banner says: how many titles, their years, who they
+ * were shared with, and which were Gold or Platinum.
  * A class with nothing on record hangs the school's name, not a blank.
  */
 export function bannerFoot({ titles, key }: ClassLegacy): { headline: string; years: number[][]; notes: string[] } {
-  const main = titles.filter((record) => record.primary)
-  const side = titles.filter((record) => !record.primary)
-  const counted = main.length ? main : side
+  const counted = countedTitles(titles)
   if (!counted.length) return { headline: 'Father Duenas', years: [], notes: ['Memorial School'] }
+  const side = titles.filter((record) => !record.primary)
   const years = [...new Set(counted.map((record) => record.year))].sort((a, b) => a - b)
-  const brackets = [...new Set(side.map((record) => bracketName(record)))]
-  const name = main.length ? '' : brackets.length === 1 ? `${brackets[0]} ` : 'Division '
   const shared = counted.filter((record) => record.championComponents.length > 1)
-  const partners = [...new Set(shared.flatMap((record) => record.championComponents.filter((part) => part !== key)))]
-    .flatMap((part) => graduationYearForClassKey(part) ?? []).sort((a, b) => a - b).join(' and ')
+  const partners = listed([...new Set(shared.flatMap((record) => record.championComponents.filter((part) => part !== key)))]
+    .flatMap((part) => graduationYearForClassKey(part) ?? []).sort((a, b) => a - b))
   const half = Math.ceil(years.length / 2)
   return {
-    headline: `${counted.length > 1 ? `${counted.length}-time ` : ''}${name}champions`.replace(/^\w/, (letter) => letter.toUpperCase()),
+    headline: `${titleName(counted)} champions`.trim().replace(/^\w/, (letter) => letter.toUpperCase()),
     years: years.length <= 4 ? [years] : [years.slice(0, half), years.slice(half)],
     notes: [
       partners && (shared.length === counted.length ? `with ${partners}` : `${shared.length} shared with ${partners}`),
-      main.length > 0 && side.length > 0 && side.map((record) => `${bracketName(record)} ${record.year}`).reverse().join(', '),
+      side.length > 0 && side.length < titles.length && sideYears(side).join(', '),
     ].filter((note): note is string => Boolean(note)),
   }
 }

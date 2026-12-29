@@ -113,7 +113,8 @@ export function ticketAction(event: PublicCampaignEvent) {
   const hafapass = event.hafapass
   const href = safeHttpsHref(hafapass?.buyUrl) || safeHttpsHref(event.externalUrl)
   if (!href) return null
-  const label = event.ctaLabel || (event.kind === 'golf' ? 'Register for golf'
+  // Until golf registration opens, the link is only a look at the golf site.
+  const label = event.kind === 'golf' && event.status !== 'open' && !hafapass?.buyUrl ? 'Golf tournament site' : event.ctaLabel || (event.kind === 'golf' ? 'Register for golf'
     : hafapass?.buyUrl ? (hafapass.ticketState === 'sold_out' || hafapass.ticketState === 'sales_ended' || hafapass.stale ? 'View on HåfaPass' : 'Buy tickets')
     : 'Visit the event website')
   return { href, label }

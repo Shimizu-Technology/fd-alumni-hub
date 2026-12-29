@@ -1,14 +1,14 @@
 import { useMemo } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ClassBanner } from '../../components/public/ClassBanner'
-import { LegacyFacts, ShareBanner } from '../../components/public/ClassFinder'
+import { LegacyFacts, LegacyHeadline, ShareBanner } from '../../components/public/ClassFinder'
 import { IconArrowRight } from '../../components/Icons'
 import { GameRow } from '../../components/public/Games'
 import { Band, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { StoryList } from '../../components/public/Stories'
 import { api } from '../../lib/api'
-import { classLegacy, legacyHeadline, mergeChampionRecords } from '../../lib/classLegacy'
+import { classLegacy, mergeChampionRecords } from '../../lib/classLegacy'
 import { graduationYearForClassKey } from '../../lib/classes'
 import { hasResult, isPlaceholderTeam, teamName } from '../../lib/gameView'
 import { classDisplayLabel, classKeyFromRoute } from '../../lib/history'
@@ -40,7 +40,6 @@ export function ClassProfilePage() {
   const legacies = years.map((year) => classLegacy(year, records))
   const single = legacies.length === 1 ? legacies[0] : null
   const name = classDisplayLabel(key)
-  const headline = single && legacyHeadline(single)
   const photos = [...new Map(parts.flatMap(classPhotos).filter((note) => parts.every((part) => note.classes?.includes(part))).map((note) => [note.url, note])).values()]
   const scored = (data?.games || []).filter(hasResult)
   const next = (data?.games || []).filter((game) => !hasResult(game) && Date.parse(game.startTime) > Date.now()).sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))
@@ -61,7 +60,7 @@ export function ClassProfilePage() {
           <div className="class-top-copy">
             <Link className="page-top-back" to={back.to}><IconArrowRight size={16} /> {back.label}</Link>
             <h1 className="fd-h1">{name}</h1>
-            {headline && <p className="legacy-headline">{headline}</p>}
+            {single && <LegacyHeadline legacy={single} />}
             {single ? <><LegacyFacts legacy={single} limit={12} /><ShareBanner legacy={single} /></>
               : <p className="fd-lead">These classes played as one team. A shared title counts for each of them.</p>}
           </div>

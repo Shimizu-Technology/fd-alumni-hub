@@ -7,7 +7,7 @@ import { Band, Chips, PageTop, StaleNote } from '../../components/public/kit'
 import { Photo } from '../../components/public/Photo'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
-import { classLegacy, mergeChampionRecords, missingYears } from '../../lib/classLegacy'
+import { classLegacy, countsAsTitle, divisionsBegan, mergeChampionRecords, missingYears, titleRule } from '../../lib/classLegacy'
 import { graduationYearForClassKey } from '../../lib/classes'
 import { graduationYearFor } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
@@ -45,7 +45,7 @@ export function HistoryPage() {
         <h2 className="sr-only">Champions of the {shownDecade}s</h2>
         <ChampionsBoard records={shown} gaps={gaps} openYear={shownDecade === decades[0] ? open : null} />
       </Band>
-      <Band tone="wall" title="Most titles" lead="A shared title counts for each class on the team. Only the main title counts here, not Gold or Platinum.">
+      <Band tone="wall" title="Most titles" lead={[titleRule(), divisionsBegan(records)].filter(Boolean).join(' ')}>
         <ol className="title-leaders">
           {leaders.slice(0, 6).map(({ key, year, count }) => (
             <li key={key}>
@@ -64,7 +64,7 @@ export function HistoryPage() {
 
 export function titleLeaders(records: TournamentChampion[]) {
   const counts = new Map<string, number>()
-  records.filter((record) => record.primary && record.status === 'completed')
+  records.filter((record) => countsAsTitle(record) && record.status === 'completed')
     .forEach((record) => record.championComponents.forEach((key) => counts.set(key, (counts.get(key) || 0) + 1)))
   return [...counts.entries()]
     .flatMap(([key, count]) => {

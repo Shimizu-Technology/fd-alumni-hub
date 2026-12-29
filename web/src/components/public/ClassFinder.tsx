@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { classLegacy, FIRST_CLASS_YEAR, legacyHeadline, mergeChampionRecords, recordTag, sharedWith, tidyScore, shortClass, type ClassLegacy } from '../../lib/classLegacy'
+import { classLegacy, FIRST_CLASS_YEAR, legacyHeadline, mergeChampionRecords, recordTag, sharedWith, tidyScore, shortClass, titleBreakdown, type ClassLegacy } from '../../lib/classLegacy'
 import { classTeamPhoto } from '../../lib/photos'
 import { bannerBlob, shareBannerImage } from '../../lib/bannerImage'
 import type { TournamentChampion } from '../../lib/types'
@@ -97,6 +97,18 @@ export function ShareBanner({ legacy }: { legacy: ClassLegacy }) {
   )
 }
 
+/** How many titles, and which were Gold or Platinum. */
+export function LegacyHeadline({ legacy }: { legacy: ClassLegacy }) {
+  const headline = legacyHeadline(legacy)
+  const breakdown = titleBreakdown(legacy)
+  return (
+    <>
+      {headline && <p className="legacy-headline">{headline}</p>}
+      {breakdown && <p className="legacy-breakdown">{breakdown}</p>}
+    </>
+  )
+}
+
 /** Titles and finals in plain words, one per line. */
 export function LegacyFacts({ legacy, limit = 4 }: { legacy: ClassLegacy; limit?: number }) {
   const rows = [
@@ -114,11 +126,12 @@ export function LegacyFacts({ legacy, limit = 4 }: { legacy: ClassLegacy; limit?
           const partners = won ? sharedWith(record, legacy.key) : null
           const other = shortClass(won ? record.runnerUpLabel : record.championLabel)
           const score = tidyScore(record.score)
+          const tag = recordTag(record)
           return (
             <li key={`${record.id}-${won}`} className={won ? 'is-win' : undefined}>
               <strong>{record.year}</strong>
               <span>
-                {won ? 'Won' : 'Lost'} the {recordTag(record) ? `${recordTag(record)} ` : ''}{won ? 'title' : 'final'}{partners && ` with ${partners}`}
+                {won ? `Won the ${tag ? `${tag} ` : ''}title` : tag ? `${tag} runner-up` : 'Runner-up'}{partners && ` with ${partners}`}
                 {other && ` ${won ? 'over' : 'to'} ${other}`}{score && `, ${score}`}
               </span>
             </li>
@@ -148,7 +161,6 @@ export function ClassFinder({ championRecords, hostYear, hostNote = 'Host class'
   const year = picked ?? (hostYear && hostYear <= lastYear ? hostYear : lastYear)
   const legacy = useMemo(() => classLegacy(year, records), [year, records])
   const photo = classTeamPhoto(legacy.key)
-  const headline = legacyHeadline(legacy)
   const Heading = lead ? 'h1' : 'h2'
 
   function pick(next: number, button: HTMLElement) {
@@ -190,7 +202,7 @@ export function ClassFinder({ championRecords, hostYear, hostNote = 'Host class'
         <div className="class-finder-facts">
           <div>
             <h3 className="fd-h3">Class of {year}</h3>
-            {headline && <p className="legacy-headline">{headline}</p>}
+            <LegacyHeadline legacy={legacy} />
             {!picked && hostYear === year && <p className="legacy-host">{hostNote}</p>}
           </div>
           <LegacyFacts legacy={legacy} />

@@ -69,7 +69,7 @@ it('lists each year’s champions with a link to that year', async () => {
   const gold = await screen.findByRole('link', { name: /2026\s*Gold/ })
   expect(gold).toHaveAttribute('href', '/history/2026')
   expect(screen.getByRole('link', { name: /2026\s*Platinum/ })).toHaveTextContent('41–20')
-  expect(screen.getByText(/A shared title counts for each class on the team/)).toHaveTextContent('not Gold or Platinum')
+  expect(screen.getByText(/A shared title counts for each class on the team/)).toHaveTextContent('Gold and Platinum titles count too. Gold began in 2018 and Platinum in 2026.')
   expect(screen.getByRole('link', { name: 'Class of 2006, 8 titles' })).toHaveAttribute('href', '/classes/06')
 
   // The class finder has its own decades, so pick the one in the year list.

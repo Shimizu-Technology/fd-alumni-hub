@@ -27,7 +27,7 @@ it('opens on the host class and credits its shared title', () => {
   expect(screen.getByRole('link', { name: 'Open the class page' })).toHaveAttribute('href', '/classes/17')
 })
 
-it('counts main titles only and names Gold and Platinum on their own', () => {
+it('counts Gold and Platinum titles and says which they were', () => {
   open()
   decade('2000s')
   pick(2006)
@@ -37,7 +37,8 @@ it('counts main titles only and names Gold and Platinum on their own', () => {
   expect(screen.getByText('7-time champions', { selector: '.legacy-headline' })).toBeInTheDocument()
   decade('1990s')
   pick(1991)
-  expect(screen.getByText(/5-time champions/, { selector: '.legacy-headline' })).toBeInTheDocument()
+  expect(screen.getByText('7-time champions', { selector: '.legacy-headline' })).toBeInTheDocument()
+  expect(screen.getByText('5 main titles, Gold 2018, Platinum 2026')).toBeInTheDocument()
   expect(screen.getByText(/Won the Platinum title/)).toBeInTheDocument()
 })
 
