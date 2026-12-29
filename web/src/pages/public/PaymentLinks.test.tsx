@@ -262,11 +262,16 @@ const pages = {
 /** Anything on the page that leads to the organizers' own payment pages. */
 const payable = () => document.querySelectorAll('a[href^="https://example.com/"]').length
 const inert = () => document.querySelectorAll('a[aria-disabled="true"]:not([href])').length
+/** Links on the page, and its listeners in place. */
+const settled = async () => {
+  await waitFor(() => expect(payable()).toBeGreaterThan(0))
+  await act(async () => undefined)
+}
 
 describe.each(Object.entries(pages))('%s', (_, open) => {
   it('has plain links to pay while it is open', async () => {
     open()
-    await waitFor(() => expect(payable()).toBeGreaterThan(0))
+    await settled()
     expect(inert()).toBe(0)
   })
 
@@ -276,7 +281,7 @@ describe.each(Object.entries(pages))('%s', (_, open) => {
     ['someone returns to the tab', () => away(61_000)],
   ])('can’t be paid from when %s, until the server answers again', async (__, returns) => {
     const read = open()
-    await waitFor(() => expect(payable()).toBeGreaterThan(0))
+    await settled()
     const links = payable()
     let answer: (value: unknown) => void = () => undefined
     const last = await read.mock.results[0].value
@@ -293,7 +298,7 @@ describe.each(Object.entries(pages))('%s', (_, open) => {
 
   it('stays shut when the server can’t be asked', async () => {
     const read = open()
-    await waitFor(() => expect(payable()).toBeGreaterThan(0))
+    await settled()
     read.mockRejectedValue(new Error('Gym signal lost'))
     await signal('offline')
     await signal('online')
@@ -303,7 +308,7 @@ describe.each(Object.entries(pages))('%s', (_, open) => {
   it('notices within two minutes that organizers closed it, with nobody touching the page', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const read = open()
-    await waitFor(() => expect(payable()).toBeGreaterThan(0))
+    await settled()
     const last = await read.mock.results[0].value as { event?: object }
     read.mockResolvedValue((last.event ? { ...last, event: { ...last.event, status: 'sold_out' } } : 'siteMode' in last ? homeOf(paused) : paused) as never)
     await act(async () => { await vi.advanceTimersByTimeAsync(121_000) })
@@ -311,14 +316,23 @@ describe.each(Object.entries(pages))('%s', (_, open) => {
   })
 })
 
-it('asks again when the connection broke while the first answer was on its way', async () => {
-  let answer: (value: unknown) => void = () => undefined
-  const read = vi.spyOn(api, 'publicHome').mockImplementation((() => new Promise((resolve) => { answer = resolve })) as never)
+it('trusts only an answer asked for after the last break, and asks again until it has one', async () => {
+  const answers: ((value: unknown) => void)[] = []
+  vi.spyOn(api, 'publicHome').mockImplementation((() => new Promise((resolve) => { answers.push(resolve) })) as never)
   show(<HomePage />)
+  const open = homeOf({ ...hostYear, events: [manual] })
+  const answer = (index: number) => act(async () => { answers[index](open) })
   await signal('online')
-  await act(async () => { answer(homeOf({ ...hostYear, events: [manual] })) })
-  expect(read).toHaveBeenCalledTimes(2)
+  await answer(0)
   expect(payable()).toBe(0)
+  // It breaks once more while the second answer is on its way.
+  await signal('offline')
+  await signal('online')
+  await answer(1)
+  expect(payable()).toBe(0)
+  await answer(2)
+  expect(payable()).toBeGreaterThan(0)
+  expect(answers).toHaveLength(3)
 })
 
 it('reads again when a tab that lost its connection in the background comes back', async () => {
