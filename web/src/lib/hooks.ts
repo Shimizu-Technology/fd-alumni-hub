@@ -94,9 +94,6 @@ export function refreshPages() {
 }
 
 const RETURN_MS = 60_000
-/** For pages that can hold a payment link, so one left open notices when organizers close it. */
-export const PAY_REFRESH_MS = 120_000
-
 /**
  * Keeps a page current. The next read is planned only once the last one has
  * finished, so a slow connection gets every answer it waits for. Coming back to
@@ -109,7 +106,8 @@ export function useRefresh({ loading, read, reload }: Pick<AsyncState<unknown>, 
     const back = () => { if (read.asked !== connectionBreaks() || Date.now() - read.at >= (every ?? RETURN_MS)) run() }
     // The connection broke while this answer was on its way, so it can't be vouched for.
     if (read.ok && read.asked !== connectionBreaks()) run()
-    const timer = every ? window.setTimeout(run, every) : undefined
+    // Offline there is nobody to ask. Coming back online reads again.
+    const timer = every ? window.setTimeout(() => { if (navigator.onLine !== false) run() }, every) : undefined
     // A worker from an older release can't say which answers are saved ones, so read again once the new one takes over.
     const workers = navigator.serviceWorker?.controller ? navigator.serviceWorker : null
     window.addEventListener('online', run)

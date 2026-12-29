@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react'
-import { readIsConfirmed, readIsCurrent, type AsyncState } from '../../lib/hooks'
+import { readIsConfirmed, readIsCurrent, useRefresh, type AsyncState } from '../../lib/hooks'
 import type { SaleLink } from '../../lib/openNow'
 import { IconExternal } from '../Icons'
 import { Out } from './kit'
@@ -26,6 +26,16 @@ export const usePayCheck = () => useContext(Check)
 
 export function PayLinks({ check, children }: { check: PayCheck; children: ReactNode }) {
   return <Check.Provider value={check}>{children}</Check.Provider>
+}
+
+const PAY_REFRESH_MS = 120_000
+
+/**
+ * Keeps a page current. While something on it is on offer it also reads every two
+ * minutes, so a page left open notices when organizers close it.
+ */
+export function usePayRefresh(page: Pick<AsyncState<unknown>, 'loading' | 'read' | 'reload'>, offered: boolean) {
+  useRefresh(page, offered ? PAY_REFRESH_MS : undefined)
 }
 
 /** A page of the organizers' own that may take money. */

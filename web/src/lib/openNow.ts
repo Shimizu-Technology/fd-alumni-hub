@@ -1,5 +1,6 @@
 import { listingFacts } from './fundraisers'
 import { fundraiserOver, tournamentPhase } from './season'
+import { hafapassUrl } from './site'
 import type { ClassCohort, HafapassEventSummary, HostCampaignStatus, PublicCampaignEvent, PublicTicketFundraiserItem, Tournament } from './types'
 import { safeHttpsHref } from './urls'
 
@@ -83,22 +84,26 @@ export function listingSale(listing: HafapassEventSummary, { open, stale, fallba
   return hafapassLink(href, onSale ? listing.isPass ? 'Get a pass' : 'Buy tickets' : null)
 }
 
+const hafapassHost = new URL(hafapassUrl).hostname
+
 /** A row that is only on HåfaPass. The rest are the host class's own events. */
 export const isListingOnly = (item: Pick<PublicTicketFundraiserItem, 'id'>) => item.id.startsWith('hp-')
 
 /**
  * The tickets list only gives a host class event a ticket state (or calls it
- * stale) when it found the event's HåfaPass listing. Then the address is that
- * listing's. Without one it may be an old address, so the row leads to the
- * event's own page. The list doesn't say when that listing ends either, so the
- * link promises no sale.
+ * stale) when it found the event's HåfaPass listing. Without one the address may
+ * be an old one, and even with one it is the organizers' own when the listing has
+ * no address. So the row links out only when both are true: a listing was found,
+ * and the address is on HåfaPass. Otherwise it leads to the event's own page. The
+ * list doesn't say when that listing ends, so the link promises no sale.
  */
 export function ticketItemSale(item: PublicTicketFundraiserItem, open: boolean, fallbackHref: string | null = null): SaleLink | null {
   if (item.status === 'completed' || item.status === 'cancelled' || item.ticketState === 'cancelled') return null
   const listed = isListingOnly(item)
-  if (!listed && !item.ticketState && !item.stale) return null
-  const href = safeHttpsHref(item.buyUrl) || fallbackHref
+  const address = safeHttpsHref(item.buyUrl)
+  if (!listed) return address && (item.ticketState || item.stale) && new URL(address).hostname === hafapassHost ? hafapassLink(address, null) : null
+  const href = address || fallbackHref
   if (!href) return null
   const { onSale } = listingFacts(item, { fresh: open && !item.stale })
-  return hafapassLink(href, listed && item.buyUrl && onSale ? 'Buy tickets' : null)
+  return hafapassLink(href, address && onSale ? 'Buy tickets' : null)
 }

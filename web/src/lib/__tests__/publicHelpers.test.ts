@@ -89,7 +89,7 @@ describe('stories', () => {
   it('reads 430-5 and 4:30/5 as the team, never as 2005, and leaves a tip-off time alone', () => {
     const named = (title: string) => [['90', 1990], ['93', 1993], ['94', 1994], ['95', 1995], ['05', 2005], ['30', 1930]].filter(([key, year]) => namesClass(story(title, 2018), String(key), Number(year))).map(([key]) => key)
     for (const name of ['430-5', '4:30/5']) expect(named(`${name} wins`)).toEqual(['90', '93', '94', '95'])
-    for (const time of ['4:30-5', '4:30/5 p.m.', '4:30-5pm', '4:30/5 PM', '4:30/5am']) expect(named(`Doors open ${time}`)).toEqual([])
+    for (const time of ['4:30-5', '4:30/5 p.m.', '4:30-5pm', '4:30/5 PM', '4:30/5am', '4:30/5:30 p.m.', '4:30/5:30', '4:30/5\u00a0p.m.', '4:30/5  p.m.']) expect(named(`Doors open ${time}`)).toEqual([])
     expect(named('4:30/5 among finalists')).toEqual(['90', '93', '94', '95'])
   })
 

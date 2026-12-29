@@ -10,6 +10,7 @@ import { BracketPage } from './BracketPage'
 import { ClassProfilePage } from './ClassProfilePage'
 import { FundraiserDetailPage } from './FundraiserDetailPage'
 import { HomePage } from './HomePage'
+import { HistoryDetailPage } from './HistoryDetailPage'
 import { HostYearPage } from './HostYearPage'
 import { InfoPage } from './InfoPage'
 import { SchedulePage } from './SchedulePage'
@@ -25,6 +26,7 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 
 const door = 'https://old-checkout.example.com/'
@@ -79,6 +81,7 @@ const gamePages: [string, RegExp, unknown, ReactElement, string?, string?][] = [
   ['the live scoreboard', /\/home$/, homeWith('tournament_live', { todayGames: [game] }), <HomePage />],
   ['Tonight', /\/today$/, { tournament: null, date: '2090-07-03', scheduledDates: [], isRestDay: false, games: [{ ...game, ticketUrl: null }], fallbackTicketUrl: door, linkedCampaignEvents: [], sponsors: [], alerts: [], gameDayNote: null, updates: [], predictionPolls: [] }, <TodayPage />, '/today?date=2090-07-03'],
   ['Schedule', /\/schedule$/, schedule, <SchedulePage />],
+  ['a year still to come', /\/schedule$/, schedule, <HistoryDetailPage />, '/history/2090', '/history/:year'],
   ['Watch', /\/schedule$/, schedule, <WatchPage />],
   ['Bracket', /\/bracket$/, { tournament, divisions: [{ division: { id: '1', name: 'Maroon', slug: 'maroon', position: 1 }, rounds: [{ round: 'final', label: 'Championship', games: [game] }] }] }, <BracketPage />],
   ['a team', /\/teams\/h1$/, { team: { ...team('h1', 'Class 2017'), rosterEntries: [] }, tournament, standing: null, games: [game], articles: [], titleRecords: [] }, <TeamProfilePage />, '/teams/h1', '/teams/:teamId'],
@@ -163,6 +166,18 @@ it('Tickets doesn’t take an address for a listing because it looks like HåfaP
 
 const openFundraiser = (event: Partial<PublicCampaignEvent>, status = 'active') => open(/\/fundraisers\/20$/, () => ({ body: { event: { ...upcomingEvent, ...event }, campaign: { ...campaign, status }, hafapass } }), <FundraiserDetailPage />, '/fundraisers/20', '/fundraisers/:id')
 
+it.each([
+  ['the organizers’ own checkout', { ticketState: 'on_sale', buyUrl: door }],
+  ['the organizers’ own checkout, on an out of date list', { stale: true, buyUrl: door }],
+  ['nothing', { ticketState: 'on_sale', buyUrl: null }],
+])('Tickets never calls it HåfaPass when a matched event comes with %s', async (_, over) => {
+  open(/\/tickets$/, () => ({ body: { ...tickets, campaign: { ...campaign, allTicketsUrl: null }, passes: [], fundraiserEvents: [item(over)] } }), <TicketsPage />)
+  expect(await screen.findByRole('link', { name: 'Event details' })).toHaveAttribute('href', '/fundraisers/7')
+  await settle()
+  expect(screen.queryByRole('link', { name: /HåfaPass/ })).toBeNull()
+  expect(typedIn()).toBe(0)
+})
+
 it('an address on an event nobody linked to HåfaPass closes with the host year, wherever it leads', async () => {
   openFundraiser({ hafapass: null, hafapassEventId: null, externalUrl: HP }, 'archived')
   await screen.findByRole('heading', { name: 'Alumni dinner' })
@@ -201,8 +216,87 @@ describe('golf on the host class page', () => {
     expect(site()).toBeNull()
   })
 
+  it.each([['first', [0, 1]], ['last', [1, 0]]])('keeps the site of an open outing that sells for itself, listed %s beside a sold-out one on HåfaPass', async (_, order) => {
+    const outings = [{ ...upcomingEvent, id: '4', kind: 'golf' as const, title: 'Own golf', hafapass: null, hafapassEventId: null }, { ...upcomingEvent, id: '5', kind: 'golf' as const, title: 'Listed golf', hafapass: { ...hafapassEvent, ticketState: 'sold_out' as const } }]
+    open(/\/host-year/, () => ({ body: { ...hostYear, campaign: { ...campaign, golfUrl: golfSite }, events: order.map((index) => outings[index]) } }), <HostYearPage />)
+    await waitFor(() => expect(site()).not.toBeNull())
+  })
+
   it('keeps its own site while golf isn’t on HåfaPass', async () => {
     golf({ hafapass: null, hafapassEventId: null })
     await waitFor(() => expect(site()).not.toBeNull())
   })
+})
+
+describe('reading again every two minutes', () => {
+  // A quarter of a minute at a time, so each answer can plan the next read.
+  const minutes = async (count: number) => { for (let i = 0; i < count * 4; i += 1) await act(async () => { await vi.advanceTimersByTimeAsync(15_000) }) }
+  const finished = { ...tournament, startDate: '2025-06-20', endDate: '2025-07-18', status: 'completed' }
+  const old = { ...game, status: 'final', homeScore: 50, awayScore: 40 }
+  const late = { ...game, status: 'postponed', startTime: '2025-06-28T19:00:00+10:00' }
+  const start = async (path: RegExp, body: unknown, page: ReactElement, at?: string, route?: string) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const asked = open(path, () => ({ body }), page, at, route)
+    await waitFor(() => expect(asked).toHaveBeenCalled())
+    await minutes(0.25)
+    return asked
+  }
+  const watched = gamePages.filter(([name]) => !/Home|scoreboard|Tonight/.test(name))
+  /** The same page with every ticket address taken out, or after its year. */
+  const change = (body: unknown, games: unknown[], season: unknown, link: string) => JSON.parse(JSON.stringify(body), (key, value) => key === 'games' ? games : key === 'tournament' && value ? season : key === 'ticketSourceUrl' ? link : value)
+  beforeEach(() => {
+    const siteMode = { ...offlineSiteMode, sections: { ...offlineSiteMode.sections, tickets: true } }
+    vi.spyOn(siteModeContext, 'useSiteMode').mockReturnValue({ siteMode, siteModeResolved: true } as never)
+  })
+
+  it.each(watched)('%s does while a ticket is on offer', async (_, path, body, page, at, route) => {
+    const asked = await start(path, body, page, at, route)
+    await minutes(5)
+    expect(asked.mock.calls.length).toBeGreaterThan(2)
+  })
+
+  it.each(watched)('%s doesn’t with nothing on offer, and still reads after a reconnect', async (_, path, body, page, at, route) => {
+    const asked = await start(path, change(body, [{ ...game, ticketUrl: null }], tournament, '/tickets'), page, at, route)
+    await minutes(5)
+    expect(asked).toHaveBeenCalledTimes(1)
+    await signal('offline')
+    await signal('online')
+    expect(asked).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(watched)('%s doesn’t for a finished year', async (_, path, body, page, at, route) => {
+    const asked = await start(path, change(body, [old, late], finished, door), page, at, route)
+    await minutes(5)
+    expect(asked).toHaveBeenCalledTimes(1)
+  })
+
+  it.each(watched)('%s waits while the phone is offline', async (_, path, body, page, at, route) => {
+    const asked = await start(path, body, page, at, route)
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    await signal('offline')
+    await minutes(5)
+    expect(asked).toHaveBeenCalledTimes(1)
+  })
+
+  const closed = { ...campaign, donationUrl: null }
+  it.each<[string, RegExp, unknown, ReactElement, string?, string?]>([
+    ['the host class page', /\/host-year/, { ...hostYear, campaign: closed, events: [completedEvent] }, <HostYearPage />],
+    ['a fundraiser', /\/fundraisers\/20$/, { event: { ...upcomingEvent, hafapass: { ...hafapassEvent, ticketState: 'sold_out' } }, campaign: closed, hafapass }, <FundraiserDetailPage />, '/fundraisers/20', '/fundraisers/:id'],
+    ['Tickets', /\/tickets$/, { ...tickets, passes: [{ ...hafapassEvent, ticketState: 'sold_out' }] }, <TicketsPage />],
+  ])('%s doesn’t with nothing on sale', async (_, path, body, page, at, route) => {
+    const asked = await start(path, body, page, at, route)
+    await minutes(5)
+    expect(asked).toHaveBeenCalledTimes(1)
+  })
+})
+
+it('a finished year keeps its scores when the phone comes back to no signal', async () => {
+  let gone = false
+  open(/\/schedule$/, () => { if (gone) throw new Error('Gym signal lost'); return { body: { ...schedule, games: [{ ...game, status: 'final', homeScore: 51, awayScore: 47 }] } } }, <HistoryDetailPage />, '/history/2090', '/history/:year')
+  expect(await screen.findByText('51')).toBeInTheDocument()
+  await settle()
+  gone = true
+  await signal('offline')
+  await signal('online')
+  expect(screen.getByText('51')).toBeInTheDocument()
 })

@@ -70,6 +70,7 @@
       <!-- The first frame, in the page's own styles, until the app takes over. HomeLoading in HomePage.tsx draws the same one. -->
       <div class="site-shell" id="boot">
         <header class="site-header"><span class="site-brand"><img src="/brand/fd-crest.png" alt="" width="56" height="56" /><span>FD Alumni Basketball</span></span></header>
+        <p class="stale-note" id="boot-stuck" role="status" hidden><span>This page didn’t finish loading.</span> <button type="button" class="fd-link">Reload</button></p>
         <div class="home-hero">
           <div class="fd-photo home-hero-photo"></div>
           <div class="home-hero-copy">
@@ -93,8 +94,22 @@
           // saved, open the page again as soon as a new worker is in charge: it has every file.
           var waiting = document.currentScript
           if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('controllerchange', function () { if (waiting.isConnected) location.reload() })
-          // If the new worker couldn't finish either, ask for it again once the phone is back online.
-          window.addEventListener('online', function () { if (waiting.isConnected && navigator.serviceWorker) navigator.serviceWorker.register('/sw.js?v=6').catch(function () {}) })
+          // Back online and still waiting: ask for the new worker again. If that doesn't help either, say so.
+          function stuck() {
+            var note = document.getElementById('boot-stuck')
+            if (!note || !waiting.isConnected) return
+            note.querySelector('button').onclick = function () { location.reload() }
+            note.hidden = false
+          }
+          window.addEventListener('online', function () {
+            if (!waiting.isConnected) return
+            if (!navigator.serviceWorker) return stuck()
+            navigator.serviceWorker.register('/sw.js?v=6').then(function (registration) {
+              var worker = registration.installing
+              if (!worker) return setTimeout(stuck, 10000)
+              worker.addEventListener('statechange', function () { if (worker.state === 'redundant') stuck() })
+            }).catch(stuck)
+          })
         })()
       </script>
     </div>

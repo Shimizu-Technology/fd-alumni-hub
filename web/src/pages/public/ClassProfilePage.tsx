@@ -7,15 +7,15 @@ import { GameRow } from '../../components/public/Games'
 import { Band, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { StoryList } from '../../components/public/Stories'
-import { payCheck, PayLinks } from '../../components/public/PayLinks'
+import { payCheck, PayLinks, usePayRefresh } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { namesClass, pressStories } from '../../lib/articles'
 import { classLegacy, mergeChampionRecords } from '../../lib/classLegacy'
 import { graduationYearForClassKey } from '../../lib/classes'
-import { hasResult, isPlaceholderTeam, teamName } from '../../lib/gameView'
+import { hasResult, isPlaceholderTeam, offersTickets, teamName } from '../../lib/gameView'
 import { canonicalClassKey, classDisplayLabel, classKeyFromRoute } from '../../lib/history'
-import { PAY_REFRESH_MS, useAsync, useRefresh } from '../../lib/hooks'
+import { useAsync } from '../../lib/hooks'
 import { classPhotos, wallPhotos } from '../../lib/photos'
 import { tournamentPhase } from '../../lib/season'
 import { usePageTitle } from '../../lib/usePageTitle'
@@ -33,7 +33,7 @@ export function ClassProfilePage() {
   const page = useAsync(async () => ({ key: classKey, payload: await api.publicClass(askFor) }), [askFor])
   const { data: raw, loading, error, errorStatus, reload } = page
   const data = raw?.key === classKey ? raw.payload : null
-  useRefresh(page, data ? PAY_REFRESH_MS : undefined)
+  usePayRefresh(page, offersTickets(data?.games || []))
   // Every championship, not only the ones this class won, so a lost final shows up too.
   const { data: champions, error: championsFailed, loading: findingChampions, reload: reloadChampions } = useAsync(() => api.publicChampions(), [])
   // The class feed only has stories from years this class has games on file. The full list has the rest.

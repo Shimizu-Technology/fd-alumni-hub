@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, us
 import { useLocation } from 'react-router-dom'
 import { useBackendAvailabilityContext } from '../hooks/useBackendAvailability'
 import { api } from '../lib/api'
-import { connectionBreaks, isFromServer, watchConnection } from '../lib/savedCopy'
+import { askedAfter, connectionBreaks, isFromServer, watchConnection } from '../lib/savedCopy'
 import { offlineSiteMode, type SiteMode } from '../lib/siteMode'
 import type { TournamentAlert } from '../lib/types'
 
@@ -41,7 +41,8 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
     const { siteMode, alerts } = payload
     setFailed(false)
     setAccepted(payload)
-    setAcceptedAt(connectionBreaks())
+    // An answer that was already on its way when the connection broke is as old as the question.
+    setAcceptedAt(askedAfter(payload))
     if (siteMode) setResolved(siteMode)
     if (alerts) setAlerts(alerts)
     setSettled(true)

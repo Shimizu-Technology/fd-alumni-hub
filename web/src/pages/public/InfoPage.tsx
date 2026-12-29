@@ -1,10 +1,10 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { Band, More, Out, PageTop, StaleNote } from '../../components/public/kit'
 import { Photo } from '../../components/public/Photo'
-import { payCheck } from '../../components/public/PayLinks'
+import { payCheck, usePayRefresh } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
-import { PAY_REFRESH_MS, useAsync, useRefresh } from '../../lib/hooks'
+import { useAsync } from '../../lib/hooks'
 import { pagePhoto } from '../../lib/photos'
 import type { InfoGuide } from '../../lib/types'
 import { tournamentPhase } from '../../lib/season'
@@ -36,15 +36,16 @@ export function InfoPage() {
     payload: await api.publicInfo({ year, tournamentId }),
   }), [year, tournamentId])
   const { data, error, reload } = page
-  useRefresh(page, PAY_REFRESH_MS)
   const season = data?.key === JSON.stringify([year, tournamentId]) ? data.payload : null
   const guide = season?.infoGuide || fallback
   const ticketPath = /^\/(?!\/)[^\\\s]*$/.test(guide.ticketSourceUrl) ? guide.ticketSourceUrl : null
   // An address typed in by organizers. Until the server confirms it, our own tickets page is the way in.
-  const externalTicket = payCheck(page, season).confirmed ? safeHttpsHref(guide.ticketSourceUrl) : null
+  const typedIn = ticketPath ? null : safeHttpsHref(guide.ticketSourceUrl)
+  const externalTicket = payCheck(page, season).confirmed ? typedIn : null
   const scheduleOpen = siteMode.sections.schedule && !(siteMode.mode === 'fundraising' && !siteMode.schedulePublished)
   // The menu setting doesn't say what is on sale, so before the season this points at the page that knows.
   const ticketsOpen = siteMode.sections.tickets
+  usePayRefresh(page, Boolean(ticketsOpen && typedIn && season?.tournament.status !== 'completed' && tournamentPhase(season?.tournament) !== 'after'))
   const rules = [
     { title: 'Who can play', items: guide.eligibilityHighlights },
     { title: 'How games work', items: guide.gameRuleHighlights },
@@ -63,7 +64,7 @@ export function InfoPage() {
             <div><dt>Tickets</dt><dd>{ticketsOpen ? guide.ticketSummary : !siteModeResolved ? `Ticket details didn’t load. Check ${guide.ticketSourceName} for the latest.` : siteMode.mode === 'tournament_recap' ? 'This tournament is over.' : `Passes and nightly tickets are sold on ${guide.ticketSourceName}. Our tickets page shows what’s listed now.`}
               <span className="fd-actions">
                 {!siteModeResolved && <Out href={hafapassUrl}>HåfaPass</Out>}
-                {ticketsOpen && !ticketPath && externalTicket ? <Out href={externalTicket}>{guide.ticketSourceName}</Out> : <Link className="fd-link" to={(ticketsOpen && ticketPath) || '/tickets'}>Tournament tickets</Link>}
+                {ticketsOpen && externalTicket ? <Out href={externalTicket}>{guide.ticketSourceName}</Out> : <Link className="fd-link" to={(ticketsOpen && ticketPath) || '/tickets'}>Tournament tickets</Link>}
                 {scheduleOpen && <More to="/schedule">Schedule</More>}
               </span>
             </dd></div>

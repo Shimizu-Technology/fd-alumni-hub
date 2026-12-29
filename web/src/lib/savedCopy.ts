@@ -71,7 +71,10 @@ export function isFromServer(payload: unknown) {
   return Boolean(payload) && !isSavedCopy(payload) && !unvouched.has(payload as object)
 }
 
+/** How many times the connection had broken when this was asked for. */
+export const askedAfter = (payload: unknown) => askedAt.get(payload as object) ?? breaks
+
 /** From the server, and nothing has broken since it was asked for. */
 export function isCurrent(payload: unknown) {
-  return isFromServer(payload) && (askedAt.get(payload as object) ?? breaks) === breaks
+  return isFromServer(payload) && askedAfter(payload) === breaks
 }

@@ -5,6 +5,7 @@ import { VideoCards } from '../../components/public/Videos'
 import { GameRow } from '../../components/public/Games'
 import { Band, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { Photo } from '../../components/public/Photo'
+import { payCheck, PayLinks, usePayRefresh } from '../../components/public/PayLinks'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { StoryList } from '../../components/public/Stories'
 import { SponsorLogos } from './SponsorsPage'
@@ -13,7 +14,7 @@ import { api } from '../../lib/api'
 import { pressStories } from '../../lib/articles'
 import { publicNote, recordTag, tidyFeat } from '../../lib/classLegacy'
 import { formatTournamentWindow } from '../../lib/games'
-import { gameView, hasResult, withoutFilledSlots } from '../../lib/gameView'
+import { gameView, hasResult, offersTickets, withoutFilledSlots } from '../../lib/gameView'
 import { publicSourceLabel } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
 import { isRealPhoto, photoCredit, photoNote, wallPhotos } from '../../lib/photos'
@@ -33,11 +34,15 @@ export function HistoryDetailPage() {
   const [allGamesYear, setAllGamesYear] = useState<number | null>(null)
   const { year = '' } = useParams()
   const numericYear = parseArchiveYear(year)
-  const { data, loading, error, reload } = useAsync(async () => {
+  // The games are read on their own: a game still to come can have a ticket link, which needs a fresh answer.
+  const schedulePage = useAsync(async () => (numericYear ? { year: numericYear, payload: await api.publicSchedule({ year: numericYear }) } : null), [numericYear])
+  const schedule = schedulePage.data?.year === numericYear ? schedulePage.data.payload : null
+  const gamesFailed = schedulePage.read?.ok === false
+  usePayRefresh(schedulePage, offersTickets(schedule?.games || [], schedule?.tournament))
+  const { data, error, reload } = useAsync(async () => {
     if (!numericYear) throw new Error('Choose a valid tournament year')
-    const [champions, schedule, standings, articles, media, sponsors] = await Promise.allSettled([
+    const [champions, standings, articles, media, sponsors] = await Promise.allSettled([
       api.publicChampions({ year: numericYear }),
-      api.publicSchedule({ year: numericYear }),
       api.publicStandings({ year: numericYear }),
       api.publicArticles({ year: numericYear, limit: 200 }),
       api.publicMedia({ year: numericYear, limit: 200 }),
@@ -46,23 +51,22 @@ export function HistoryDetailPage() {
     return {
       year: numericYear,
       champions: value(champions)?.championRecords || staticChampionsForYear(numericYear),
-      games: value(schedule)?.games || [],
       standings: value(standings)?.standings || [],
       coverage: value(standings)?.scoreCoverage || null,
       articles: value(articles)?.articles || [],
       media: value(media)?.mediaAssets || [],
       sponsors: value(sponsors)?.sponsors || [],
-      tournament: value(schedule)?.tournament || value(standings)?.tournament || value(articles)?.tournament || value(media)?.tournament || null,
+      tournament: value(standings)?.tournament || value(articles)?.tournament || value(media)?.tournament || null,
       failed: [
         champions.status === 'rejected' && 'champions',
-        schedule.status === 'rejected' && 'games',
         standings.status === 'rejected' && 'standings',
         articles.status === 'rejected' && 'stories',
         media.status === 'rejected' && 'photos',
       ].filter(Boolean) as string[],
     }
   }, [numericYear])
-  const archive = data?.year === numericYear ? data : null
+  // Shown together, so nothing that arrives late pushes the rest down.
+  const archive = data?.year === numericYear && (schedule || gamesFailed) ? data : null
 
   useEffect(() => {
     if (archive && hash.startsWith('#archive-video-')) document.getElementById(hash.slice(1))?.scrollIntoView?.({ block: 'start' })
@@ -81,8 +85,9 @@ export function HistoryDetailPage() {
   // The bundled record names the champion while the rest loads.
   const champions = archive?.champions || staticChampionsForYear(numericYear)
   const main = champions.find((record) => record.primary && record.status === 'completed') || champions.find((record) => record.status === 'completed') || champions[0]
-  const tournament = archive?.tournament || null
-  const games = withoutFilledSlots(archive?.games || [])
+  const tournament = (archive && (schedule?.tournament || archive.tournament)) || null
+  const games = withoutFilledSlots((archive && schedule?.games) || [])
+  const failed = [gamesFailed && 'games', ...(archive?.failed || [])].filter(Boolean)
   const scored = games.filter(hasResult)
   const unscored = games.filter((game) => !hasResult(game))
   const showAll = allGamesYear === numericYear
@@ -105,17 +110,17 @@ export function HistoryDetailPage() {
   const played = (finished ? complete : scoredPool > 0) ? archive?.standings || [] : []
   const stories = pressStories(archive?.articles)
   const videos = (archive?.media || []).filter((asset) => asset.mediaType === 'video')
-  const empty = archive && !archive.failed.length && main?.status !== 'cancelled' && !games.length && !archive.articles.length && !archive.media.length
+  const empty = archive && !failed.length && main?.status !== 'cancelled' && !games.length && !archive.articles.length && !archive.media.length
 
   return (
-    <>
+    <PayLinks check={payCheck(schedulePage, schedule)}>
       <PageTop
         back={back}
         title={yearTitle(numericYear, champions, main)}
         lead={yearLead(tournament, main?.status === 'cancelled', games.length > 0)}
         media={cover && <Photo url={cover.imageUrl} ratio={isWide(cover) ? '16 / 9' : '3 / 2'} eager sizes="(min-width: 900px) 46vw, 100vw" credit={photoCredit(cover)} />}
       />
-      {Boolean(archive?.failed.length) && <StaleNote onRetry={reload}>Some of this page didn’t load: {archive!.failed.join(', ')}.</StaleNote>}
+      {archive && failed.length > 0 && <StaleNote onRetry={() => { void reload(); void schedulePage.reload() }}>Some of this page didn’t load: {failed.join(', ')}.</StaleNote>}
 
       {champions.length > 0 && (
         <Band tone="night" tight>
@@ -125,7 +130,7 @@ export function HistoryDetailPage() {
           </div>
         </Band>
       )}
-      {loading && !archive && <Loading label={`Loading ${numericYear} games, photos and stories`} />}
+      {!archive && <Loading label={`Loading ${numericYear} games, photos and stories`} />}
 
       {games.length > 0 && (
         <Band tone="wall" title={over ? 'Scores' : 'Games'} lead={over && unscored.length ? scoresOnRecord(scored, games.length) : undefined}>
@@ -164,7 +169,7 @@ export function HistoryDetailPage() {
 
       {empty && <Band tone="wall" tight><p className="fd-lead">No games, photos or stories from {numericYear} are on file yet.</p></Band>}
       <YearNav year={numericYear} />
-    </>
+    </PayLinks>
   )
 }
 

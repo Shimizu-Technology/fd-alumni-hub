@@ -1,13 +1,13 @@
 import { Link, useParams } from 'react-router-dom'
 import { eventKindLabel, eventTitle, fundraiserDateStamp, fundraiserStatus, isClosedFundraiser, plannedFor, venueName } from '../../lib/fundraisers'
 import { Band, Empty, Loading, PageTop, Prose, StaleNote, Trouble } from '../../components/public/kit'
-import { payCheck, PayLinks, SaleButton } from '../../components/public/PayLinks'
+import { payCheck, PayLinks, SaleButton, usePayRefresh } from '../../components/public/PayLinks'
 import { Photo } from '../../components/public/Photo'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { formatGuamDate, formatGuamTime } from '../../lib/datetime'
-import { PAY_REFRESH_MS, readIsStale, useAsync, useRefresh } from '../../lib/hooks'
+import { readIsStale, useAsync } from '../../lib/hooks'
 import { campaignOpen, eventSale } from '../../lib/openNow'
 import type { PublicCampaignEvent } from '../../lib/types'
 import { planLapsed } from '../../lib/season'
@@ -23,7 +23,7 @@ function FundraiserDetail({ id }: { id: string }) {
   const { siteMode } = useSiteMode()
   const page = useAsync(() => api.publicFundraiser(id), [id])
   const { data, loading, errorStatus, reload } = page
-  useRefresh(page, PAY_REFRESH_MS)
+  usePayRefresh(page, Boolean(data && eventSale(data.event, campaignOpen(data.campaign))?.buy))
   usePageTitle(data?.event.title)
 
   const slug = data?.campaign.slug || siteMode.hostCampaign?.slug

@@ -103,7 +103,8 @@ function loadServiceWorker(fetchImpl: (input: RequestInfo | URL, init?: RequestI
     await Promise.all(pending)
   }
 
-  async function dispatchFetch(request: Request): Promise<Response | null> {
+  /** What the page gets, and what the worker finishes afterwards. */
+  function startFetch(request: Request) {
     let respondedWith: Promise<Response> | null = null
     const background: Promise<unknown>[] = []
     const event: MockFetchEvent = {
@@ -112,12 +113,17 @@ function loadServiceWorker(fetchImpl: (input: RequestInfo | URL, init?: RequestI
       waitUntil: (promise) => { background.push(promise) },
     }
     for (const listener of listeners.fetch as FetchHandler[]) listener(event)
-    const response = respondedWith ? await respondedWith : null
-    await Promise.all(background)
-    return response
+    return { response: respondedWith as Promise<Response> | null, done: () => Promise.all(background) }
   }
 
-  return { cacheMap, cachesMock, fetchMock, skipWaiting, claim, triggerLifecycle, dispatchFetch }
+  async function dispatchFetch(request: Request): Promise<Response | null> {
+    const { response, done } = startFetch(request)
+    const answer = response ? await response : null
+    await done()
+    return answer
+  }
+
+  return { cacheMap, cachesMock, fetchMock, skipWaiting, claim, triggerLifecycle, startFetch, dispatchFetch }
 }
 
 function makeRequest(url: string, init: RequestInit & { mode?: RequestMode; destination?: string } = {}) {
@@ -312,11 +318,13 @@ describe('public/sw.js offline caching', () => {
       site.html = SHELL_HTML_V2
       site.script = 'stalls'
       let shown = ''
-      const visit = opens(sw).then((html) => { shown = html })
+      const { response, done } = sw.startFetch(makeRequest(`${SITE}/today`, { mode: 'navigate' }))
+      void response!.then((page) => page.text()).then((html) => { shown = html })
       await vi.advanceTimersByTimeAsync(5_100)
-      await vi.advanceTimersByTimeAsync(30_000)
-      await visit
       expect(shown).toBe(SHELL_HTML_V1)
+      const finished = done()
+      await vi.advanceTimersByTimeAsync(30_000)
+      await finished
     } finally {
       vi.useRealTimers()
     }
@@ -574,20 +582,66 @@ describe('public/sw.js offline caching', () => {
   })
 })
 
-it('a page that never started asks for this same worker again when the phone is back online', () => {
-  const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
-  const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>', html.indexOf('type="module"')))
-  const register = vi.fn(async () => undefined)
-  const heard: Record<string, () => void> = {}
-  const waiting = { isConnected: true }
-  const page = { addEventListener: (name: string, run: () => void) => { heard[name] = run } }
-  new Function('document', 'window', 'navigator', 'location', 'localStorage', script)(
-    { currentScript: waiting, documentElement: { setAttribute: () => undefined } }, page,
-    { serviceWorker: { register, addEventListener: () => undefined } }, { pathname: '/' }, { getItem: () => null },
-  )
-  heard.online()
-  expect(register).toHaveBeenCalledWith(WORKER_URL)
-  waiting.isConnected = false
-  heard.online()
-  expect(register).toHaveBeenCalledTimes(1)
+describe('a page that never started, back online', () => {
+  type Worker = { state: string; addEventListener: (name: string, run: () => void) => void; change: (state: string) => void }
+  function stuckPage(register: () => Promise<{ installing: Worker | null }>, workers = true) {
+    const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
+    const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>', html.indexOf('type="module"')))
+    const boot = new DOMParser().parseFromString(html, 'text/html')
+    const heard: Record<string, () => void> = {}
+    const waiting = { isConnected: true }
+    const reload = vi.fn()
+    const asked = vi.fn(register)
+    new Function('document', 'window', 'navigator', 'location', 'localStorage', script)(
+      { currentScript: waiting, documentElement: { setAttribute: () => undefined }, getElementById: (id: string) => boot.getElementById(id) },
+      { addEventListener: (name: string, run: () => void) => { heard[name] = run } },
+      workers ? { serviceWorker: { register: asked, addEventListener: () => undefined } } : {}, { pathname: '/', reload }, { getItem: () => null },
+    )
+    return { waiting, asked, reload, online: () => { heard.online() }, note: () => boot.getElementById('boot-stuck')! }
+  }
+  const installing = () => {
+    const listeners: (() => void)[] = []
+    const worker: Worker = { state: 'installing', addEventListener: (_, run) => { listeners.push(run) }, change: (state) => { worker.state = state; listeners.forEach((run) => run()) } }
+    return worker
+  }
+
+  it('asks for this same worker again, and says nothing while it installs', async () => {
+    const worker = installing()
+    const page = stuckPage(async () => ({ installing: worker }))
+    page.online()
+    expect(page.asked).toHaveBeenCalledWith(WORKER_URL)
+    await vi.waitFor(() => expect(page.asked).toHaveResolved())
+    worker.change('activated')
+    expect(page.note().hidden).toBe(true)
+  })
+
+  it('says so, with a Reload button, when that install fails too', async () => {
+    const worker = installing()
+    const page = stuckPage(async () => ({ installing: worker }))
+    page.online()
+    await Promise.resolve()
+    await Promise.resolve()
+    worker.change('redundant')
+    expect(page.note().hidden).toBe(false)
+    expect(page.note().textContent).toContain('This page didn’t finish loading.')
+    page.note().querySelector('button')!.click()
+    expect(page.reload).toHaveBeenCalledOnce()
+  })
+
+  it('says so when the worker can’t be asked for, or the phone has none', async () => {
+    const failed = stuckPage(async () => { throw new Error('Signal lost') })
+    failed.online()
+    await vi.waitFor(() => expect(failed.note().hidden).toBe(false))
+    const without = stuckPage(async () => ({ installing: null }), false)
+    without.online()
+    expect(without.note().hidden).toBe(false)
+  })
+
+  it('leaves a page alone once it has started', () => {
+    const page = stuckPage(async () => ({ installing: null }))
+    page.waiting.isConnected = false
+    page.online()
+    expect(page.asked).not.toHaveBeenCalled()
+    expect(page.note().hidden).toBe(true)
+  })
 })

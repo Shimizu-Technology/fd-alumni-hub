@@ -4,12 +4,12 @@ import { Band, Empty, Loading, More, PageTop, StaleNote, Trouble } from '../../c
 import { ChampionsBoard } from '../../components/public/ChampionsBoard'
 import { StoryList } from '../../components/public/Stories'
 import { pressStories } from '../../lib/articles'
-import { payCheck, PayLinks } from '../../components/public/PayLinks'
+import { payCheck, PayLinks, usePayRefresh } from '../../components/public/PayLinks'
 import { api } from '../../lib/api'
 import { sortedClassCohorts } from '../../lib/classes'
-import { gameView, hasResult, teamName } from '../../lib/gameView'
+import { gameView, hasResult, offersTickets, teamName } from '../../lib/gameView'
 import { classRouteKey } from '../../lib/history'
-import { PAY_REFRESH_MS, useAsync, useRefresh } from '../../lib/hooks'
+import { useAsync } from '../../lib/hooks'
 import type { Game } from '../../lib/types'
 
 export function TeamProfilePage() {
@@ -20,7 +20,7 @@ export function TeamProfilePage() {
   }, [teamId])
   const { data: raw, loading, error, errorStatus, reload } = page
   const data = raw?.teamId === teamId ? raw.payload : null
-  useRefresh(page, data ? PAY_REFRESH_MS : undefined)
+  usePayRefresh(page, offersTickets(data?.games || [], data?.tournament))
 
   if (!data) {
     return (

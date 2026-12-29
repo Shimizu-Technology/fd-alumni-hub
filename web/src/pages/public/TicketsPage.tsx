@@ -3,11 +3,11 @@ import { useSearchParams } from 'react-router-dom'
 import { eventKindLabel, eventTitle, listingFacts, ticketStateLabel } from '../../lib/fundraisers'
 import { Band, Loading, More, Out, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { NotYet } from '../../components/public/NotYet'
-import { payCheck, PayLinks, SaleButton, usePayCheck } from '../../components/public/PayLinks'
+import { payCheck, PayLinks, SaleButton, usePayCheck, usePayRefresh } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { formatGuamDateTime } from '../../lib/datetime'
-import { PAY_REFRESH_MS, readIsStale, useAsync, useRefresh } from '../../lib/hooks'
+import { readIsStale, useAsync } from '../../lib/hooks'
 import { isListingOnly, listingSale, ownTournament, ticketItemSale } from '../../lib/openNow'
 import { fundraiserOver, tournamentPhase } from '../../lib/season'
 import type { PublicTicketFundraiserItem, PublicTicketsResponse, TicketsDoorInfo } from '../../lib/types'
@@ -42,7 +42,6 @@ export function TicketsPage() {
     [queryKey],
   )
   const { data: rawData, loading, error, reload } = page
-  useRefresh(page, PAY_REFRESH_MS)
   const data = rawData?.queryKey === queryKey ? rawData.payload : null
   // The tickets API already leaves out archived host years. This read has to be fresh, and the host's own tournament not over.
   const seasonOpen = (payload: PublicTicketsResponse | null) => {
@@ -50,7 +49,8 @@ export function TicketsPage() {
     return tournamentPhase(campaignSlug || year ? payload?.tournament : ownTournament(payload?.tournament, host)) !== 'after'
   }
   const check = payCheck(page, data)
-  const selling = check.current && seasonOpen(data)
+  const inSeason = seasonOpen(data)
+  const selling = check.current && inSeason
   const allTickets = safeHttpsHref(data?.campaign?.allTicketsUrl)
   const { passes = [], gameNights = [], otherEvents = [], fundraiserEvents = [] } = data || {}
   const upcoming = fundraiserEvents.filter((item) => !isClosed(item) && !fundraiserOver(item))
@@ -60,7 +60,9 @@ export function TicketsPage() {
   const fundraisers = hasTournamentListings ? upcoming.filter((item) => item.status === 'open' || item.ticketState || ticketItemSale(item, selling, allTickets)) : upcoming.slice(0, 3)
   const listingsAvailable = Boolean(data?.hafapass?.available)
   const stale = Boolean(data?.hafapass?.stale)
-  const onSale = tournamentListings(data).some((event) => listingSale(event, { open: selling, stale: event.stale ?? stale })?.buy)
+  const offered = tournamentListings(data).some((event) => listingSale(event, { open: inSeason, stale: event.stale ?? stale })?.buy)
+  const onSale = selling && offered
+  usePayRefresh(page, offered || upcoming.some((item) => ticketItemSale(item, inSeason)?.buy))
   // Door rules make no sense until there is a ticket to bring.
   const showDoors = hasTournamentListings || (!data && siteMode.sections.tickets)
   const doorInfo = data?.doorInfo || FALLBACK_DOOR_INFO

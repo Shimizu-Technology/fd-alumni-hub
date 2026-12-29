@@ -360,6 +360,19 @@ it('Sponsors stops asking while the phone is offline', async () => {
   expect(screen.getByRole('heading', { name: 'We couldn’t check if sponsoring is open' })).toBeInTheDocument()
 })
 
+it('Sponsors doesn’t trust an answer that was already on its way when the connection broke', async () => {
+  const read = sponsors()
+  await screen.findByRole('heading', { name: 'How to sponsor' })
+  const answers: (() => void)[] = []
+  vi.stubGlobal('fetch', vi.fn(() => new Promise((resolve) => { answers.push(() => resolve(new Response(JSON.stringify({ siteMode: home.siteMode }), { status: 200, headers: { 'Content-Type': 'application/json' } }))) })))
+  read.mockRestore()
+  // Asked, then the signal goes, then the old answer lands.
+  await act(async () => { document.dispatchEvent(new Event('visibilitychange')) })
+  await signal('offline')
+  await act(async () => { answers[0]() })
+  expect(await screen.findByRole('heading', { name: 'We couldn’t check if sponsoring is open' })).toBeInTheDocument()
+})
+
 it('reads the season again when the phone reopens a page it had put away, and not on an ordinary load', async () => {
   const read = sponsors()
   await screen.findByRole('heading', { name: 'How to sponsor' })
