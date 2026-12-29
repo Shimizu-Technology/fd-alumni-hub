@@ -16,7 +16,7 @@
 :root {
   color-scheme: dark;
   --arena-display: 'Barlow Condensed', 'Barlow Condensed Fallback', 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-  --arena-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --arena-sans: 'Plus Jakarta Sans', 'Plus Jakarta Sans Fallback', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
   /* Unified Dark Arena Tokens */
   --fd-maroon: #8a1939;

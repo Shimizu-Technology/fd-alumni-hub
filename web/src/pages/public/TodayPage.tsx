@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { GameNightDates } from '../../components/GameNightDates'
 import { EventRows } from '../../components/public/EventRows'
 import { GameRow } from '../../components/public/Games'
-import { Band, Empty, Loading, More, PageTop, Prose, StaleNote, Trouble } from '../../components/public/kit'
+import { Band, Chips, Empty, Loading, More, PageTop, Prose, StaleNote, Trouble } from '../../components/public/kit'
 import { NotYet } from '../../components/public/NotYet'
 import { Photo } from '../../components/public/Photo'
 import { PhotoWall } from '../../components/public/PhotoWall'
@@ -116,7 +115,10 @@ export function TodayPage() {
       <PageTop title={<>Tonight in The&nbsp;Jungle</>} lead={!offSeason && data?.date ? `${formatGuamDate(data.date, { weekday: 'long' })}, Guam time` : undefined}>
         {!offSeason && (
           <div className="night-dates">
-            <GameNightDates dates={dates} selected={selectedDate} today={today} onSelect={changeDate} />
+            {(dates.length > 0 || selectedDate !== today) && (
+              <Chips label="Game nights (Guam time)" value={selectedDate} onChange={(next) => changeDate(next === today ? '' : next)}
+                options={[...new Set([today, ...dates])].sort().map((night) => ({ value: night, label: night === today ? 'Today' : formatGuamDate(night, { weekday: 'short', year: undefined }) }))} />
+            )}
             <label className="fd-field"><span>Pick a date</span><input type="date" value={selectedDate} onChange={(event) => changeDate(event.target.value)} /></label>
           </div>
         )}

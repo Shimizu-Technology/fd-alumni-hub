@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { formatTicketPrice, ticketStateLabel } from '../../components/CampaignEventCard'
+import { formatTicketPrice, ticketStateLabel } from '../../lib/fundraisers'
 import { Band, Loading, More, Out, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { NotYet } from '../../components/public/NotYet'
 import { useSiteMode } from '../../contexts/SiteModeContext'

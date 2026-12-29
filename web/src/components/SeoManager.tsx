@@ -1,10 +1,11 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
+import { classDisplayLabel, classKeyFromRoute } from '../lib/history'
 import { SITE_URL } from '../lib/site'
 
-export const SITE_NAME = 'FD Alumni Basketball Hub'
+export const SITE_NAME = 'FD Alumni Basketball'
 const DEFAULT_IMAGE = `${SITE_URL}/og-image.png`
-const DEFAULT_DESCRIPTION = 'Central hub for FD Alumni Basketball Tournament schedules, standings, HåfaPass tickets, Clutch streams, news, media, sponsors, and history.'
+const DEFAULT_DESCRIPTION = 'The Father Duenas alumni basketball tournament in The Jungle: dates, schedule, scores, every class’s titles, photos and ways to help the host class.'
 
 type SeoRoute = {
   title: string
@@ -20,76 +21,82 @@ const unknownRouteSeo: SeoRoute = {
 
 const routeSeo: Record<string, SeoRoute> = {
   '/': {
-    title: `${SITE_NAME} | Schedule, Standings, Tickets & Streams`,
+    title: 'FD Alumni Basketball Tournament | The Jungle, Guam',
     description: DEFAULT_DESCRIPTION,
   },
   '/host-year': {
-    title: `Host Year & Fundraisers | ${SITE_NAME}`,
-    description: 'Upcoming host-class fundraisers, HåfaPass ticket links, Alumni Golf registration, tournament countdown, and class announcements.',
+    title: `Host class fundraisers | ${SITE_NAME}`,
+    description: 'Fundraisers from the class hosting this year’s FD Alumni Basketball Tournament, how much they’ve raised and how to help.',
   },
   '/today': {
-    title: `Today at The Jungle | ${SITE_NAME}`,
-    description: 'Game-day schedule, roster details, live links, and fan predictions for FD Alumni Basketball Tournament action in Guam.',
+    title: `Tonight in The Jungle | ${SITE_NAME}`,
+    description: 'Tonight’s FD Alumni Basketball games with live scores, food, fan votes and what to know before you come.',
   },
   '/schedule': {
-    title: `Tournament Schedule | ${SITE_NAME}`,
-    description: 'View FD Alumni Basketball Tournament game times, matchups, divisions, ticket links, and stream links in Guam time.',
+    title: `Schedule | ${SITE_NAME}`,
+    description: 'Every FD Alumni Basketball Tournament game by day, team and division, in Guam time.',
   },
   '/bracket': {
-    title: `Playoff Bracket | ${SITE_NAME}`,
-    description: 'Follow FD Alumni Basketball Tournament playoff matchups, seeds, and championship bracket results.',
+    title: `Playoff bracket | ${SITE_NAME}`,
+    description: 'Who plays who in the FD Alumni Basketball Tournament playoffs, up to the championship.',
   },
   '/standings': {
     title: `Standings | ${SITE_NAME}`,
-    description: 'Follow FD Alumni Basketball Tournament standings, records, point differential, and score coverage by division.',
+    description: 'Pool-play wins, losses and point differential for every FD Alumni Basketball Tournament team.',
   },
   '/tickets': {
-    title: `Tickets & Fundraisers | ${SITE_NAME}`,
-    description: 'Find official HåfaPass ticket links for FD Alumni Basketball Tournament games, passes, and host-class fundraisers.',
+    title: `Tickets | ${SITE_NAME}`,
+    description: 'Tickets for FD Alumni Basketball Tournament games and host-class fundraisers, sold on HåfaPass.',
   },
   '/teams': {
-    title: `Tournament Teams | ${SITE_NAME}`,
-    description: 'Browse FD Alumni Basketball Tournament class teams, rosters, schedules, and division standings.',
+    title: `Teams | ${SITE_NAME}`,
+    description: 'Every team in the FD Alumni Basketball Tournament, with its classes, games and roster.',
   },
   '/watch': {
-    title: `Watch & Tickets | ${SITE_NAME}`,
-    description: 'Find partner links for HåfaPass tickets, Clutch streams, local coverage, and FD Alumni Basketball Tournament game media.',
+    title: `Watch | ${SITE_NAME}`,
+    description: 'Live streams and past games from the FD Alumni Basketball Tournament.',
   },
   '/info': {
-    title: `Rules & Tournament Info | ${SITE_NAME}`,
-    description: 'Public tournament information, rules highlights, ticket guidance, and venue notes for the FD Alumni Basketball Tournament.',
+    title: `Before you come | ${SITE_NAME}`,
+    description: 'Where the FD Alumni Basketball Tournament is played, how tickets work and the rules in short.',
   },
   '/news': {
-    title: `News & Coverage | ${SITE_NAME}`,
-    description: 'Browse FD Alumni Basketball Tournament coverage, GSPN links, partner articles, and local basketball updates.',
+    title: `News | ${SITE_NAME}`,
+    description: 'Stories about the FD Alumni Basketball Tournament from Guam’s papers and sports sites.',
   },
   '/gallery': {
-    title: `Gallery | ${SITE_NAME}`,
-    description: 'Browse sourced FD Alumni Basketball Tournament photos, media links, and archived tournament images.',
+    title: `Photos and videos | ${SITE_NAME}`,
+    description: 'Photos and videos from the FD Alumni Basketball Tournament, year by year.',
   },
   '/history': {
-    title: `Tournament History | ${SITE_NAME}`,
-    description: 'Explore FD Alumni Basketball Tournament history, archived seasons, past scores, articles, and media links.',
+    title: `Champions and history | ${SITE_NAME}`,
+    description: 'FD Alumni Basketball Tournament champions, final scores and photos, year by year.',
   },
   '/sponsors': {
     title: `Sponsors | ${SITE_NAME}`,
-    description: 'View FD Alumni Basketball Tournament sponsors, partner acknowledgements, and community supporters.',
+    description: 'How to sponsor the FD Alumni Basketball Tournament, and who has.',
   },
+}
+
+/** "/classes/06" is the Class of 2006. */
+function classTitle(pathname: string) {
+  const key = classKeyFromRoute(pathname.split('/').filter(Boolean)[1])
+  return key ? classDisplayLabel(key) : 'Class'
 }
 
 export function seoForPath(pathname: string): SeoRoute {
   if (pathname.startsWith('/admin')) {
     return {
       title: `Admin | ${SITE_NAME}`,
-      description: 'Secure admin workspace for FD Alumni Basketball Hub staff.',
+      description: 'For tournament organizers.',
       robots: 'noindex,nofollow',
     }
   }
 
   if (pathname.startsWith('/fundraisers/') || pathname.startsWith('/host-year/events/')) {
     return {
-      title: `Host Year Fundraiser | ${SITE_NAME}`,
-      description: 'Details, flyers, recaps, and ticket links for FD Alumni Basketball Tournament host-class fundraisers.',
+      title: `Fundraiser | ${SITE_NAME}`,
+      description: 'When and where it is, how to get in, and what it raised for the class hosting the FD Alumni Basketball Tournament.',
     }
   }
 
@@ -100,22 +107,22 @@ export function seoForPath(pathname: string): SeoRoute {
   if (pathname.startsWith('/history/')) {
     const year = pathname.split('/').filter(Boolean)[1]
     return {
-      title: `${year || 'Archive'} Tournament Archive | ${SITE_NAME}`,
-      description: `Archived FD Alumni Basketball Tournament scores, articles, media, and research notes${year ? ` for ${year}` : ''}.`,
+      title: `${year || 'Past'} tournament | ${SITE_NAME}`,
+      description: `Champions, scores, photos and stories from the ${year ? `${year} ` : ''}FD Alumni Basketball Tournament.`,
     }
   }
 
   if (pathname.startsWith('/classes/')) {
     return {
-      title: `Class Archive | ${SITE_NAME}`,
-      description: 'View a class archive with FD Alumni Basketball Tournament title history, team entries, games, and related coverage.',
+      title: `${classTitle(pathname)} | ${SITE_NAME}`,
+      description: 'One class’s banner, titles, teams, photos and games in the FD Alumni Basketball Tournament.',
     }
   }
 
   if (pathname.startsWith('/teams/')) {
     return {
-      title: `Class Team Profile | ${SITE_NAME}`,
-      description: 'View a tournament class team profile with roster, schedule, standings, title history, and related coverage.',
+      title: `Team | ${SITE_NAME}`,
+      description: 'A team’s games, record and roster in the FD Alumni Basketball Tournament.',
     }
   }
 

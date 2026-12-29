@@ -1,4 +1,4 @@
-const SHELL_CACHE = 'fd-alumni-hub-shell-v3';
+const SHELL_CACHE = 'fd-alumni-hub-shell-v4';
 const API_CACHE = 'fd-alumni-hub-api-v1';
 const ALLOWED_CACHES = new Set([SHELL_CACHE, API_CACHE]);
 const OFFLINE_URL = '/offline.html';

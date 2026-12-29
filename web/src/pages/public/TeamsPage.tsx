@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Band, Chips, Empty, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { NotYet } from '../../components/public/NotYet'
 import { api } from '../../lib/api'
+import { sortedClassCohorts } from '../../lib/classes'
 import { classDisplayLabel } from '../../lib/history'
 import { teamName } from '../../lib/gameView'
 import { useAsync } from '../../lib/hooks'
@@ -53,5 +54,5 @@ export function TeamsPage() {
 function classNames(team: Team) {
   if (team.classCohorts.length === 1 && team.classCohorts[0].displayName.endsWith(teamName(team))) return null
   if (!team.classCohorts.length) return null
-  return classDisplayLabel(team.classCohorts.map((cohort) => cohort.key).sort().join('/'))
+  return classDisplayLabel(sortedClassCohorts(team.classCohorts).map((cohort) => cohort.key).join('/'))
 }

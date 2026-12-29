@@ -33,7 +33,7 @@ export function HostBand({ hostClass, title, events, to, recap = false }: {
       {photo && <Photo className="host-band-photo" url={photo.url} ratio="3 / 2" sizes="(min-width: 900px) 46vw, 100vw" credit={photo.credit}><ArcEdge /></Photo>}
       <div className="host-band-copy">
         <h2 className="fd-h2">{!hostClass ? title : recap ? `The ${hostClass.displayName} hosted.` : `The ${hostClass.displayName} is hosting.`}</h2>
-        <p className="fd-lead">{open.length ? 'Come out to a fundraiser and help them get there.' : recap ? 'See what they put on along the way.' : 'New fundraiser dates will be listed here.'}</p>
+        <p className="fd-lead">{recap ? 'See what they put on along the way.' : open.length ? 'Come out to a fundraiser and help them get there.' : 'New fundraiser dates will be listed here.'}</p>
         {shown.length > 0 && <EventRows events={shown} />}
         {shown.length === 0 && last && <EventRows events={[last]} />}
         {hasOpenDates(shown) && <p className="event-legend">Dashed dates aren’t final yet.</p>}

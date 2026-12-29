@@ -1,5 +1,5 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { formatTicketPrice, ticketStateLabel } from '../../components/CampaignEventCard'
+import { formatTicketPrice, ticketStateLabel } from '../../lib/fundraisers'
 import { EventRows, hasOpenDates } from '../../components/public/EventRows'
 import { hostPhoto, MeterBand } from '../../components/public/HostSections'
 import { Band, Empty, Loading, More, Out, PageTop, Prose, Trouble } from '../../components/public/kit'

@@ -5,6 +5,7 @@ import { Band, Chips, Empty, Loading, More, PageTop, StaleNote, Trouble } from '
 import { NotYet } from '../../components/public/NotYet'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
+import { gameView } from '../../lib/gameView'
 import { useAsync } from '../../lib/hooks'
 import type { BracketDivisionGroup, Game } from '../../lib/types'
 
@@ -17,6 +18,7 @@ export function BracketPage() {
   const { data, loading, error, reload } = useAsync(() => api.publicBracket({ year }), [year])
   const divisions = data?.divisions || []
   const active = divisions.find(({ division }) => division.id === divisionId) || divisions[0] || null
+  const decided = divisions.every(({ rounds }) => rounds.some((round) => isDecider(round.round) && round.games.every((game) => gameView(game).winner)))
   const offSeason = !(error && !data) && (
     (!year && siteModeResolved && siteMode.mode === 'fundraising' && !siteMode.schedulePublished && divisions.length === 0)
     || Boolean(data && !data.tournament && divisions.length === 0)
@@ -24,7 +26,7 @@ export function BracketPage() {
 
   return (
     <>
-      <PageTop title={data?.tournament ? `${data.tournament.year} playoffs` : 'Playoff bracket'} lead={offSeason ? undefined : 'Lose and you’re out. Winners move on as scores go final.'} />
+      <PageTop title={data?.tournament ? `${data.tournament.year} playoffs` : 'Playoff bracket'} lead={offSeason || !divisions.length ? undefined : decided ? 'The titles are settled.' : 'Lose and you’re out. Winners move on as scores go final.'} />
       {offSeason ? (
         <NotYet title="No bracket yet" photo={3}>Playoff matchups go up once pool play is done.</NotYet>
       ) : (
@@ -57,7 +59,7 @@ function Bracket({ group }: { group: BracketDivisionGroup }) {
         <div key={round.round} className={`bracket-round${isDecider(round.round) ? ' bracket-round--final' : ''}`}>
           <h2 className="fd-h3">{round.label}</h2>
           <ol style={{ ['--slots' as string]: slots }}>
-            {round.games.map((game) => <li key={game.id} className={feedsNext(group, index) ? 'has-next' : undefined}><GameRow game={withoutStage(game)} showDate /></li>)}
+            {round.games.map((game) => <li key={game.id} className={isDecider(round.round) ? 'bracket-final fd-band--night' : feedsNext(group, index) ? 'has-next' : undefined}><GameRow game={withoutStage(game)} showDate big={isDecider(round.round)} /></li>)}
           </ol>
         </div>
       ))}

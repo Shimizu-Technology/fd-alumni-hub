@@ -27,8 +27,9 @@ export type PhotoNote = {
   cut?: number
   /** Opens the home page until the host class picks its own. */
   hero?: boolean
-  /** Shown on the home page, in this order, unless organizers tag photos `home`. */
+  /** The same picture as another one on file, so a page never shows both. */
   same?: boolean
+  /** Shown on the home page, in this order, unless organizers tag photos `home`. */
   pick?: number
   /** The picture no longer loads at its source. */
   dead?: boolean

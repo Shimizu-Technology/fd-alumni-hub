@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChampionsBoard } from '../../components/public/ChampionsBoard'
 import { ClassFinder } from '../../components/public/ClassFinder'
+import { FinalBoard } from '../../components/public/FinalBoard'
 import { GameDays } from '../../components/public/Games'
 import { HomeHero } from '../../components/public/HomeHero'
 import { HostBand, MeterBand } from '../../components/public/HostSections'
@@ -14,7 +15,7 @@ import { DateBoard, DateBoardOff } from '../../components/public/DateBoard'
 import { AlertNotices } from '../../components/PublicLayout'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
-import { mergeChampionRecords, shortClass, tidyScore } from '../../lib/classLegacy'
+import { mergeChampionRecords, recordTag, shortClass, tidyScore } from '../../lib/classLegacy'
 import { guamDayLabel } from '../../lib/datetime'
 import { DEFAULT_GAME_VENUE, isTentativeDateText } from '../../lib/games'
 import { graduationYearFor } from '../../lib/history'
@@ -128,8 +129,8 @@ export function HomePage() {
       )}
 
       {recapChampions.length > 1 && (
-        <Band tone="paint" title={`${tournament?.year} champions`} action={<More to={`/history/${tournament?.year}`}>Scores, photos and stories</More>}>
-          <ChampionsBoard records={recapChampions} />
+        <Band tone="night" title={`${tournament?.year} champions`} action={<More to={`/history/${tournament?.year}`}>Scores, photos and stories</More>}>
+          <div className="year-champions">{recapChampions.map((record) => <FinalBoard key={record.id} record={record} label={`${recordTag(record) || 'Tournament'} champions`} />)}</div>
         </Band>
       )}
 

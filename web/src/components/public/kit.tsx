@@ -1,6 +1,7 @@
 import { CenterCourt } from './Court'
 import { useId, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { useShownChip } from '../../lib/useShownChip'
 import { IconArrowRight, IconExternal } from '../Icons'
 
 type Tone = 'wall' | 'paint' | 'floor' | 'night'
@@ -69,8 +70,9 @@ export function Chips<T extends string | number | null>({ label, options, value,
   value: T
   onChange: (value: T) => void
 }) {
+  const row = useShownChip<HTMLDivElement>(value, options.length)
   return (
-    <div className="chips" role="group" aria-label={label}>
+    <div ref={row} className="chips" role="group" aria-label={label}>
       {options.map((option) => (
         <button key={String(option.value)} type="button" aria-pressed={option.value === value} aria-label={option.name}
           onClick={() => onChange(option.value)}>

@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { FinalBoard } from '../../components/public/FinalBoard'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { VideoCards } from '../../components/public/Videos'
@@ -22,10 +22,13 @@ import type { Article, MediaAsset, TournamentChampion } from '../../lib/types'
 import { safeHttpsHref } from '../../lib/urls'
 import { Out } from '../../components/public/kit'
 
+/** The finals and the nights just before them. */
+const firstGames = 12
 const archiveYears = [...new Set(staticChampionRecords().map((record) => record.year))].sort((a, b) => a - b)
 
 export function HistoryDetailPage() {
   const { hash } = useLocation()
+  const [allGamesYear, setAllGamesYear] = useState<number | null>(null)
   const { year = '' } = useParams()
   const numericYear = parseArchiveYear(year)
   const { data, loading, error, reload } = useAsync(async () => {
@@ -79,7 +82,9 @@ export function HistoryDetailPage() {
   const games = archive?.games || []
   const scored = games.filter(hasResult)
   const unscored = games.filter((game) => !hasResult(game))
+  const showAll = allGamesYear === numericYear
   const over = tournament?.status === 'completed' || Boolean(main)
+  const listed = (over ? scored : games).slice().reverse()
   const photos = (archive?.media || []).filter(isRealPhoto)
   const uniquePhotos = photos.filter((photo, index) => !photoNote(photo.imageUrl)?.same && photos.findIndex((other) => other.imageUrl === photo.imageUrl) === index)
   const cover = yearCover(uniquePhotos)
@@ -111,8 +116,9 @@ export function HistoryDetailPage() {
       {games.length > 0 && (
         <Band tone="wall" title={over ? 'Scores' : 'Games'} lead={over && unscored.length ? `${scored.length} of ${games.length} games have a score on record.` : undefined}>
           <div className="game-list game-list--grid">
-            {(over ? scored : games).slice().reverse().map((game) => <GameRow key={game.id} game={game} showDate />)}
+            {listed.slice(0, showAll ? undefined : firstGames).map((game) => <GameRow key={game.id} game={game} showDate />)}
           </div>
+          {listed.length > firstGames && !showAll && <p className="fd-more"><button type="button" className="fd-btn fd-btn--line" onClick={() => setAllGamesYear(numericYear)}>Show all {listed.length} games</button></p>}
           {over && unscored.length > 0 && (
             <details className="fd-details">
               <summary>Show the {unscored.length} games without a score</summary>

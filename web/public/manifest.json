@@ -1,7 +1,7 @@
 {
-  "name": "FD Alumni Basketball Tournament Hub",
+  "name": "FD Alumni Basketball Tournament",
   "short_name": "FD Hub",
-  "description": "Central hub for FD Alumni Basketball Tournament schedules, standings, tickets, streams, news, media, sponsors, and history.",
+  "description": "The Father Duenas alumni basketball tournament in The Jungle: dates, schedule, scores, every class’s titles, photos and ways to help the host class.",
   "id": "/",
   "start_url": "/",
   "display": "standalone",
@@ -53,23 +53,23 @@
   "dir": "ltr",
   "shortcuts": [
     {
-      "name": "Today at The Jungle",
-      "short_name": "Today",
-      "description": "Open game-day notes, roster details, and live links.",
+      "name": "Tonight in The Jungle",
+      "short_name": "Tonight",
+      "description": "Live scores, food and fan votes.",
       "url": "/today",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Tournament Schedule",
+      "name": "Schedule",
       "short_name": "Schedule",
-      "description": "Open FD Alumni Basketball Tournament schedule and links.",
+      "description": "Every game in Guam time.",
       "url": "/schedule",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
       "name": "Standings",
       "short_name": "Standings",
-      "description": "Open tournament standings and score coverage.",
+      "description": "Pool-play wins and losses.",
       "url": "/standings",
       "icons": [{ "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     }

@@ -155,7 +155,7 @@ describe('public/sw.js offline caching', () => {
 
     await sw.triggerLifecycle('install')
     expect(sw.skipWaiting).toHaveBeenCalledOnce()
-    const shell = sw.cacheMap.get('fd-alumni-hub-shell-v3')
+    const shell = sw.cacheMap.get('fd-alumni-hub-shell-v4')
     expect(shell).toBeDefined()
     expect(await shell!.match('/')).toBeDefined()
     expect(await shell!.match('/assets/index-v1.js')).toBeDefined()
@@ -166,7 +166,7 @@ describe('public/sw.js offline caching', () => {
     await sw.triggerLifecycle('activate')
     expect(sw.claim).toHaveBeenCalledOnce()
     expect(sw.cacheMap.has('fd-alumni-hub-v2')).toBe(false)
-    expect(sw.cacheMap.has('fd-alumni-hub-shell-v3')).toBe(true)
+    expect(sw.cacheMap.has('fd-alumni-hub-shell-v4')).toBe(true)
 
     // First-visit offline reload immediately works without a prior second page load
     online = false
@@ -223,7 +223,7 @@ describe('public/sw.js offline caching', () => {
     })
 
     await sw.triggerLifecycle('install')
-    const shell = sw.cacheMap.get('fd-alumni-hub-shell-v3')!
+    const shell = sw.cacheMap.get('fd-alumni-hub-shell-v4')!
     expect(await shell.match('/assets/index-v1.js')).toBeDefined()
 
     version = 2
@@ -253,7 +253,7 @@ describe('public/sw.js offline caching', () => {
     })
 
     await sw.triggerLifecycle('install')
-    const shell = sw.cacheMap.get('fd-alumni-hub-shell-v3')!
+    const shell = sw.cacheMap.get('fd-alumni-hub-shell-v4')!
 
     // Cache a lazy route chunk and a Vite-emitted font via normal static asset fetches
     await sw.dispatchFetch(

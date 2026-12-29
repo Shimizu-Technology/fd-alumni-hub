@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import type { PublicCampaignEvent } from '../../lib/types'
-import { eventKindLabel, fundraiserStatus } from '../CampaignEventCard'
-import { fundraiserDateStamp } from '../FundraiserList'
+import { eventKindLabel, fundraiserStatus } from '../../lib/fundraisers'
+import { fundraiserDateStamp } from '../../lib/fundraisers'
 import { IconArrowRight } from '../Icons'
 
 /** One line per fundraiser: when, what, and only the status that matters. */

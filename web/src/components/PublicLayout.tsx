@@ -87,6 +87,9 @@ function PublicShell() {
     ? []
     : siteMode.mobileBottomNav.filter((item): item is SiteLink => item.to !== null && !(hideInSeason && inSeasonPaths.has(item.to)))
   const visibleMenuItems = activeNavItemsForMode(siteMode)
+  // "Recap" points at /history/2027, so History lets go of the highlight there.
+  const recapPath = siteMode.navItems.some((item) => item.to.startsWith('/history/'))
+  const endsHere = (to: string) => to === '/' || (to === '/history' && recapPath)
 
   useEffect(() => {
     setOpen(false)
@@ -161,7 +164,7 @@ function PublicShell() {
           <span>FD Alumni Basketball</span>
         </NavLink>
         <nav className="site-nav" aria-label="Primary navigation">
-          {desktopNavItems.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'}>{item.label}</NavLink>)}
+          {desktopNavItems.map((item) => <NavLink key={item.to} to={item.to} end={endsHere(item.to)}>{item.label}</NavLink>)}
         </nav>
         <button
           type="button"
@@ -176,7 +179,7 @@ function PublicShell() {
       </header>
       {quickLinks.length > 0 && (
         <nav className="site-tabs" aria-label="Tournament quick links">
-          {quickLinks.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'}>{item.label}</NavLink>)}
+          {quickLinks.map((item) => <NavLink key={item.to} to={item.to} end={endsHere(item.to)}>{item.label}</NavLink>)}
         </nav>
       )}
 
@@ -189,7 +192,7 @@ function PublicShell() {
               <button ref={closeButtonRef} className="site-menu-button" type="button" aria-label="Close menu" onClick={() => setOpen(false)}>Close <IconClose size={24} /></button>
             </div>
             <nav className="site-menu-links" aria-label="Full menu navigation">
-              {visibleMenuItems.map((item) => <NavLink key={item.to} to={item.to} end={item.to === '/'} onClick={() => setOpen(false)}>{item.label}</NavLink>)}
+              {visibleMenuItems.map((item) => <NavLink key={item.to} to={item.to} end={endsHere(item.to)} onClick={() => setOpen(false)}>{item.label}</NavLink>)}
             </nav>
             <NavLink className="site-menu-admin" to="/admin" onClick={() => setOpen(false)}>Organizer sign in</NavLink>
           </div>
@@ -225,7 +228,7 @@ function PublicShell() {
             <p><strong>FD Alumni Basketball Tournament</strong>{tournament?.hostClassLabel && <span>Hosted in {tournament.year} by the {tournament.hostClassLabel}</span>}</p>
           </div>
           <nav className="site-footer-links" aria-label="All pages">
-            {visibleMenuItems.map(({ to, label }) => <NavLink key={to} to={to} end={to === '/'}>{label}</NavLink>)}
+            {visibleMenuItems.map(({ to, label }) => <NavLink key={to} to={to} end={endsHere(to)}>{label}</NavLink>)}
           </nav>
           <div className="site-footer-links site-footer-links--out">
             <a href="https://fatherduenas.com/" target="_blank" rel="noreferrer">Father Duenas</a>

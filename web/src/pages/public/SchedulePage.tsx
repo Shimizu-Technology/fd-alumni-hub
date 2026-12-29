@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { dayId, GameDays, groupByDay } from '../../components/public/Games'
-import { Band, Empty, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
+import { GameDays, groupByDay } from '../../components/public/Games'
+import { Band, Chips, Empty, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { NotYet } from '../../components/public/NotYet'
 import { SelectField } from '../../components/public/SelectField'
 import { useSiteMode } from '../../contexts/SiteModeContext'
@@ -24,12 +24,16 @@ export function SchedulePage() {
   const games = data?.games || []
   const days = groupByDay(games)
   const todayLabel = guamDayLabel(new Date().toISOString())
-  const today = days.find(([day]) => day === todayLabel)
+  const [picked, setPicked] = useState<string | null>(null)
   const offSeason = !(error && !data) && (
     (!year && siteModeResolved && siteMode.mode === 'fundraising' && !siteMode.schedulePublished && games.length === 0)
     || Boolean(data && !data.tournament && games.length === 0)
   )
   const filtered = Boolean(teamId || division || phase)
+  // One day at a time, starting tonight or on the next game day. A filter shows every day it matches.
+  const next = games.find((game) => Date.parse(game.startTime) >= Date.now())
+  const opening = days.some(([day]) => day === todayLabel) ? todayLabel : next ? guamDayLabel(next.startTime) : days[days.length - 1]?.[0]
+  const day = filtered || days.length < 2 ? everyDay : days.some(([option]) => option === picked) || picked === everyDay ? picked! : opening
   const clear = () => { setTeamId(''); setDivision(''); setPhase('') }
 
   return (
@@ -38,10 +42,7 @@ export function SchedulePage() {
         title={options?.tournament ? `${options.tournament.year} schedule` : 'Schedule'}
         lead={offSeason ? undefined : 'All times are Guam time.'}
         actions={offSeason || !options ? undefined : (
-          <>
-            {today && <a className="fd-btn" href={`#${dayId(todayLabel)}`}>Jump to today</a>}
-            {siteMode.sections.bracket && <More to={year ? `/bracket?year=${year}` : '/bracket'}>Playoff bracket</More>}
-          </>
+          siteMode.sections.bracket && <More to={year ? `/bracket?year=${year}` : '/bracket'}>Playoff bracket</More>
         )}
       />
       {offSeason ? (
@@ -67,12 +68,11 @@ export function SchedulePage() {
             </Empty>
           ) : (
             <>
-              {days.length > 1 && (
-                <nav className="day-jump" aria-label="Jump to a day">
-                  {days.map(([day]) => <a key={day} href={`#${dayId(day)}`} aria-current={day === todayLabel ? 'date' : undefined}>{shortDay(day)}</a>)}
-                </nav>
+              {days.length > 1 && !filtered && (
+                <Chips label="Day" value={day} onChange={setPicked}
+                  options={[{ value: everyDay, label: 'Every day' }, ...days.map(([option]) => ({ value: option, label: option === todayLabel ? 'Today' : shortDay(option), name: option }))]} />
               )}
-              <GameDays games={games} aside={(day) => (day === todayLabel && siteMode.sections.tonight ? <Link className="fd-link" to="/today">Tonight’s guide</Link> : null)} />
+              <GameDays games={day === everyDay ? games : games.filter((game) => guamDayLabel(game.startTime) === day)} aside={(shown) => (shown === todayLabel && siteMode.sections.tonight ? <Link className="fd-link" to="/today">Tonight’s guide</Link> : null)} />
             </>
           )}
         </Band>
@@ -81,10 +81,12 @@ export function SchedulePage() {
   )
 }
 
-/** "Friday, June 25, 2027" as "Fri 25 Jun" would say it out loud: "Jun 25". */
+const everyDay = 'every'
+
+/** "Friday, June 25, 2027" on a small button: "Fri, Jun 25". */
 function shortDay(day: string) {
-  const [, monthDay = day] = day.split(', ')
-  return monthDay.replace(/^(\w{3})\w*/, '$1')
+  const [weekday, monthDay] = day.split(', ')
+  return monthDay ? `${weekday.slice(0, 3)}, ${monthDay.replace(/^(\w{3})\w*/, '$1')}` : day
 }
 
 function phaseLabel(phase: string) {
