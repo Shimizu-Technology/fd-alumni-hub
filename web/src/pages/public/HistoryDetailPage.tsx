@@ -7,7 +7,6 @@ import { Band, Loading, More, PageTop, StaleNote, Trouble } from '../../componen
 import { Photo } from '../../components/public/Photo'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { StoryList } from '../../components/public/Stories'
-import { ordinal } from './HomePage'
 import { SponsorLogos } from './SponsorsPage'
 import { StandingsTable } from './StandingsPage'
 import { api } from '../../lib/api'
@@ -99,14 +98,14 @@ export function HistoryDetailPage() {
   const played = poolGames.length > 0 && scoredPool === poolGames.length && poolGames.every(hasResult) ? archive?.standings || [] : []
   const stories = pressStories(archive?.articles)
   const videos = (archive?.media || []).filter((asset) => asset.mediaType === 'video')
-  const empty = archive && !games.length && !archive.articles.length && !archive.media.length
+  const empty = archive && !archive.failed.length && main?.status !== 'cancelled' && !games.length && !archive.articles.length && !archive.media.length
 
   return (
     <>
       <PageTop
         back={back}
         title={yearTitle(numericYear, champions, main)}
-        lead={yearLead(tournament, main?.status === 'cancelled')}
+        lead={yearLead(tournament, main?.status === 'cancelled', games.length > 0)}
         media={cover && <Photo url={cover.imageUrl} ratio={isWide(cover) ? '16 / 9' : '3 / 2'} eager sizes="(min-width: 900px) 46vw, 100vw" credit={photoCredit(cover)} />}
       />
       {Boolean(archive?.failed.length) && <StaleNote onRetry={reload}>Some of this page didn’t load: {archive!.failed.join(', ')}.</StaleNote>}
@@ -186,13 +185,17 @@ function yearTitle(year: number, records: TournamentChampion[], main?: Tournamen
   return `${year} tournament`
 }
 
-/** "The 43rd. Jul 3–30, 2026. Hosted by the Class of 2016, “Summer of Sixteen”." */
-function yearLead(tournament: Tournament | null, cancelled: boolean) {
+/**
+ * "Jul 3–30, 2026. Hosted by the Class of 2016, “Summer of Sixteen”."
+ * Dates on file for years without any games are placeholders or guesses, so they
+ * stay off the page. So do edition numbers: the papers counted differently (the 30th in
+ * 2015, the 43rd in 2026).
+ */
+function yearLead(tournament: Tournament | null, cancelled: boolean, hasGames: boolean) {
   if (!tournament) return undefined
   const host = tournament.hostClassLabel && `Hosted by the ${tournament.hostClassLabel}`
   const parts = [
-    !cancelled && tournament.editionNumber && `The ${ordinal(tournament.editionNumber)} alumni tournament`,
-    !cancelled && tournament.status !== 'cancelled' && formatTournamentWindow(tournament),
+    !cancelled && tournament.status !== 'cancelled' && hasGames && formatTournamentWindow(tournament),
     [host, tournament.theme && `“${tournament.theme}”`].filter(Boolean).join(', '),
   ].filter(Boolean)
   return parts.length ? `${parts.join('. ')}.` : undefined

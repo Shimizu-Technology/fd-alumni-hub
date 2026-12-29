@@ -84,12 +84,29 @@ it('shows hosts, theme, scorers, stories and video in the year archive', async (
   vi.spyOn(api, 'publicChampions').mockResolvedValue({ championRecords: champions, titleCounts: [], entryTitleCounts: [] })
   openArchive('/history/2026')
 
-  expect(await screen.findByText(/The 43rd alumni tournament.*Hosted by the Class of 2016, “Summer of Sixteen”\./)).toBeInTheDocument()
+  expect(await screen.findByText(/Hosted by the Class of 2016, “Summer of Sixteen”\./)).toBeInTheDocument()
   expect(screen.getByText('Noah Tenorio 19 points')).toBeInTheDocument()
   expect(screen.getByText('Maroon finals recap')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Watch highlights' })).toHaveAttribute('href', '#archive-video-33')
   expect(screen.getByRole('button', { name: /play gold championship broadcast/i })).toBeInTheDocument()
   expect(screen.getByText(/Luis Cruz/)).toBeInTheDocument()
+})
+
+it('shows a past year’s dates only when its games are on file', async () => {
+  mockYearArchive()
+  vi.spyOn(api, 'publicSchedule').mockResolvedValue({ tournament: season, games: [], teams: [], divisions: [], phases: [] })
+  vi.spyOn(api, 'publicChampions').mockResolvedValue({ championRecords: champions, titleCounts: [], entryTitleCounts: [] })
+  openArchive('/history/2026')
+
+  expect(await screen.findByText('Hosted by the Class of 2016, “Summer of Sixteen”.')).toBeInTheDocument()
+})
+
+it('never says a year is empty when it only failed to load', async () => {
+  for (const call of ['publicSchedule', 'publicStandings', 'publicArticles', 'publicMedia', 'publicSponsors', 'publicChampions'] as const) vi.spyOn(api, call).mockRejectedValue(new Error('Offline'))
+  openArchive('/history/2026')
+
+  expect(await screen.findByText(/Some of this page didn’t load/)).toBeInTheDocument()
+  expect(screen.queryByText(/are on file yet/)).toBeNull()
 })
 
 it('keeps the saved champions when the server is down', async () => {

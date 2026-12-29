@@ -171,7 +171,7 @@ export function shortClass(label?: string | null) {
 
 /** Player notes are typed in shorthand. "4 3PM; first class to…" reads as "4 threes. First class to…". */
 export function tidyFeat(note?: string | null) {
-  return plainStats(note || '').replace(/\ball 3 divisions & in 4 decades\b/, 'all three divisions and to win in four decades').replace(/\s&\s/g, ' and ')
+  return plainStats(note || '').replace(/\ball 3 divisions & in 4 decades\b/, 'all three divisions, and the first with titles in four decades').replace(/\s&\s/g, ' and ')
     .split(/;\s*/).map((part) => part.trim()).filter(Boolean)
     .map((part, index) => (index ? part[0].toUpperCase() + part.slice(1) : part)).join('. ')
 }

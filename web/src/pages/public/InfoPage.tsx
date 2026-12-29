@@ -24,7 +24,7 @@ const fallback: InfoGuide = {
 const gym = pagePhoto('info')
 
 export function InfoPage() {
-  const { siteMode } = useSiteMode()
+  const { siteMode, siteModeResolved } = useSiteMode()
   const [search] = useSearchParams()
   const year = search.get('year') || undefined
   const tournamentId = search.get('tournamentId') || undefined
@@ -54,7 +54,7 @@ export function InfoPage() {
           <dl className="fact-list fact-list--big">
             <div><dt>Where</dt><dd>{guide.venueName}{guide.venueAddress && <small>{guide.venueAddress}</small>}</dd></div>
             {ticketsOpen && <div><dt>At the door</dt><dd>{guide.doorInfo}</dd></div>}
-            <div><dt>Tickets</dt><dd>{ticketsOpen ? guide.ticketSummary : siteMode.mode === 'tournament_recap' ? 'This tournament is over.' : `Not on sale yet. They’ll be sold on ${guide.ticketSourceName}.`}
+            <div><dt>Tickets</dt><dd>{ticketsOpen ? guide.ticketSummary : !siteModeResolved ? `Ticket details didn’t load. Check ${guide.ticketSourceName} for the latest.` : siteMode.mode === 'tournament_recap' ? 'This tournament is over.' : `Not on sale yet. They’ll be sold on ${guide.ticketSourceName}.`}
               <span className="fd-actions">
                 {ticketsOpen && !ticketPath && externalTicket ? <Out href={externalTicket}>{guide.ticketSourceName}</Out> : <Link className="fd-link" to={(ticketsOpen && ticketPath) || '/tickets'}>Tournament tickets</Link>}
                 {scheduleOpen && <More to="/schedule">Schedule</More>}

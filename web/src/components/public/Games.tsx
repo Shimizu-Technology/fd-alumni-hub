@@ -125,12 +125,16 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
   )
 }
 
-/** GSPN printed these scores as "Weekend results" without a day for each game, so the archive's date is only the Saturday. */
-const weekendResults = new Set(['2023-07-15'])
+/**
+ * GSPN gave no day for these games. In 2023 it printed "Weekend results", so the archive's
+ * date is only the Saturday. In 2026 the date is the story's own.
+ */
+const looseDates: Record<string, string> = { '2023-07-15': 'Weekend of', '2026-07-25': 'Reported' }
 
 /** "July 30" this year, "July 30, 2021" for any other or when the year is asked for. */
 function shortDay({ startTime, dateOnly }: Pick<Game, 'startTime' | 'dateOnly'>, withYear = false) {
-  if (dateOnly && weekendResults.has(startTime.slice(0, 10))) return `Weekend of ${formatGuamDate(startTime, { month: 'long' })}`
+  const loose = dateOnly && looseDates[startTime.slice(0, 10)]
+  if (loose) return `${loose} ${formatGuamDate(startTime, { month: 'long' })}`
   const year = formatGuamDate(startTime, { month: undefined, day: undefined, year: 'numeric' })
   const day = guamDayLabel(startTime).replace(/^[^,]+,\s*/, '')
   return (!withYear && year === String(new Date().getFullYear())) || day.includes(year) ? day : `${day}, ${year}`

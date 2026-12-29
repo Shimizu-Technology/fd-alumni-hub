@@ -33,6 +33,9 @@ it('keeps general guidance and the tickets route available offline', async () =>
   vi.spyOn(api, 'publicInfo').mockRejectedValue(new Error('Offline'))
   render(<MemoryRouter><InfoPage /></MemoryRouter>)
   expect(await screen.findByRole('status')).toHaveTextContent('Here is the general guide')
+  // Nobody can say tickets aren't on sale when nothing loaded.
+  expect(screen.getByText(/Ticket details didn’t load/)).toBeInTheDocument()
+  expect(screen.queryByText(/Not on sale/)).toBeNull()
   expect(screen.getByRole('link', { name: 'Tournament tickets' })).toHaveAttribute('href', '/tickets')
   expect(screen.queryByText(/2026|GuamTime/)).not.toBeInTheDocument()
 })

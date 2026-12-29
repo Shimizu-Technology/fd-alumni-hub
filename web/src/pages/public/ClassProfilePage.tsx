@@ -105,7 +105,7 @@ function TeamYears({ teams }: { teams: Team[] }) {
   return (
     <ul className="team-years">
       {sorted.map((team) => (
-        <li key={team.id}><Link to={`/teams/${team.id}`}><strong>{team.tournamentYear || ''}</strong><span>Played as {teamName(team)}{team.division ? `, ${team.division}` : ''}</span></Link></li>
+        <li key={team.id}><Link to={`/teams/${team.id}`}><strong>{team.tournamentYear || ''}</strong><span>Played as {teamName(team)}</span></Link></li>
       ))}
     </ul>
   )
