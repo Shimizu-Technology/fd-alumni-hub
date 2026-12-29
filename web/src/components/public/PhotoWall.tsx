@@ -9,7 +9,7 @@ export type WallPhoto = { url: string; caption?: string | null; credit?: string 
  * A wall of photos that opens each one full size, with its caption and credit.
  * Shows a first batch and grows on request, so a phone never gets it all.
  */
-export function PhotoWall({ photos, label, step = 12, lead = false }: { photos: WallPhoto[]; label: string; step?: number; lead?: boolean }) {
+export function PhotoWall({ photos, label, step = 12, lead: wantLead = false }: { photos: WallPhoto[]; label: string; step?: number; lead?: boolean }) {
   const [count, setCount] = useState(step)
   const [index, setIndex] = useState<number | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -34,6 +34,9 @@ export function PhotoWall({ photos, label, step = 12, lead = false }: { photos: 
   }
 
   if (!photos.length) return null
+  // A big first photo keeps an odd number of tiles from leaving a hole.
+  const odd = Math.min(step, photos.length) % 2 === 1 && photos.length > 1
+  const lead = odd && (wantLead || photos.length < step)
   const more = lead ? step - 1 : step
   const credits = [...new Set(photos.slice(0, count).flatMap((item) => item.credit?.replace(/^photos?(?: by|:)\s*/i, '') || []))]
   return (

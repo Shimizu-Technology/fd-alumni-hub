@@ -28,6 +28,7 @@ export type PhotoNote = {
   /** Opens the home page until the host class picks its own. */
   hero?: boolean
   /** Shown on the home page, in this order, unless organizers tag photos `home`. */
+  same?: boolean
   pick?: number
   /** The picture no longer loads at its source. */
   dead?: boolean

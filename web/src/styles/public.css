@@ -365,7 +365,7 @@ body:has(.site-shell) { background: #fff; }
 .game-row--big { grid-template-columns: 1fr; padding: 1.25rem 0; }
 .game-row--big .game-when { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .875rem; font-size: 1.0625rem; }
 .game-row--big .game-side { min-height: 3.5rem; font: 800 clamp(1.875rem, 7.5vw, 3rem)/1.05 var(--display); letter-spacing: -.025em; }
-.game-row--big .game-side strong { font-size: clamp(3.25rem, 13vw, 5.5rem); }
+.game-row--big .game-side .led { font-size: clamp(3rem, 13vw, 5rem); }
 .game-row--big .game-extra { grid-column: 1; }
 .roster-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0 2rem; }
 .roster-list li { display: grid; grid-template-columns: 2.75rem 1fr; align-items: baseline; padding: .5rem 0; border-bottom: 1px solid var(--rule); }
@@ -405,7 +405,8 @@ body:has(.site-shell) { background: #fff; }
 .story-copy { display: grid; gap: .3rem; }
 .story-copy strong { font-size: 1.125rem; line-height: 1.35; overflow-wrap: anywhere; }
 .story-copy > span { color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.story-copy small { display: flex; align-items: center; gap: .35rem; font-size: .9375rem; color: var(--ink-2); }
+.story-copy small svg { display: inline; vertical-align: -.1em; }
+.story-copy small { font-size: .9375rem; color: var(--ink-2); }
 .story-photo { width: 7rem; border-radius: 4px; }
 .story-list a:hover strong { text-decoration: underline; text-underline-offset: .2em; }
 
@@ -462,13 +463,18 @@ body:has(.site-shell) { background: #fff; }
 .title-leaders .class-banner { filter: drop-shadow(0 8px 10px rgba(45, 8, 18, .22)); }
 .title-leaders strong { font: 700 1.3125rem/1.1 var(--figures); }
 .year-champions { display: grid; gap: 2rem; }
-.year-champion { display: grid; gap: .35rem; align-content: start; }
-.site-shell .year-champion-tag { color: var(--ink-2); font-weight: 600; }
-.year-champion h3 { font-weight: 800; font-size: clamp(2.25rem, 8vw, 3.5rem); line-height: 1.02; letter-spacing: -.03em; color: var(--maroon); }
-.year-champion--side h3 { font-size: clamp(1.625rem, 5vw, 2rem); }
-.year-champion h3 a:hover { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: .14em; }
-.site-shell .year-champion-score { font-size: 1.1875rem; }
-.year-champion-score strong { font: 700 1.75rem/1 var(--figures); }
+.final-board { display: grid; gap: .75rem; align-content: start; }
+.site-shell .final-board > p { color: var(--ink-2); }
+.site-shell .final-board-tag { font-weight: 600; }
+.final-board-face { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .5rem 1rem; padding: 1rem 1.125rem 1.125rem; border: 3px solid #f3ecdf; border-radius: 4px; background: #14090b; }
+.final-board-face h3, .site-shell .final-board-face p { font: 800 clamp(1.75rem, 8vw, 2.75rem)/1.1 var(--display); letter-spacing: -.03em; overflow-wrap: anywhere; }
+.site-shell .final-board-face p { color: var(--on-dark-2); }
+.final-board-face h3 a:hover { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: .14em; }
+.final-board-face .led { font-size: clamp(2.75rem, 12vw, 4rem); }
+.final-board-face--plain { grid-template-columns: 1fr; gap: .25rem; }
+.final-board--side .final-board-face { border-width: 2px; }
+.final-board--side .final-board-face :is(h3, p) { font-size: 1.5rem !important; }
+.final-board--side .final-board-face .led { font-size: 2.25rem; }
 .site-shell .source-line { color: var(--ink-2); font-size: .9375rem; }
 .year-nav .fd-wrap { display: flex; justify-content: space-between; }
 .year-nav a { display: grid; padding: 1.5rem 0; font: 800 2rem/1.1 var(--display); letter-spacing: -.02em; }
@@ -567,12 +573,16 @@ body:has(.site-shell) { background: #fff; }
   .photo-wall--lead > :first-child { grid-column: span 2; grid-row: span 2; }
   .photo-wall--lead > :first-child :is(button, .fd-photo) { height: 100%; }
   .photo-wall--lead { grid-template-columns: repeat(4, 1fr); }
+  .photo-wall--lead:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, 1fr); }
+  .photo-wall--lead:has(> :nth-child(3):last-child) > :first-child { grid-column: auto; grid-row: auto; }
   .photo-wall--one { grid-template-columns: minmax(0, 44rem); }
   .video-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .game-list--grid { display: grid; grid-template-columns: 1fr 1fr; column-gap: 3rem; }
   .ticket-row { grid-template-columns: 1fr auto; align-items: center; }
   .ticket-buy { justify-content: flex-end; }
-  .year-champions { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+  .year-champions { grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: 2.5rem; }
+  .year-champions > :first-child:not(:last-child) { grid-row: span 2; }
+  .year-champions > :only-child { max-width: 44rem; }
   .title-leaders { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .page-top-media { margin-inline: 0; }
 }
@@ -672,3 +682,7 @@ body:has(.site-shell) { background: #fff; }
   .history-board .chips { display: grid; grid-template-columns: repeat(5, 1fr); gap: .25rem; margin-inline: 0; padding-inline: 0; overflow: visible; }
   .site-shell .history-board .chips button { padding-inline: 0; }
 }
+
+/* A short page fills with its last section, not with a blank strip */
+.site-main-body { display: flex; flex-direction: column; min-height: inherit; }
+.site-main-body > :last-child { flex: 1 0 auto; }

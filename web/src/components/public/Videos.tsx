@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { MediaAsset } from '../../lib/types'
 import { VideoEmbedCard } from '../VideoEmbedCard'
 
-export function VideoCards({ videos, step = 6 }: { videos: MediaAsset[]; step?: number }) {
+export function VideoCards({ videos, step = 4 }: { videos: MediaAsset[]; step?: number }) {
   const [count, setCount] = useState(step)
   // A link can point straight at one video, so it has to be on the page.
   const linked = typeof window === 'undefined' ? -1 : videos.findIndex((video) => `#archive-video-${video.id}` === window.location.hash)

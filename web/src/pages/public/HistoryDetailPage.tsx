@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { FinalBoard } from '../../components/public/FinalBoard'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { VideoCards } from '../../components/public/Videos'
 import { GameRow } from '../../components/public/Games'
@@ -9,10 +10,10 @@ import { StoryList } from '../../components/public/Stories'
 import { SponsorLogos } from './SponsorsPage'
 import { StandingsTable } from './StandingsPage'
 import { api } from '../../lib/api'
-import { recordTag, shortClass, tidyScore } from '../../lib/classLegacy'
+import { recordTag } from '../../lib/classLegacy'
 import { formatTournamentWindow } from '../../lib/games'
 import { hasResult } from '../../lib/gameView'
-import { classRouteKey, publicSourceLabel } from '../../lib/history'
+import { publicSourceLabel } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
 import { isRealPhoto, photoCredit, photoNote } from '../../lib/photos'
 import { staticChampionRecords, staticChampionsForYear } from '../../lib/staticChampions'
@@ -80,8 +81,10 @@ export function HistoryDetailPage() {
   const unscored = games.filter((game) => !hasResult(game))
   const over = tournament?.status === 'completed' || Boolean(main)
   const photos = (archive?.media || []).filter(isRealPhoto)
-  const uniquePhotos = photos.filter((photo, index) => photos.findIndex((other) => other.imageUrl === photo.imageUrl) === index)
+  const uniquePhotos = photos.filter((photo, index) => !photoNote(photo.imageUrl)?.same && photos.findIndex((other) => other.imageUrl === photo.imageUrl) === index)
   const cover = yearCover(uniquePhotos)
+  // A table of zeros says nothing, so a division needs at least one result.
+  const played = (archive?.standings || []).filter((row, _, all) => all.some((other) => other.team.division === row.team.division && other.wins + other.losses > 0))
   const videos = (archive?.media || []).filter((asset) => asset.mediaType === 'video')
   const empty = archive && !games.length && !archive.articles.length && !archive.media.length
 
@@ -96,7 +99,7 @@ export function HistoryDetailPage() {
       {Boolean(archive?.failed.length) && <StaleNote onRetry={reload}>Some of this page didn’t load: {archive!.failed.join(', ')}.</StaleNote>}
 
       {champions.length > 0 && (
-        <Band tone="wall" tight>
+        <Band tone="night" tight>
           <h2 className="sr-only">Champions</h2>
           <div className="year-champions">
             {champions.map((record) => <ChampionCard key={record.id} record={record} articles={archive?.articles || []} videos={videos} />)}
@@ -104,12 +107,6 @@ export function HistoryDetailPage() {
         </Band>
       )}
       {loading && !archive && <Loading label={`Loading ${numericYear} games, photos and stories`} />}
-
-      {uniquePhotos.length > 0 && (
-        <Band tone="night" title="Photos">
-          <PhotoWall label="photo" step={8} photos={uniquePhotos.map((asset) => ({ url: asset.imageUrl!, caption: photoCaption(asset), credit: photoCredit(asset), href: safeHttpsHref(asset.articleUrl) }))} />
-        </Band>
-      )}
 
       {games.length > 0 && (
         <Band tone="wall" title={over ? 'Scores' : 'Games'} lead={over && unscored.length ? `${scored.length} of ${games.length} games have a score on record.` : undefined}>
@@ -125,13 +122,19 @@ export function HistoryDetailPage() {
         </Band>
       )}
 
-      {Boolean(archive?.standings.length) && (
-        <Band tone="paint" title="Pool standings">
-          <StandingsGroups standings={archive!.standings} />
+      {uniquePhotos.length > 0 && (
+        <Band tone={games.length ? 'night' : 'wall'} title="Photos">
+          <PhotoWall label="photo" step={9} lead photos={uniquePhotos.map((asset) => ({ url: asset.imageUrl!, caption: photoCaption(asset), credit: photoCredit(asset), href: safeHttpsHref(asset.articleUrl) }))} />
         </Band>
       )}
 
-      {videos.length > 0 && <Band tone="night" title="Video"><VideoCards videos={videos} /></Band>}
+      {played.length > 0 && (
+        <Band tone="paint" title="Pool standings">
+          <StandingsGroups standings={played} />
+        </Band>
+      )}
+
+      {videos.length > 0 && <Band tone={uniquePhotos.length > 0 && !played.length ? 'paint' : 'night'} title="Video"><VideoCards videos={videos} /></Band>}
 
       {Boolean(archive?.articles.length) && (
         <Band tone="wall" title="Stories"><StoryList articles={archive!.articles} step={6} /></Band>
@@ -159,16 +162,21 @@ function yearTitle(year: number, records: TournamentChampion[], main?: Tournamen
   if (main?.status === 'cancelled') return `${year}: no tournament`
   const editions = records.filter((record) => record.editionLabel)
   if (editions.length > 1) return `${year}: ${editions.length} tournaments in one year`
-  if (main?.championLabel) return `${year}: ${shortClass(main.championLabel)} won it`
-  return `The ${year} tournament`
+  return `${year} tournament`
 }
 
 /** A team or crowd picture first; any real photo otherwise. */
 function yearCover(photos: MediaAsset[]) {
   const usable = photos.filter((asset) => (photoNote(asset.imageUrl)?.w || 0) >= 800)
+    .sort((a, b) => Number(isTall(a)) - Number(isTall(b)))
   return usable.find((asset) => photoNote(asset.imageUrl)?.kind === 'team')
     || usable.find((asset) => ['action', 'crowd'].includes(photoNote(asset.imageUrl)?.kind || ''))
     || null
+}
+
+function isTall(asset: MediaAsset) {
+  const note = photoNote(asset.imageUrl)
+  return (note?.h || 0) > (note?.w || 0)
 }
 
 /** Imported titles are often a headline or a file name; the written note reads better. */
@@ -185,12 +193,8 @@ function ChampionCard({ record, articles, videos }: { record: TournamentChampion
   const recap = safeHttpsHref(articles.find((article) => article.id === record.recapArticleId)?.url || record.sourceUrl)
   const highlight = videos.find((video) => video.id === record.highlightVideoId)
   const tag = recordTag(record)
-  const score = tidyScore(record.score)
   return (
-    <article className={`year-champion${record.primary ? '' : ' year-champion--side'}`}>
-      <p className="year-champion-tag">{tag ? `${tag} champions` : 'Champions'}</p>
-      <h3>{record.championKey ? <Link to={`/classes/${classRouteKey(record.championKey)}`}>{record.championLabel}</Link> : record.championLabel || 'Not on record'}</h3>
-      {(record.runnerUpLabel || score) && <p className="year-champion-score">{score && <strong>{score}</strong>} {record.runnerUpLabel && `over ${shortClass(record.runnerUpLabel)}`}</p>}
+    <FinalBoard record={record} label={tag ? `${tag} champions` : 'Champions'}>
       {(record.mvpName || record.mvpNote) && <p>{record.mvpName && <strong>{record.mvpName}{record.mvpNote ? ': ' : ''}</strong>}{record.mvpNote}</p>}
       {record.notes && <p>{record.notes}</p>}
       {(recap || highlight) && (
@@ -200,7 +204,7 @@ function ChampionCard({ record, articles, videos }: { record: TournamentChampion
         </div>
       )}
       {!recap && record.source && <p className="source-line">Source: {publicSourceLabel(record.source)}</p>}
-    </article>
+    </FinalBoard>
   )
 }
 

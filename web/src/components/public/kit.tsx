@@ -47,7 +47,7 @@ export function PageTop({ title, lead, back, actions, media, children }: {
 }) {
   return (
     <header className={`page-top fd-band--floor${media ? ' page-top--media' : ''}`}>
-      {!media && <CenterCourt className="page-top-court" line="#87284a" floor="#6f1430" />}
+      {!media && <CenterCourt className="page-top-court" line="#7d1e3e" floor="#6f1430" />}
       <div className="fd-wrap page-top-grid">
         <div className="page-top-copy">
           {back && <Link className="page-top-back" to={back.to}><IconArrowRight size={16} /> {back.label}</Link>}

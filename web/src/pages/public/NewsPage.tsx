@@ -13,7 +13,7 @@ export function NewsPage() {
     payload: await (year ? api.publicArticles({ year, limit: 200 }) : api.publicArticles({ archive: true, limit: 200 })),
   }), [year])
   const data = raw?.year === year ? raw.payload : null
-  const articles = data?.articles || []
+  const articles = useMemo(() => [...(data?.articles || [])].sort((a, b) => storyTime(b) - storyTime(a)), [data])
   const available = raw?.payload.availableYears
   const years = useMemo(() => [...(available?.length ? available : new Set((raw?.payload.articles || []).flatMap((article) => articleYear(article) ?? [])))].sort((a, b) => b - a), [available, raw])
 
@@ -30,6 +30,12 @@ export function NewsPage() {
       </Band>
     </>
   )
+}
+
+/** Newest first. A story with only a tournament year sits at the end of that year. */
+function storyTime(article: Article) {
+  const published = Date.parse(article.publishedAt || '')
+  return Number.isFinite(published) ? published : Date.UTC(article.tournamentYear || 1900, 5, 1)
 }
 
 function articleYear(article: Article): number | null {

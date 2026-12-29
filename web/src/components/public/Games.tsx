@@ -4,11 +4,12 @@ import { formatGuamDate, formatGuamTime, guamDayLabel } from '../../lib/datetime
 import { gameStage, gameView, isPlaceholderTeam, teamName } from '../../lib/gameView'
 import { safeHttpsHref } from '../../lib/urls'
 import type { Game, RosterEntry } from '../../lib/types'
-import { DEFAULT_GAME_VENUE, gameResultLabel } from '../../lib/games'
+import { gameResultLabel } from '../../lib/games'
 import { GameBoxScoreButton } from '../GameBoxScoreDrawer'
 import { Out } from './kit'
+import { Led } from './Led'
 
-function TeamSide({ game, side }: { game: Game; side: 'home' | 'away' }) {
+function TeamSide({ game, side, lit }: { game: Game; side: 'home' | 'away'; lit?: boolean }) {
   const view = gameView(game)
   const team = side === 'home' ? game.homeTeam : game.awayTeam
   const score = side === 'home' ? game.homeScore : game.awayScore
@@ -19,7 +20,7 @@ function TeamSide({ game, side }: { game: Game; side: 'home' | 'away' }) {
     <div className={`game-side${won ? ' is-winner' : ''}${lost ? ' is-loser' : ''}`}>
       {team && !isPlaceholderTeam(team) ? <Link to={`/teams/${team.id}`}>{name}</Link> : <span className="game-side-tbd">{name}</span>}
       {won && <span className="sr-only">(winner)</span>}
-      {view.scored && <strong>{score}</strong>}
+      {view.scored && (lit ? <Led slots={2} tone={lost ? 'red' : 'amber'}>{score ?? 0}</Led> : <strong>{score}</strong>)}
     </div>
   )
 }
@@ -75,10 +76,11 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
   const tickets = over ? null : direct || safeHttpsHref(ticketUrl)
   const stream = safeHttpsHref(game.streamUrl)
   const boxScore = game.status === 'final' && Boolean(game.hasPublishedBoxScore)
-  const venue = game.venue && game.venue !== DEFAULT_GAME_VENUE ? game.venue : null
+  const venue = game.venue && !/\bjungle\b/i.test(game.venue) ? game.venue : null
   const stage = gameStage(game)
   const Heading = heading
-  const played = (view.tone === 'final' || view.tone === 'live' || view.tone === 'off') && !game.dateOnly ? formatGuamTime(game.startTime) : null
+  // Looking back, the day is enough. On the night, the time is.
+  const played = !showDate && (view.tone === 'final' || view.tone === 'live' || view.tone === 'off') && !game.dateOnly ? formatGuamTime(game.startTime) : null
   const decided = game.status === 'final' && game.officialWinnerTeamId ? gameResultLabel(game) : null
 
   return (
@@ -91,8 +93,8 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
         {venue && <span>{venue}</span>}
       </div>
       <div className="game-sides" role="group" aria-label="Matchup">
-        <TeamSide game={game} side="away" />
-        <TeamSide game={game} side="home" />
+        <TeamSide game={game} side="away" lit={big} />
+        <TeamSide game={game} side="home" lit={big} />
       </div>
       {(decided || game.statusNote || tickets || stream || boxScore) && (
         <div className="game-extra">

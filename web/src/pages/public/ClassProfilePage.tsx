@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ClassBanner } from '../../components/public/ClassBanner'
 import { LegacyFacts, ShareBanner } from '../../components/public/ClassFinder'
+import { IconArrowRight } from '../../components/Icons'
 import { GameRow } from '../../components/public/Games'
 import { Band, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { PhotoWall } from '../../components/public/PhotoWall'
@@ -58,7 +59,7 @@ export function ClassProfilePage() {
             ))}
           </div>
           <div className="class-top-copy">
-            <Link className="page-top-back" to={back.to}>{back.label}</Link>
+            <Link className="page-top-back" to={back.to}><IconArrowRight size={16} /> {back.label}</Link>
             <h1 className="fd-h1">{name}</h1>
             {headline && <p className="legacy-headline">{headline}</p>}
             {single ? <><LegacyFacts legacy={single} limit={12} /><ShareBanner legacy={single} /></>

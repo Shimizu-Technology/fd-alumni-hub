@@ -55,7 +55,7 @@ function FundraiserDetail({ id }: { id: string }) {
   const cover = safeHttpsHref(event.imageUrl)
   const photos = (event.recapPhotos || []).flatMap((photo) => {
     const url = safeHttpsHref(photo.url)
-    return url ? [{ url, caption: photo.caption }] : []
+    return url && url !== cover ? [{ url, caption: photo.caption }] : []
   })
   const showRecap = Boolean(event.recapNotes || event.recapHighlights || event.raisedDisplay)
   const venue = event.venue || event.hafapass?.venueName
@@ -89,7 +89,7 @@ function FundraiserDetail({ id }: { id: string }) {
           </div>
         </Band>
       )}
-      {photos.length > 0 && <Band tone="wall" title={isClosedFundraiser(event) ? 'Pictures from the event' : 'Pictures'}><PhotoWall photos={photos} label="picture" /></Band>}
+      {photos.length > 0 && <Band tone="wall" title="More pictures"><PhotoWall photos={photos} label="picture" /></Band>}
     </>
   )
 }

@@ -99,6 +99,13 @@ export function TicketsPage() {
   )
 }
 
+/** "Target: May 2027 (Date & Course TBA)" reads better as "May 2027, date and course to be announced". */
+function plainDate(label?: string | null) {
+  if (!label) return 'Date to be announced'
+  const [when] = label.replace(/^target:\s*/i, '').split(/\s+·\s+|\s*\(/)
+  return /\b(tba|tbd|target)\b/i.test(label) ? `${when}, final date to be announced` : label
+}
+
 function FundraiserTicket({ item, fallbackHref }: { item: PublicTicketFundraiserItem; fallbackHref: string | null }) {
   const cancelled = item.ticketState === 'cancelled'
   const href = cancelled ? null : safeHttpsHref(item.buyUrl) || fallbackHref
@@ -109,7 +116,7 @@ function FundraiserTicket({ item, fallbackHref }: { item: PublicTicketFundraiser
     <li className={cancelled ? 'ticket-row is-closed' : 'ticket-row'}>
       <div>
         <h3>{item.title}</h3>
-        <p>{[item.startsAt ? formatGuamDateTime(item.startsAt) : item.dateLabel || 'Date to be announced', item.venueName].filter(Boolean).join(' · ')}</p>
+        <p>{[item.startsAt ? formatGuamDateTime(item.startsAt) : plainDate(item.dateLabel), item.venueName && !/\bTBA\b/i.test(item.venueName) ? item.venueName : null].filter(Boolean).join(' · ')}</p>
         {item.stale && <p className="ticket-stale">Check price and availability on HåfaPass</p>}
         {!item.id.startsWith('hp-') && <More to={`/fundraisers/${item.id}`}>Event details</More>}
       </div>
