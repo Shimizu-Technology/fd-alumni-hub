@@ -1,11 +1,14 @@
 import { Link, useSearchParams } from 'react-router-dom'
-import { safeHttpsHref } from '../../lib/urls'
+import { Band, More, Out, PageTop, StaleNote } from '../../components/public/kit'
+import { Photo } from '../../components/public/Photo'
+import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { useAsync } from '../../lib/hooks'
-import { useSiteMode } from '../../contexts/SiteModeContext'
-import { PageHeader, Panel } from '../../components/ui'
-import { IconArrowRight, IconExternal } from '../../components/Icons'
+import { pagePhoto } from '../../lib/photos'
 import type { InfoGuide } from '../../lib/types'
+import { tournamentPhase } from '../../lib/season'
+import { hafapassUrl } from '../../lib/site'
+import { safeHttpsHref } from '../../lib/urls'
 
 const fallback: InfoGuide = {
   venueName: 'The Jungle (FD Gym)',
@@ -20,8 +23,10 @@ const fallback: InfoGuide = {
   bylawDisclaimer: 'Follow the full tournament bylaws and current instructions from tournament staff.',
 }
 
+const gym = pagePhoto('info')
+
 export function InfoPage() {
-  const { siteMode } = useSiteMode()
+  const { siteMode, siteModeResolved } = useSiteMode()
   const [search] = useSearchParams()
   const year = search.get('year') || undefined
   const tournamentId = search.get('tournamentId') || undefined
@@ -33,47 +38,42 @@ export function InfoPage() {
   const guide = season?.infoGuide || fallback
   const ticketPath = /^\/(?!\/)[^\\\s]*$/.test(guide.ticketSourceUrl) ? guide.ticketSourceUrl : null
   const externalTicket = safeHttpsHref(guide.ticketSourceUrl)
+  const scheduleOpen = siteMode.sections.schedule && !(siteMode.mode === 'fundraising' && !siteMode.schedulePublished)
+  // The menu setting doesn't say what is on sale, so before the season this points at the page that knows.
+  const ticketsOpen = siteMode.sections.tickets
+  const rules = [
+    { title: 'Who can play', items: guide.eligibilityHighlights },
+    { title: 'How games work', items: guide.gameRuleHighlights },
+    { title: 'In the gym', items: guide.conductHighlights },
+  ].filter(({ items }) => items.length)
 
   return (
-    <div className="page-stack info-page">
-      <PageHeader
-        title="Venue & Rules"
-        description={season ? `${season.tournament.year} · ${season.tournament.name}` : 'FD Alumni Basketball Tournament'}
-        actions={siteMode.sections.schedule && !(siteMode.mode === 'fundraising' && !siteMode.schedulePublished)
-          ? <Link className="btn secondary" to="/schedule">Open schedule <IconArrowRight /></Link>
-          : <Link className="btn secondary" to="/">Host Year Hub <IconArrowRight /></Link>}
-      />
-      {error && <p role="status">Season details are unavailable. Showing general tournament guidance. <button className="btn secondary small" onClick={reload}>Retry</button></p>}
-      <section className="info-hero-grid">
-        <Panel className="info-feature-card">
-          <h2>{guide.venueName}</h2>
-          {guide.venueAddress && <p>{guide.venueAddress}</p>}
-          <h3>At the door</h3>
-          <p>{guide.doorInfo}</p>
-        </Panel>
-        <Panel className="info-feature-card ticket-info-card">
-          <h2>Tickets</h2>
-          <p>{guide.ticketSummary}</p>
-          {!ticketPath && externalTicket
-            ? <a className="btn primary" href={externalTicket} target="_blank" rel="noreferrer">{guide.ticketSourceName} <IconExternal /></a>
-            : <Link className="btn primary" to={ticketPath || '/tickets'}>Tournament tickets <IconArrowRight /></Link>}
-        </Panel>
-      </section>
-      <section className="info-section-grid">
-        <InfoListCard title="Roster and eligibility" items={guide.eligibilityHighlights} />
-        <InfoListCard title="Game format" items={guide.gameRuleHighlights} />
-        <InfoListCard title="Conduct and operations" items={guide.conductHighlights} />
-      </section>
-      <Panel className="notice-panel rules-note-panel">{guide.bylawDisclaimer}</Panel>
-    </div>
-  )
-}
-
-function InfoListCard({ title, items }: { title: string; items: string[] }) {
-  return (
-    <Panel className="info-list-card">
-      <h2>{title}</h2>
-      <ul>{items.map((item, index) => <li key={index}>{item}</li>)}</ul>
-    </Panel>
+    <>
+      <PageTop title="Before you come" lead={season ? `Venue, tickets and rules for ${season.tournament.year}.` : 'Venue, tickets and rules.'} />
+      {error && <StaleNote onRetry={reload}>This year’s details didn’t load. Here is the general guide.</StaleNote>}
+      <Band tone="wall">
+        <div className="info-grid">
+          <dl className="fact-list fact-list--big">
+            <div><dt>Where</dt><dd>{guide.venueName}{guide.venueAddress && <small>{guide.venueAddress}</small>}</dd></div>
+            {ticketsOpen && <div><dt>At the door</dt><dd>{guide.doorInfo}</dd></div>}
+            <div><dt>Tickets</dt><dd>{ticketsOpen ? guide.ticketSummary : !siteModeResolved ? `Ticket details didn’t load. Check ${guide.ticketSourceName} for the latest.` : siteMode.mode === 'tournament_recap' ? 'This tournament is over.' : `Passes and nightly tickets are sold on ${guide.ticketSourceName}. Our tickets page shows what’s listed now.`}
+              <span className="fd-actions">
+                {!siteModeResolved && <Out href={hafapassUrl}>HåfaPass</Out>}
+                {ticketsOpen && !ticketPath && externalTicket ? <Out href={externalTicket}>{guide.ticketSourceName}</Out> : <Link className="fd-link" to={(ticketsOpen && ticketPath) || '/tickets'}>Tournament tickets</Link>}
+                {scheduleOpen && <More to="/schedule">Schedule</More>}
+              </span>
+            </dd></div>
+          </dl>
+          {gym && <Photo url={gym.url} ratio="4 / 3" sizes="(min-width: 900px) 40vw, 92vw" credit={gym.credit} />}
+        </div>
+      </Band>
+      <Band tone="paint" title="Rules in short" lead={<>{guide.bylawDisclaimer}{season && tournamentPhase(season.tournament) === 'before' && ` Rules can change before the ${season.tournament.year} games start.`}</>}>
+        <div className="rule-groups">
+          {rules.map(({ title, items }) => (
+            <section key={title}><h3 className="fd-h3">{title}</h3><ul className="fd-bullets">{items.map((item, index) => <li key={index}>{item}</li>)}</ul></section>
+          ))}
+        </div>
+      </Band>
+    </>
   )
 }

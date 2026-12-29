@@ -16,6 +16,8 @@ export function softenShoutedTitle(title: string): string {
     // Keep acronyms untouched.
     if (KEEP_UPPER.has(bare)) return word
     const lower = word.toLowerCase()
+    // 4TH: letters right after a digit are an ending, not a word.
+    if (/\d$/.test(title.slice(0, offset))) return lower
     if (!isFirst && SMALL_WORDS.has(lower) && !/[:\-–—]\s*$/.test(title.slice(0, offset))) return lower
     return lower.charAt(0).toUpperCase() + lower.slice(1)
   })

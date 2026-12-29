@@ -1,9 +1,16 @@
-const SHELL_CACHE = 'fd-alumni-hub-shell-v3';
-const API_CACHE = 'fd-alumni-hub-api-v1';
+// Registered as /sw.js?v=5 (src/lib/savedCopy.ts). Raise both numbers together when this file's behavior changes,
+// so the page can tell which worker is answering it.
+const SHELL_CACHE = 'fd-alumni-hub-shell-v5';
+const API_CACHE = 'fd-alumni-hub-api-v2';
 const ALLOWED_CACHES = new Set([SHELL_CACHE, API_CACHE]);
 const OFFLINE_URL = '/offline.html';
 const CORE_STATIC_ASSETS = [OFFLINE_URL, '/manifest.json', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
 const NETWORK_TIMEOUT_MS = 5000;
+// A slow answer is still worth having: it refreshes the saved copy, or is the answer when nothing is saved.
+const API_TIMEOUT_MS = 20000;
+// Installing happens behind the page, so a slow phone gets time to finish.
+const INSTALL_TIMEOUT_MS = 30000;
+const SAVED_COPY_HEADER = 'X-FD-Saved-Copy';
 const MAX_API_ENTRIES = 30;
 
 const PUBLIC_API_PATTERN = /^\/api\/v1\/public\/(site-mode|home|today|schedule|standings|tournaments)(?:\/|$)/;
@@ -71,7 +78,7 @@ async function pruneOldShellAssets(cache, activeAssetPaths) {
 }
 
 async function cacheShellWithAssets(cache, htmlResponse, options = {}) {
-  const { forcePrune = false } = options;
+  const { forcePrune = false, timeoutMs = NETWORK_TIMEOUT_MS } = options;
   const html = await htmlResponse.clone().text();
   let previousHtml = null;
   try {
@@ -89,19 +96,21 @@ async function cacheShellWithAssets(cache, htmlResponse, options = {}) {
       try {
         const existing = await cache.match(assetPath);
         if (existing) return;
-        const assetResponse = await fetchWithTimeout(assetPath, NETWORK_TIMEOUT_MS);
+        const assetResponse = await fetchWithTimeout(assetPath, timeoutMs);
         if (assetResponse && assetResponse.ok && assetResponse.type !== 'opaque') {
           await cache.put(assetPath, assetResponse.clone());
         }
       } catch {
-        // Leave missing assets uncached; offline navigation verifies completeness before serving '/'.
+        // Checked below: the saved page only changes once everything it needs is here.
       }
     })
   );
+  if (!assetPaths.length || !(await hasCompleteShell(cache, htmlResponse))) return false;
   await cache.put('/', htmlResponse.clone());
   if (forcePrune || htmlChanged) {
     await pruneOldShellAssets(cache, assetPaths);
   }
+  return true;
 }
 
 async function hasCompleteShell(cache, shellResponse) {
@@ -126,17 +135,48 @@ async function pruneApiCache(cache) {
   await Promise.all(excess.map((req) => cache.delete(req)));
 }
 
+/** Says out loud that this answer is an old one, so no page offers a payment link from it. */
+function asSavedCopy(cached) {
+  const headers = new Headers(cached.headers);
+  headers.set(SAVED_COPY_HEADER, '1');
+  return new Response(cached.body, { status: cached.status, statusText: cached.statusText, headers });
+}
+
+async function answerPublicApi(event, request) {
+  const cache = await caches.open(API_CACHE);
+  const network = fetchWithTimeout(request, API_TIMEOUT_MS).then(async (response) => {
+    if (response && response.ok && response.type !== 'opaque') {
+      await cache.put(request, response.clone());
+      await pruneApiCache(cache);
+    }
+    return response;
+  }).catch(() => null);
+  event.waitUntil(network);
+
+  let timer;
+  const quick = await Promise.race([network, new Promise((resolve) => { timer = setTimeout(() => resolve(null), NETWORK_TIMEOUT_MS); })]);
+  clearTimeout(timer);
+  if (quick) return quick;
+  const cached = await cache.match(request);
+  if (cached) return asSavedCopy(cached);
+  const late = await network;
+  if (late) return late;
+  return new Response(JSON.stringify({ error: 'Offline' }), {
+    status: 503,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+// A release takes over only once its page and every file that page asks for are saved. Otherwise the install
+// fails, the worker already running keeps its files, and the browser tries again on a later visit.
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
     const cache = await caches.open(SHELL_CACHE);
-    try {
-      const shellResponse = await fetchWithTimeout('/', NETWORK_TIMEOUT_MS);
-      if (shellResponse && shellResponse.ok && shellResponse.type !== 'opaque') {
-        await cacheShellWithAssets(cache, shellResponse, { forcePrune: true });
-      }
-    } catch {
-      // Fall through so static offline fallback assets are still cached when possible.
-    }
+    await cache.add(OFFLINE_URL);
+    const shellResponse = await fetchWithTimeout('/', INSTALL_TIMEOUT_MS);
+    const saved = shellResponse.ok && shellResponse.type !== 'opaque'
+      && await cacheShellWithAssets(cache, shellResponse, { forcePrune: true, timeoutMs: INSTALL_TIMEOUT_MS });
+    if (!saved) throw new Error('This release did not finish downloading');
     await Promise.all(CORE_STATIC_ASSETS.map((asset) => cache.add(asset).catch(() => undefined)));
     await self.skipWaiting();
   })());
@@ -168,24 +208,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname.startsWith('/api/')) {
     if (!isAllowlistedPublicApi(url)) return;
 
-    event.respondWith((async () => {
-      const cache = await caches.open(API_CACHE);
-      try {
-        const response = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
-        if (response && response.ok && response.type !== 'opaque') {
-          await cache.put(request, response.clone());
-          await pruneApiCache(cache);
-        }
-        return response;
-      } catch {
-        const cached = await cache.match(request);
-        if (cached) return cached;
-        return new Response(JSON.stringify({ error: 'Offline' }), {
-          status: 503,
-          headers: { 'Content-Type': 'application/json' },
-        });
-      }
-    })());
+    event.respondWith(answerPublicApi(event, request));
     return;
   }
 

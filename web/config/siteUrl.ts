@@ -3,12 +3,15 @@ import type { Plugin } from 'vite'
 export const DEFAULT_SITE_URL = 'https://fd-alumni-tourney.netlify.app'
 export const SITE_URL_TOKEN = '%VITE_SITE_URL%'
 
-const SITEMAP_PATHS = [
+export const SITEMAP_PATHS = [
   { path: '/', changefreq: 'weekly', priority: '1.0' },
   { path: '/host-year', changefreq: 'weekly', priority: '0.98' },
   { path: '/today', changefreq: 'daily', priority: '0.98' },
   { path: '/schedule', changefreq: 'daily', priority: '0.95' },
   { path: '/standings', changefreq: 'daily', priority: '0.9' },
+  { path: '/bracket', changefreq: 'daily', priority: '0.9' },
+  { path: '/teams', changefreq: 'weekly', priority: '0.85' },
+  { path: '/tickets', changefreq: 'daily', priority: '0.9' },
   { path: '/watch', changefreq: 'daily', priority: '0.9' },
   { path: '/info', changefreq: 'weekly', priority: '0.85' },
   { path: '/news', changefreq: 'weekly', priority: '0.8' },

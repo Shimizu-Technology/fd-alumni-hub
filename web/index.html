@@ -4,11 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
 
-    <title>FD Alumni Basketball Tournament Hub</title>
-    <meta name="title" content="FD Alumni Basketball Tournament Hub" />
+    <title>FD Alumni Basketball Tournament | The Jungle, Guam</title>
+    <meta name="title" content="FD Alumni Basketball Tournament | The Jungle, Guam" />
     <meta
       name="description"
-      content="Central hub for FD Alumni Basketball Tournament schedules, standings, tickets, Clutch streams, news, media, sponsors, and history."
+      content="The Father Duenas alumni basketball tournament in The Jungle: dates, schedule, scores, every class’s titles, photos and the host class’s fundraisers."
     />
     <meta name="keywords" content="FD Alumni Basketball Tournament, Guam basketball, Father Duenas alumni, tournament tickets, Clutch Guam streams, tournament standings" />
     <meta name="author" content="Shimizu Technology" />
@@ -19,22 +19,22 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
-    <link rel="preload" href="/fonts/barlow-condensed-800.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/besley-var.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/plus-jakarta-sans-var.woff2" as="font" type="font/woff2" crossorigin />
 
-    <meta name="theme-color" content="#0c0709" />
-    <meta name="msapplication-TileColor" content="#0c0709" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="msapplication-TileColor" content="#ffffff" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="FD Hub" />
 
     <meta property="og:type" content="website" />
     <meta property="og:url" content="%VITE_SITE_URL%/" />
-    <meta property="og:site_name" content="FD Alumni Basketball Tournament Hub" />
-    <meta property="og:title" content="FD Alumni Basketball Tournament Hub" />
+    <meta property="og:site_name" content="FD Alumni Basketball" />
+    <meta property="og:title" content="FD Alumni Basketball Tournament | The Jungle, Guam" />
     <meta
       property="og:description"
-      content="Schedules, standings, tickets, streams, local coverage, sponsors, and tournament history in one central hub."
+      content="The Father Duenas alumni basketball tournament in The Jungle: dates, schedule, scores, every class’s titles, photos and the host class’s fundraisers."
     />
     <meta property="og:image" content="%VITE_SITE_URL%/og-image.png" />
     <meta property="og:image:width" content="1200" />
@@ -42,10 +42,10 @@
 
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:url" content="%VITE_SITE_URL%/" />
-    <meta name="twitter:title" content="FD Alumni Basketball Tournament Hub" />
+    <meta name="twitter:title" content="FD Alumni Basketball Tournament | The Jungle, Guam" />
     <meta
       name="twitter:description"
-      content="Schedules, standings, tickets, streams, local coverage, sponsors, and tournament history in one central hub."
+      content="The Father Duenas alumni basketball tournament in The Jungle: dates, schedule, scores, every class’s titles, photos and the host class’s fundraisers."
     />
     <meta name="twitter:image" content="%VITE_SITE_URL%/og-image.png" />
 
@@ -53,9 +53,9 @@
       {
         "@context": "https://schema.org",
         "@type": "WebSite",
-        "name": "FD Alumni Basketball Tournament Hub",
+        "name": "FD Alumni Basketball",
         "url": "%VITE_SITE_URL%/",
-        "description": "Central hub for FD Alumni Basketball Tournament schedules, standings, tickets, streams, news, media, sponsors, and history.",
+        "description": "The Father Duenas alumni basketball tournament in The Jungle: dates, schedule, scores, every class’s titles, photos and the host class’s fundraisers.",
         "inLanguage": "en-US",
         "publisher": {
           "@type": "Organization",
@@ -66,7 +66,32 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- The first frame, in the page's own styles, until the app takes over. HomeLoading in HomePage.tsx draws the same one. -->
+      <div class="site-shell" id="boot">
+        <header class="site-header"><span class="site-brand"><img src="/brand/fd-crest.png" alt="" width="56" height="56" /><span>FD Alumni Basketball</span></span></header>
+        <div class="home-hero">
+          <div class="fd-photo home-hero-photo"></div>
+          <div class="home-hero-copy">
+            <h1 class="fd-display">See you in The&nbsp;Jungle.</h1>
+            <p class="home-hero-kicker">The FD Alumni Basketball Tournament</p>
+            <p class="date-board" aria-hidden="true"><span><b>&nbsp;</b><span class="led"><svg viewBox="0 0 28 22"></svg></span></span></p>
+            <p class="home-hero-note is-waiting">&nbsp;</p>
+            <div class="fd-actions"><span class="fd-btn is-blank">Find your class</span><span class="fd-btn fd-btn--line is-blank">Fundraisers</span></div>
+          </div>
+        </div>
+        <div class="home-wait"></div>
+        <div class="boot-page"></div>
+      </div>
+      <script>
+        (function () {
+          var path = location.pathname, season = null
+          try { season = localStorage.getItem('fd-hub-season') } catch (error) {}
+          if (path.indexOf('/admin') === 0) document.getElementById('boot').remove()
+          else if (path !== '/' || season === 'tournament_live' || season === 'tournament_recap') document.documentElement.setAttribute('data-boot', 'page')
+        })()
+      </script>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,104 +1,70 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Band, Empty, Loading, PageTop, StaleNote, Trouble } from '../../components/public/kit'
+import { SelectField } from '../../components/public/SelectField'
+import { StoryList } from '../../components/public/Stories'
+import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
-import { useAsync } from '../../lib/hooks'
+import { pressStories } from '../../lib/articles'
 import { formatGuamDate } from '../../lib/datetime'
-import { gameOptionLabel } from '../../lib/games'
+import { useAsync } from '../../lib/hooks'
 import type { Article } from '../../lib/types'
-import { EmptyState, LoadingState, PageHeader, SectionUnavailable } from '../../components/ui'
-import { ArticleBadges } from '../../components/ArchiveBadges'
-import { ArticleThumb } from '../../components/ArticleThumb'
-import { softenShoutedTitle } from '../../lib/titleCase'
-import { IconExternal } from '../../components/Icons'
+
+export function NewsPage() {
+  const [year, setYear] = useState<number | null>(null)
+  const { data: raw, loading, error, reload } = useAsync(async () => ({
+    year,
+    payload: await (year ? api.publicArticles({ year, limit: 200 }) : api.publicArticles({ archive: true, limit: 200 })),
+  }), [year])
+  const data = raw?.year === year ? raw.payload : null
+  const articles = useMemo(() => pressStories(data?.articles).sort((a, b) => storyTime(b) - storyTime(a)), [data])
+  const available = raw?.payload.availableYears
+  const years = useMemo(() => [...(available?.length ? available : new Set((raw?.payload.articles || []).flatMap((article) => articleYear(article) ?? [])))].sort((a, b) => b - a), [available, raw])
+
+  return (
+    <>
+      <PageTop title="In the news" lead="Stories about the tournament, newest first." />
+      {!year && <HostPosts />}
+      <Band tone="wall" className="page-body">
+        {error && data && <StaleNote onRetry={reload}>Stories couldn’t refresh. This is the last list we loaded.</StaleNote>}
+        {years.length > 1 && <div className="fd-fields"><SelectField label="Year" value={year ? String(year) : ''} onChange={(value) => setYear(value ? Number(value) : null)} all="Every year" options={years.map((option) => ({ value: String(option), label: String(option) }))} /></div>}
+        {error && !data ? <Trouble title="Stories didn’t load" onRetry={reload} />
+          : loading && !data ? <Loading label="Loading stories" />
+          : !articles.length ? <Empty title={year ? `No stories from ${year} yet` : 'No stories yet'}>Links to coverage show up here as they’re added.</Empty>
+          : <StoryList key={year ?? 'all'} articles={articles} step={12} showYear />}
+      </Band>
+    </>
+  )
+}
+
+/** What the host class has written lately. Nothing shows until it loads, and nothing at all if it can't. */
+function HostPosts() {
+  const { siteMode } = useSiteMode()
+  const on = siteMode.sections.fundraisers
+  const { data } = useAsync(() => (on ? api.publicHostYear().catch(() => null) : Promise.resolve(null)), [on])
+  const posts = data?.posts.slice(0, 2) || []
+  if (!data || !posts.length) return null
+  const host = data.campaign.hostClass?.displayName
+  return (
+    <Band tone="paint" tight title={host ? `From the ${host}` : 'From the host class'}>
+      <ul className="host-posts">
+        {posts.map((post) => (
+          <li key={post.id}><Link to={`/host-year/${data.campaign.slug}#post-${post.id}`}><strong>{post.title}</strong>{post.publishedAt && <small>{formatGuamDate(post.publishedAt)}</small>}</Link></li>
+        ))}
+      </ul>
+    </Band>
+  )
+}
+
+/** Newest first. A story with only a tournament year sits at the end of that year. */
+function storyTime(article: Article) {
+  const published = Date.parse(article.publishedAt || '')
+  return Number.isFinite(published) ? published : Date.UTC(article.tournamentYear || 1900, 5, 1)
+}
 
 function articleYear(article: Article): number | null {
   if (article.tournamentYear) return article.tournamentYear
   if (!article.publishedAt) return null
   const year = new Date(article.publishedAt).getFullYear()
   return Number.isFinite(year) ? year : null
-}
-
-export function NewsPage() {
-  const [selectedYear, setSelectedYear] = useState<number | null>(null)
-  const { data, loading, error, reload } = useAsync(
-    () => (selectedYear ? api.publicArticles({ year: selectedYear, limit: 200 }) : api.publicArticles({ archive: true, limit: 200 })),
-    [selectedYear],
-  )
-  const articles = data?.articles ?? []
-
-  const years = useMemo(() => {
-    if (data?.availableYears?.length) {
-      return [...data.availableYears].sort((a, b) => b - a)
-    }
-    const unique = new Set<number>()
-    articles.forEach((article) => {
-      const year = articleYear(article)
-      if (year) unique.add(year)
-    })
-    return Array.from(unique).sort((a, b) => b - a)
-  }, [data?.availableYears, articles])
-
-  return (
-    <div className="page-stack">
-      <PageHeader
-        eyebrow="Coverage archive"
-        title="News and tournament coverage"
-        description="Linked coverage from GSPN, PostGuam, GuamPDN, and other sources. This hub preserves context and sends readers to the original publisher."
-      />
-
-      {years.length > 1 && (
-        <div className="gallery-filters" role="group" aria-label="Filter coverage by year">
-          <button
-            type="button"
-            className={`btn small ${selectedYear === null ? 'primary' : 'secondary'}`}
-            aria-pressed={selectedYear === null}
-            onClick={() => setSelectedYear(null)}
-          >
-            All years
-          </button>
-          {years.map((year) => (
-            <button
-              key={year}
-              type="button"
-              className={`btn small ${selectedYear === year ? 'primary' : 'secondary'}`}
-              aria-pressed={selectedYear === year}
-              onClick={() => setSelectedYear(year)}
-            >
-              {year}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {loading && !data ? (
-        <LoadingState label="Loading news archive" />
-      ) : error && !data ? (
-        <SectionUnavailable
-          title="Coverage links are temporarily unavailable"
-          description="Could not reach the coverage archive API right now."
-          onRetry={reload}
-        />
-      ) : !articles.length ? (
-        <EmptyState title="No coverage links posted yet" description="Tournament stories, recaps, and partner coverage will appear here as they are published." />
-      ) : (
-        <div className="article-grid">
-          {articles.map((article) => (
-            <a key={article.id} className="article-card" href={article.url} target="_blank" rel="noreferrer">
-              <ArticleThumb src={article.imageUrl} source={article.source} year={articleYear(article)} />
-              <div>
-                <span>
-                  {article.source}
-                  {article.publishedAt ? ` · ${formatGuamDate(article.publishedAt)}` : article.tournamentYear ? ` · ${article.tournamentYear}` : ''}
-                </span>
-                <h2>{softenShoutedTitle(article.title)}</h2>
-                <ArticleBadges article={article} />
-                {article.game && <small>{gameOptionLabel(article.game)}</small>}
-                {article.excerpt && <p>{article.excerpt}</p>}
-                <small>Read source <IconExternal /></small>
-              </div>
-            </a>
-          ))}
-        </div>
-      )}
-    </div>
-  )
 }
