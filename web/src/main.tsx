@@ -8,7 +8,7 @@ import { initializeMonitoring } from './lib/monitoring'
 import './styles/fonts.css'
 import './styles.css'
 import './styles/jungle-arena.css'
-import './styles/premium.css'
+import './styles/public.css'
 
 initializeMonitoring()
 

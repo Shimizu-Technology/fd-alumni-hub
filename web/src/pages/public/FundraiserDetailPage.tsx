@@ -1,12 +1,16 @@
 import { useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { FundraiserBadges, FundraiserDate, FundraiserTicketAction, isClosedFundraiser } from '../../components/CampaignEventCard'
+import { eventKindLabel, fundraiserStatus, isClosedFundraiser } from '../../components/CampaignEventCard'
+import { fundraiserDateStamp } from '../../components/FundraiserList'
 import { SITE_NAME } from '../../components/SeoManager'
-import { EmptyState, LoadingState, Panel, SectionUnavailable } from '../../components/ui'
+import { Band, Empty, Loading, Out, PageTop, Prose, Trouble } from '../../components/public/kit'
+import { Photo } from '../../components/public/Photo'
+import { PhotoWall } from '../../components/public/PhotoWall'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
+import { formatGuamDate, formatGuamTime } from '../../lib/datetime'
 import { useAsync } from '../../lib/hooks'
-import { PhotoGallery } from '../../components/PhotoGallery'
+import type { PublicCampaignEvent } from '../../lib/types'
 import { safeHttpsHref } from '../../lib/urls'
 
 export function FundraiserDetailPage() {
@@ -28,67 +32,90 @@ function FundraiserDetail({ id }: { id: string }) {
       document.head.querySelector<HTMLMetaElement>(selector)?.setAttribute('content', nextTitle)
     }
   }, [eventTitle, pathname])
-  const onFundraisingHome = siteMode.mode === 'fundraising'
-  const isDefaultActiveCampaign = Boolean(
-    data?.campaign.slug &&
-    data.campaign.status !== 'archived' &&
-    (!siteMode.hostCampaign?.slug || siteMode.hostCampaign.slug === data.campaign.slug),
-  )
-  const campaignBackTo = onFundraisingHome && isDefaultActiveCampaign
-    ? '/'
-    : data?.campaign.slug
-      ? `/host-year/${encodeURIComponent(data.campaign.slug)}`
-      : (onFundraisingHome ? '/' : '/host-year')
-  const back = <Link className="fundraiser-back" to={campaignBackTo}>← Back to fundraisers</Link>
 
-  if (loading && !data) return <LoadingState label="Loading fundraiser" />
+  const slug = data?.campaign.slug || siteMode.hostCampaign?.slug
+  const back = { to: slug ? `/host-year/${encodeURIComponent(slug)}` : '/host-year', label: 'All fundraisers' }
+
+  if (loading && !data) return <><PageTop title="Fundraiser" back={back} /><Loading label="Loading fundraiser" /></>
   if (error || !data) {
     return (
-      <div className="page-stack">
-        {back}
-        {errorStatus === 404
-          ? <EmptyState title="Fundraiser not found" description="This event is unavailable." />
-          : <SectionUnavailable title="Fundraiser details are temporarily unavailable" description="Try loading this fundraiser again." onRetry={reload} />}
-      </div>
+      <>
+        <PageTop title="Fundraiser" back={back} />
+        <Band tone="wall">
+          {errorStatus === 404
+            ? <Empty title="Fundraiser not found" action={<Link className="fd-btn" to={back.to}>All fundraisers</Link>}>It may have been taken down, or the link may have changed.</Empty>
+            : <Trouble title="This fundraiser didn’t load" onRetry={reload} />}
+        </Band>
+      </>
     )
   }
 
   const { event, campaign } = data
+  const status = fundraiserStatus(event)
   const cover = safeHttpsHref(event.imageUrl)
   const photos = (event.recapPhotos || []).flatMap((photo) => {
     const url = safeHttpsHref(photo.url)
-    return url ? [{ ...photo, url }] : []
+    return url ? [{ url, caption: photo.caption }] : []
   })
-  const showRecap = event.status === 'completed' || event.recapNotes || event.recapHighlights || event.raisedDisplay || photos.length > 0
+  const showRecap = Boolean(event.recapNotes || event.recapHighlights || event.raisedDisplay)
+  const venue = event.venue || event.hafapass?.venueName
+  const ticket = ticketAction(event)
 
   return (
-    <div className="page-stack fundraiser-detail">
-      {back}
-      <Panel className="fundraiser-detail-header">
-        <div className="fundraiser-detail-content">
-          <p className="eyebrow">{campaign.hostClass?.displayName || campaign.title}</p>
-          <FundraiserBadges event={event} />
-          <h1>{event.title}</h1>
-          <FundraiserDate event={event} showEnd />
-          {event.description && <p className="fundraiser-copy">{event.description}</p>}
-          {event.hafapass?.stale && !isClosedFundraiser(event) && <p className="muted-note">{event.hafapass.availabilityLabel}</p>}
-          <div className="row-actions"><FundraiserTicketAction event={event} /></div>
-        </div>
-        {cover && <img className="fundraiser-cover" src={cover} alt={`Flyer for ${event.title}`} />}
-      </Panel>
-      {showRecap && (
-        <Panel className="fundraiser-recap">
-          <div className="section-heading">
-            <h2>Event Recap</h2>
-            {event.raisedDisplay && <span className="host-price-pill">{event.raisedDisplay}</span>}
+    <>
+      <PageTop title={event.title} back={back} lead={`${eventKindLabel(event.kind)}, ${campaign.hostClass?.displayName || campaign.title}`} />
+      <Band tone="wall">
+        <div className={`event-detail${cover ? ' event-detail--cover' : ''}`}>
+          <div>
+            <dl className="fact-list fact-list--big">
+              <div><dt>When</dt><dd><EventWhen event={event} /></dd></div>
+              {venue && <div><dt>Where</dt><dd>{venue}</dd></div>}
+              {status.label !== 'Upcoming' && <div><dt>Status</dt><dd>{status.label}</dd></div>}
+              {status.price && <div><dt>Price</dt><dd>{status.price}</dd></div>}
+              {event.raisedDisplay && <div><dt>Raised</dt><dd>{event.raisedDisplay}</dd></div>}
+            </dl>
+            {event.description && <Prose>{event.description}</Prose>}
+            {!isClosedFundraiser(event) && event.hafapass?.stale && event.hafapass.availabilityLabel && <p className="ticket-stale">{event.hafapass.availabilityLabel}</p>}
+            {ticket && <div className="fd-actions"><Out className="fd-btn" href={ticket.href}>{ticket.label}</Out></div>}
           </div>
-          {event.recapNotes && <p className="fundraiser-copy">{event.recapNotes}</p>}
-          {event.recapHighlights && (
-            <div><h3>Highlights</h3><p className="fundraiser-copy">{event.recapHighlights}</p></div>
-          )}
-          {photos.length > 0 && <PhotoGallery photos={photos} title="Recap Photo Gallery" photoLabel="recap photo" />}
-        </Panel>
+          {cover && <Photo className="event-flyer" url={cover} alt={`Flyer for ${event.title}`} eager sizes="(min-width: 900px) 34rem, 92vw" />}
+        </div>
+      </Band>
+      {showRecap && (event.recapNotes || event.recapHighlights) && (
+        <Band tone="paint" title="How it went">
+          <div className="recap">
+            {event.recapNotes && <div><Prose>{event.recapNotes}</Prose></div>}
+            {event.recapHighlights && <div><Prose>{event.recapHighlights}</Prose></div>}
+          </div>
+        </Band>
       )}
-    </div>
+      {photos.length > 0 && <Band tone="wall" title={isClosedFundraiser(event) ? 'Pictures from the event' : 'Pictures'}><PhotoWall photos={photos} label="picture" /></Band>}
+    </>
   )
+}
+
+function EventWhen({ event }: { event: PublicCampaignEvent }) {
+  const start = event.startsAt || event.hafapass?.startsAt
+  const end = event.endsAt || event.hafapass?.endsAt
+  if (start) {
+    const day = formatGuamDate(start, { weekday: 'long' })
+    if (!end || end === start) return <>{day}, {formatGuamTime(start)}</>
+    const sameDay = formatGuamDate(end) === formatGuamDate(start)
+    return <>{day}, {formatGuamTime(start)} to {sameDay ? '' : `${formatGuamDate(end, { weekday: 'long' })}, `}{formatGuamTime(end)}</>
+  }
+  if (!event.dateLabel) return <>Date to be announced</>
+  const stamp = fundraiserDateStamp(event)
+  const when = event.dateLabel.replace(/^target:\s*/i, '').split(/\s+·\s+|\s*\(/)[0]
+  return <>{when}{stamp.detail && <small>{stamp.detail}</small>}</>
+}
+
+export function ticketAction(event: PublicCampaignEvent) {
+  if (isClosedFundraiser(event) || event.hafapass?.ticketState === 'cancelled') return null
+  const hafapass = event.hafapass
+  const href = safeHttpsHref(hafapass?.buyUrl) || safeHttpsHref(event.externalUrl)
+  if (!href) return null
+  const label = event.ctaLabel || (event.kind === 'golf' ? 'Register for golf'
+    : hafapass?.buyUrl ? (hafapass.ticketState === 'sold_out' || hafapass.ticketState === 'sales_ended' || hafapass.stale ? 'View on HåfaPass' : 'Buy tickets')
+    : 'Visit the event website')
+  return { href, label }
 }

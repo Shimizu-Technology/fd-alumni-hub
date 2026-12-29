@@ -19,13 +19,13 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
-    <link rel="preload" href="/fonts/barlow-condensed-800.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/besley-var.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/plus-jakarta-sans-var.woff2" as="font" type="font/woff2" crossorigin />
 
-    <meta name="theme-color" content="#0c0709" />
-    <meta name="msapplication-TileColor" content="#0c0709" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="msapplication-TileColor" content="#ffffff" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="FD Hub" />
 
     <meta property="og:type" content="website" />
@@ -66,7 +66,32 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- The first frame, in the page's own styles, until the app takes over. HomeLoading in HomePage.tsx draws the same one. -->
+      <div class="site-shell" id="boot">
+        <header class="site-header"><span class="site-brand"><img src="/brand/fd-crest.png" alt="" width="56" height="56" /><span>FD Alumni Basketball</span></span></header>
+        <div class="home-hero">
+          <div class="fd-photo home-hero-photo"></div>
+          <div class="home-hero-copy">
+            <h1 class="fd-display">See you in The&nbsp;Jungle.</h1>
+            <p class="home-hero-kicker">The FD Alumni Basketball Tournament</p>
+            <p class="date-board" aria-hidden="true"><span><b>&nbsp;</b><span class="led"><svg viewBox="0 0 28 22"></svg></span></span></p>
+            <p class="home-hero-note">&nbsp;</p>
+            <div class="fd-actions"><span class="fd-btn is-blank">Find your class</span><span class="fd-btn fd-btn--line is-blank">Help the host class</span></div>
+          </div>
+        </div>
+        <div class="home-wait"></div>
+        <div class="boot-page"></div>
+      </div>
+      <script>
+        (function () {
+          var path = location.pathname, season = null
+          try { season = localStorage.getItem('fd-hub-season') } catch (error) {}
+          if (path.indexOf('/admin') === 0) document.getElementById('boot').remove()
+          else if (path !== '/' || season === 'tournament_live' || season === 'tournament_recap') document.documentElement.setAttribute('data-boot', 'page')
+        })()
+      </script>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

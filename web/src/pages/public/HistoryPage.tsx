@@ -1,147 +1,75 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api } from '../../lib/api'
-import { classRouteKey, graduationYearFor } from '../../lib/history'
-import { useAsync } from '../../lib/hooks'
-import { staticChampionRecords, staticTitleCounts } from '../../lib/staticChampions'
-import type { Tournament, TournamentChampion } from '../../lib/types'
-import { EmptyState, LoadingState, PageHeader, Panel, StatCard, StatusBadge } from '../../components/ui'
+import { ChampionsBoard } from '../../components/public/ChampionsBoard'
+import { ClassBanner } from '../../components/public/ClassBanner'
+import { ClassFinder } from '../../components/public/ClassFinder'
+import { Band, Chips, PageTop, StaleNote } from '../../components/public/kit'
+import { Photo } from '../../components/public/Photo'
 import { useSiteMode } from '../../contexts/SiteModeContext'
-import { FindYourClassCard } from '../../components/FindYourClassCard'
-import { JungleRaftersWall } from '../../components/JungleRaftersWall'
-import { ArchiveChampionDetails } from '../../components/ArchiveChampionDetails'
-import { DivisionPill } from '../../components/ArchiveBadges'
-import { IconArrowRight } from '../../components/Icons'
+import { api } from '../../lib/api'
+import { classLegacy, mergeChampionRecords, missingYears } from '../../lib/classLegacy'
+import { graduationYearForClassKey } from '../../lib/classes'
+import { graduationYearFor } from '../../lib/history'
+import { useAsync } from '../../lib/hooks'
+import { photoNotes } from '../../lib/photos'
+import { tournamentPhase } from '../../lib/season'
+import type { TournamentChampion } from '../../lib/types'
+
+const topPhoto = photoNotes.find((note) => note.url.endsWith('2022/07/DSC08418.jpg')) || null
 
 export function HistoryPage() {
   const { siteMode } = useSiteMode()
-  const { data, loading, error, reload } = useAsync(async () => {
-    const [tournaments, champions] = await Promise.all([api.publicTournaments(), api.publicChampions()])
-    return { tournaments: tournaments.tournaments, championRecords: champions.championRecords, titleCounts: champions.titleCounts }
-  }, [])
-
-  const usingOfflineArchive = Boolean(error && !data)
-  const fallbackChampions = useMemo(() => staticChampionRecords(), [])
-  const fallbackTitleCounts = useMemo(() => staticTitleCounts(), [])
-
-  const records = usingOfflineArchive
-    ? mergeHistoryRecords(fallbackChampions, [])
-    : mergeHistoryRecords(data?.championRecords || [], data?.tournaments || [])
-  const titleCounts = usingOfflineArchive ? fallbackTitleCounts : (data?.titleCounts || [])
-  const completed = records.filter((record) => record.status === 'completed')
-  const dynasty = titleCounts[0]
+  const { data, error, reload } = useAsync(async () => (await api.publicChampions()).championRecords, [])
+  // The bundled record is the same history, so the page never has to wait or go blank.
+  const records = useMemo(() => mergeChampionRecords(data || []), [data])
+  const decades = useMemo(() => [...new Set(records.map((record) => Math.floor(record.year / 10) * 10))].sort((a, b) => b - a), [records])
+  const [decade, setDecade] = useState<number | null>(null)
+  const shownDecade = decade ?? decades[0]
+  const shown = records.filter((record) => Math.floor(record.year / 10) * 10 === shownDecade)
+  const gaps = missingYears(records).filter((year) => Math.floor(year / 10) * 10 === shownDecade)
+  const leaders = useMemo(() => titleLeaders(records), [records])
+  const first = records[records.length - 1]?.year
+  const last = records[0]?.year
+  const open = siteMode.tournament && siteMode.tournament.year > last ? siteMode.tournament.year : null
 
   return (
-    <div className="page-stack history-page">
-      <PageHeader
-        eyebrow="Historical archive"
-        title="Brotherhood tournament history"
-        description="Explore champions, results, and tournament coverage by year."
+    <>
+      <PageTop
+        title={`Champions, ${first} to ${last}`}
+        lead="Pick a year for its scores, photos and stories."
+        media={topPhoto && <Photo url={topPhoto.url} ratio="3 / 2" eager sizes="(min-width: 900px) 46vw, 100vw" credit={topPhoto.credit} />}
       />
-
-      <FindYourClassCard championRecords={data?.championRecords} hostClassYear={graduationYearFor(siteMode.hostCampaign?.hostClass)} />
-
-      {loading && !data ? (
-        <LoadingState label="Loading history" />
-      ) : (
-        <>
-          {usingOfflineArchive && (
-            <Panel className="notice-panel offline-section-notice">
-              <span>Showing the preserved offline champion archive while live tournament history services are unavailable.</span>
-              <button type="button" className="btn secondary small" onClick={() => void reload()}>Retry</button>
-            </Panel>
-          )}
-
-          <div className="stats-grid three">
-            <StatCard label="Tracked editions" value={records.length} tone="maroon" />
-            <StatCard label="Completed records" value={completed.length} />
-            <StatCard label="Most titles in archive" value={dynasty?.titles || 0} detail={dynasty?.championLabel} tone="gold" />
-          </div>
-
-          <JungleRaftersWall records={records} />
-
-          <Panel className="title-leaderboard-panel">
-            <div className="section-heading">
-              <h2>Class title credits</h2>
-            </div>
-            {!titleCounts.length ? <EmptyState title="Title history pending" /> : (
-              <div className="title-leaderboard-grid">
-                {titleCounts.slice(0, 8).map((entry) => (
-                  <Link key={entry.championKey} to={`/classes/${classRouteKey(entry.championKey)}`} className="title-leaderboard-card">
-                    <span>{entry.championLabel}</span>
-                    <strong>{entry.titles}</strong>
-                    <small>{entry.years.join(', ')}</small>
-                  </Link>
-                ))}
-              </div>
-            )}
-            <p className="archive-footnote">Shared-team primary wins credit each represented class. Gold and Platinum titles are listed separately in the archive.</p>
-          </Panel>
-
-          <Panel>
-            <div className="section-heading">
-              <h2>Tournament champions</h2>
-              <Link to="/news">Coverage archive <IconArrowRight /></Link>
-            </div>
-            {!records.length ? <EmptyState title="History archive pending" /> : (
-              <div className="timeline-list">
-                {records.map((record) => (
-                  <article key={record.id} className="timeline-row timeline-link-row">
-                    <div className="timeline-year">{record.label}</div>
-                    <div>
-                      <div className="timeline-title">
-                        <Link className="archive-year-link" to={`/history/${record.year}`}><strong>{record.championLabel || 'Champion research pending'}</strong></Link>
-                        <div className="archive-chip-row"><DivisionPill division={record.bracket} /><StatusBadge status={record.status} /></div>
-                      </div>
-                      <p>{record.runnerUpLabel ? `Runner-up: ${record.runnerUpLabel}` : record.notes || 'Open tournament archive'}</p>
-                      <small>{record.score ? `${record.score} · ` : ''}{record.source}</small>
-                      <ArchiveChampionDetails record={record} highlightHref={`/history/${record.year}#archive-video-${record.highlightVideoId}`} />
-                    </div>
-                    <IconArrowRight />
-                  </article>
-                ))}
-              </div>
-            )}
-          </Panel>
-        </>
-      )}
-    </div>
+      {Boolean(error) && <StaleNote onRetry={reload}>Live records didn’t load. You’re seeing the saved list.</StaleNote>}
+      <Band tone="night" className="history-board">
+        <Chips label="Decade" value={shownDecade} onChange={setDecade} options={decades.map((start) => ({ value: start, label: `${start}s` }))} />
+        <h2 className="sr-only">Champions of the {shownDecade}s</h2>
+        <ChampionsBoard records={shown} gaps={gaps} openYear={shownDecade === decades[0] ? open : null} />
+      </Band>
+      <Band tone="wall" title="Most titles" lead="A shared title counts for each class on the team. Only the main title counts here, not Gold or Platinum.">
+        <ol className="title-leaders">
+          {leaders.slice(0, 6).map(({ key, year, count }) => (
+            <li key={key}>
+              <Link to={`/classes/${key}`}>
+                <ClassBanner small legacy={classLegacy(year, records)} />
+                <span className="sr-only">Class of {year}, {count} {count === 1 ? 'title' : 'titles'}</span>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </Band>
+      <ClassFinder hostNote={siteMode.tournament ? `${tournamentPhase(siteMode.tournament) === 'after' ? 'Hosted' : 'Hosting'} in ${siteMode.tournament.year}` : undefined} championRecords={data || undefined} hostYear={graduationYearFor(siteMode.hostCampaign?.hostClass)} lastYear={Math.max(last, new Date().getFullYear() - 1)} />
+    </>
   )
 }
 
-function mergeHistoryRecords(records: TournamentChampion[], tournaments: Tournament[]): TournamentChampion[] {
-  const historyRecords = [...records]
-  const existingYears = new Set(records.map((record) => record.year))
-
-  tournaments.forEach((tournament) => {
-    if (existingYears.has(tournament.year)) return
-
-    historyRecords.push({
-      id: `tournament-${tournament.id}`,
-      tournamentId: tournament.id,
-      year: tournament.year,
-      editionLabel: null,
-      label: String(tournament.year),
-      championLabel: null,
-      championKey: null,
-      championComponents: [],
-      creditedClasses: [],
-      runnerUpLabel: null,
-      runnerUpKey: null,
-      score: null,
-      source: 'Tournament database',
-      status: tournament.status === 'completed' || tournament.status === 'cancelled' || tournament.status === 'upcoming' || tournament.status === 'live' ? tournament.status === 'live' ? 'upcoming' : tournament.status : 'unknown',
-      notes: tournament.status === 'completed' ? null : `${tournament.status} tournament`,
-      primary: true,
-      bracket: 'unknown',
-      position: 0,
+export function titleLeaders(records: TournamentChampion[]) {
+  const counts = new Map<string, number>()
+  records.filter((record) => record.primary && record.status === 'completed')
+    .forEach((record) => record.championComponents.forEach((key) => counts.set(key, (counts.get(key) || 0) + 1)))
+  return [...counts.entries()]
+    .flatMap(([key, count]) => {
+      const year = graduationYearForClassKey(key)
+      return year && /^\d{2}$/.test(key) ? [{ key, year, count }] : []
     })
-  })
-
-  return historyRecords.sort((a, b) => (
-    b.year - a.year ||
-    Number(Boolean(b.primary)) - Number(Boolean(a.primary)) ||
-    (a.position ?? 999) - (b.position ?? 999) ||
-    a.label.localeCompare(b.label)
-  ))
+    .sort((a, b) => b.count - a.count || a.year - b.year)
 }

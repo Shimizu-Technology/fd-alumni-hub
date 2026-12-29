@@ -1,9 +1,16 @@
 import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { formatTicketPrice, ticketStateLabel } from '../../components/CampaignEventCard'
+import { EventRows, hasOpenDates } from '../../components/public/EventRows'
+import { hostPhoto, MeterBand } from '../../components/public/HostSections'
+import { Band, Empty, Loading, More, Out, PageTop, Prose, Trouble } from '../../components/public/kit'
+import { Photo } from '../../components/public/Photo'
 import { api } from '../../lib/api'
+import { formatGuamDate, formatGuamDateTime } from '../../lib/datetime'
+import { formatTournamentWindow, isTentativeDateText } from '../../lib/games'
 import { useAsync } from '../../lib/hooks'
-import { HostYearShowcase } from '../../components/HostYearShowcase'
-import { IconTrophy } from '../../components/Icons'
-import { EmptyState, LoadingState, SectionUnavailable } from '../../components/ui'
+import type { HafapassEventSummary, HostYearResponse, PublicCampaignPost } from '../../lib/types'
+import { fundraiserOver, tournamentPhase } from '../../lib/season'
+import { safeHttpsHref } from '../../lib/urls'
 
 export function HostYearPage() {
   const { slug } = useParams()
@@ -11,62 +18,123 @@ export function HostYearPage() {
   const rawYear = searchParams.get('year')
   const yearParam = !slug && rawYear && /^\d{4}$/.test(rawYear) ? Number(rawYear) : undefined
   const queryKey = JSON.stringify({ slug: slug || '', year: yearParam ?? '' })
-
   const { data: rawData, loading, error, errorStatus, reload } = useAsync(
-    async () => ({
-      queryKey,
-      payload: await api.publicHostYear({ slug: slug || undefined, year: yearParam }),
-    }),
+    async () => ({ queryKey, payload: await api.publicHostYear({ slug: slug || undefined, year: yearParam }) }),
     [queryKey],
   )
-
   const data = rawData?.queryKey === queryKey ? rawData.payload : null
-  if (loading && !data) {
-    return <LoadingState label="Loading host year hub" />
-  }
 
-  if (error && !data) {
-    if (errorStatus === 404) {
-      return (
-        <div className="page-stack host-year-page">
-          <section className="hero-card public-hero-card">
-            <div className="hero-text">
-              <p className="eyebrow">Host Year · FD Alumni Brotherhood</p>
-              <h1>Host-year fundraisers, updates, and tournament countdown.</h1>
-              <p>Each year’s host class shares upcoming fundraisers, ticket links, golf registration, and class announcements here.</p>
-            </div>
-          </section>
-          <EmptyState
-            title="Host year page not published yet"
-            description="No active host-year campaign is published for this link yet. Browse tournament history or game-day info in the meantime."
-            action={<Link className="btn secondary" to="/history">Browse champion history</Link>}
-          />
-        </div>
-      )
-    }
+  if (loading && !data) return <><PageTop title="Host class and fundraisers" /><Loading label="Loading the host class page" /></>
+  if (data) return <HostYear data={data} />
 
-    return (
-      <div className="page-stack host-year-page">
-        <section className="hero-card public-hero-card">
-          <div className="hero-text">
-            <p className="eyebrow">Host Year · FD Alumni Brotherhood</p>
-            <h1>Fundraisers, tickets, and class updates in one place.</h1>
-            <p>Each host class organizes its fundraisers, golf tournament, sponsor updates, and tournament countdown from this hub.</p>
-            <div className="hero-actions">
-              <Link className="btn primary" to="/history"><IconTrophy /> Champion history</Link>
-              <Link className="btn secondary" to="/info">Tournament info</Link>
-            </div>
-          </div>
-        </section>
-        <SectionUnavailable
-          title="Host year details are temporarily unavailable"
-          description="Live campaign fundraisers, countdown, and class announcements require the hub API."
-          onRetry={reload}
-          action={<Link className="btn secondary" to="/history">Browse offline champions</Link>}
-        />
+  return (
+    <>
+      <PageTop title="Host class and fundraisers" lead="Each year one class hosts the tournament." />
+      <Band tone="wall">
+        {errorStatus === 404 || !error
+          ? <Empty title="No host class page here yet" action={<Link className="fd-btn" to="/history">See past tournaments</Link>}>The host class hasn’t published this page.</Empty>
+          : <Trouble title="The fundraiser list didn’t load" onRetry={reload} action={<More to="/history">See past tournaments</More>} />}
+      </Band>
+    </>
+  )
+}
+
+function HostYear({ data }: { data: HostYearResponse }) {
+  const { campaign, events, posts, hafapass } = data
+  const { hostClass, tournament } = campaign
+  const open = events.filter((event) => !fundraiserOver(event))
+  const past = events.filter((event) => fundraiserOver(event)).reverse()
+  const photo = hostPhoto(hostClass)
+  const cover = safeHttpsHref(campaign.heroImageUrl) || photo?.url
+  const phase = tournamentPhase(tournament)
+  const tentative = phase !== 'after' && phase !== 'during' && (isTentativeDateText(campaign.countdownLabel) || isTentativeDateText(tournament?.name))
+  const golf = safeHttpsHref(campaign.golfUrl)
+  const allTickets = safeHttpsHref(hafapass.allTicketsUrl)
+  const donate = safeHttpsHref(campaign.donationUrl)
+
+  return (
+    <>
+      <PageTop
+        title={hostClass ? phase === 'after' ? `The ${hostClass.displayName} hosted.` : `The ${hostClass.displayName} is hosting.` : campaign.title}
+        lead={tournament ? `${tournament.year} tournament: ${formatTournamentWindow(tournament)}${tentative ? ', tentative' : ''}` : undefined}
+        media={cover && <Photo url={cover} ratio="3 / 2" eager sizes="(min-width: 900px) 46vw, 100vw" credit={cover === photo?.url ? photo?.credit : null} />}
+        actions={(donate || allTickets || golf) && (
+          <>
+            {donate && <Out className="fd-btn" href={donate}>Give online</Out>}
+            {allTickets && <Out className={donate ? 'fd-link' : 'fd-btn'} href={allTickets}>Tickets on HåfaPass</Out>}
+            {golf && <Out className={donate || allTickets ? 'fd-link' : 'fd-btn'} href={golf}>Golf tournament site</Out>}
+          </>
+        )}
+      />
+
+      <Band tone="wall" id="upcoming-fundraisers" title={phase === 'after' && !open.length ? 'That’s a wrap' : 'Coming up'}>
+        {open.length ? (
+          <>
+            <EventRows events={open} />
+            {hasOpenDates(open) && <p className="event-legend">Dashed dates aren’t final yet. Tap a row for details.</p>}
+          </>
+        ) : <p className="fd-lead">{phase === 'after' ? 'The tournament is over. Thank you to everyone who came out.' : 'Nothing is scheduled right now. New dates are listed here first.'}</p>}
+      </Band>
+
+      <MeterBand meter={campaign.meter} donationUrl={campaign.donationUrl} instructions={phase === 'after' ? null : campaign.donationInstructions} over={phase === 'after'} />
+
+      {past.length > 0 && <Band tone="wall" title="Earlier fundraisers"><EventRows events={past} /></Band>}
+
+      {hafapass.events.length > 0 && (
+        <Band tone="paint" title="More on HåfaPass" lead={hafapass.stale ? 'Prices and availability may have changed. HåfaPass has the latest.' : undefined}>
+          <TicketRows events={hafapass.events} stale={hafapass.stale} />
+        </Band>
+      )}
+
+      {posts.length > 0 && (
+        <Band tone="night" title={hostClass ? `From the ${hostClass.displayName}` : 'From the host class'}>
+          <div className="post-list">{posts.map((post) => <Post key={post.id} post={post} />)}</div>
+        </Band>
+      )}
+    </>
+  )
+}
+
+function Post({ post }: { post: PublicCampaignPost }) {
+  const [first, ...rest] = post.body.split(/\n{2,}/)
+  return (
+    <article className="post">
+      <p className="post-date">{post.publishedAt ? formatGuamDate(post.publishedAt) : ''}{post.authorName ? `, ${post.authorName}` : ''}</p>
+      <div>
+        <h3 className="fd-h3">{post.title}</h3>
+        <Prose>{first}</Prose>
+        {rest.length > 0 && <details className="fd-details"><summary>Read the rest</summary><Prose>{rest.join('\n\n')}</Prose></details>}
       </div>
-    )
-  }
+    </article>
+  )
+}
 
-  return data ? <HostYearShowcase data={data} /> : null
+/** Tickets sold on HåfaPass. Price and state are only shown while they are fresh. */
+export function TicketRows({ events, stale = false, fallbackHref = null }: { events: HafapassEventSummary[]; stale?: boolean; fallbackHref?: string | null }) {
+  return (
+    <ul className="ticket-rows">
+      {events.map((event) => {
+        const old = event.stale ?? stale
+        const state = !old || event.ticketState === 'cancelled' ? event.ticketState : null
+        const price = old ? null : formatTicketPrice(event.minAllInPriceCents)
+        const closed = state === 'cancelled' || state === 'sales_ended' || state === 'sold_out'
+        const href = state === 'cancelled' ? null : safeHttpsHref(event.buyUrl) || fallbackHref
+        return (
+          <li key={event.id} className={closed ? 'ticket-row is-closed' : 'ticket-row'}>
+            <div>
+              <h3>{event.title}</h3>
+              <p>{[event.startsAt ? formatGuamDateTime(event.startsAt) : 'Dates on HåfaPass', event.venueName].filter(Boolean).join(' · ')}</p>
+              {event.shortDescription && <p>{event.shortDescription}</p>}
+              {old && !state && <p className="ticket-stale">Check price and availability on HåfaPass</p>}
+            </div>
+            <div className="ticket-buy">
+              {price && state !== 'cancelled' && <strong>{price}</strong>}
+              {state && state !== 'on_sale' && <span className="ticket-state">{ticketStateLabel(state)}</span>}
+              {href && <Out className={closed || state === 'upcoming' || old ? 'fd-link' : 'fd-btn'} href={href}>{closed || state === 'upcoming' || old ? 'View on HåfaPass' : event.isPass ? 'Get a pass' : 'Buy tickets'}</Out>}
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
 }

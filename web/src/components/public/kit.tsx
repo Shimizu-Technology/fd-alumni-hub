@@ -1,0 +1,133 @@
+import { CenterCourt } from './Court'
+import { useId, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { IconArrowRight, IconExternal } from '../Icons'
+
+type Tone = 'wall' | 'paint' | 'floor' | 'night'
+
+/** A full-width section. Tones alternate down a page so light and dark trade off. */
+export function Band({ tone, title, lead, action, children, className = '', id, tight = false, behind }: {
+  /** A large drawing behind the content. */
+  behind?: ReactNode
+  tone: Tone
+  title?: ReactNode
+  lead?: ReactNode
+  action?: ReactNode
+  children?: ReactNode
+  className?: string
+  id?: string
+  tight?: boolean
+}) {
+  const headingId = useId()
+  return (
+    <section id={id} className={`fd-band fd-band--${tone}${tight ? ' fd-band--tight' : ''} ${className}`} aria-labelledby={title ? headingId : undefined}>
+      {behind}
+      <div className="fd-wrap">
+        {title && (
+          <header className="fd-band-head">
+            <h2 id={headingId} className="fd-h2">{title}</h2>
+            {lead && <p className="fd-lead">{lead}</p>}
+          </header>
+        )}
+        {children}
+        {action && <div className="fd-band-action">{action}</div>}
+      </div>
+    </section>
+  )
+}
+
+/** The top of every page but Home: maroon floor, one headline, one line of help. */
+export function PageTop({ title, lead, back, actions, media, children }: {
+  title: ReactNode
+  lead?: ReactNode
+  back?: { to: string; label: string }
+  actions?: ReactNode
+  media?: ReactNode
+  children?: ReactNode
+}) {
+  return (
+    <header className={`page-top fd-band--floor${media ? ' page-top--media' : ''}`}>
+      {!media && <CenterCourt className="page-top-court" line="#87284a" floor="#6f1430" />}
+      <div className="fd-wrap page-top-grid">
+        <div className="page-top-copy">
+          {back && <Link className="page-top-back" to={back.to}><IconArrowRight size={16} /> {back.label}</Link>}
+          <h1 className="fd-h1">{title}</h1>
+          {lead && <p className="fd-lead">{lead}</p>}
+          {children}
+          {actions && <div className="fd-actions">{actions}</div>}
+        </div>
+        {media && <div className="page-top-media">{media}</div>}
+      </div>
+    </header>
+  )
+}
+
+/** One scrolling row of choices, at least 44px tall. */
+export function Chips<T extends string | number | null>({ label, options, value, onChange }: {
+  label: string
+  options: { value: T; label: ReactNode; name?: string }[]
+  value: T
+  onChange: (value: T) => void
+}) {
+  return (
+    <div className="chips" role="group" aria-label={label}>
+      {options.map((option) => (
+        <button key={String(option.value)} type="button" aria-pressed={option.value === value} aria-label={option.name}
+          onClick={() => onChange(option.value)}>
+          {option.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export function Empty({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="fd-empty">
+      <h2 className="fd-h3">{title}</h2>
+      {children && <p>{children}</p>}
+      {action && <div className="fd-actions">{action}</div>}
+    </div>
+  )
+}
+
+/** Something failed to load. Always says what still works or how to try again. */
+export function Trouble({ title, children, onRetry, action }: { title: string; children?: ReactNode; onRetry?: () => void; action?: ReactNode }) {
+  return (
+    <div className="fd-empty fd-empty--trouble" role="status">
+      <h2 className="fd-h3">{title}</h2>
+      {children && <p>{children}</p>}
+      <div className="fd-actions">
+        {onRetry && <button type="button" className="fd-btn" onClick={() => onRetry()}>Try again</button>}
+        {action}
+      </div>
+    </div>
+  )
+}
+
+export function Loading({ label }: { label: string }) {
+  return <div className="fd-loading" role="status" aria-busy="true"><span className="fd-loading-ball" aria-hidden="true" /><p>{label}</p></div>
+}
+
+/** A plain strip that says the page kept its last good copy. */
+export function StaleNote({ children, onRetry }: { children: ReactNode; onRetry: () => void }) {
+  return <p className="stale-note" role="status"><span>{children}</span> <button type="button" className="fd-link" onClick={() => onRetry()}>Try again</button></p>
+}
+
+export function More({ to, children }: { to: string; children: ReactNode }) {
+  return <Link className="fd-link" to={to}>{children} <IconArrowRight size={16} /></Link>
+}
+
+export function Out({ href, children, className = 'fd-link' }: { href: string; children: ReactNode; className?: string }) {
+  return <a className={className} href={href} target="_blank" rel="noreferrer">{children} <IconExternal size={16} /></a>
+}
+
+export function Prose({ children }: { children: string }) {
+  return <>{children.split(/\n{2,}/).map((block, index) => {
+    const lines = block.split('\n').map((line) => line.trim()).filter(Boolean)
+    if (lines.length && lines.every((line) => /^[•*-]\s+/.test(line))) {
+      return <ul key={index} className="fd-bullets">{lines.map((line) => <li key={line}>{line.replace(/^[•*-]\s+/, '')}</li>)}</ul>
+    }
+    return <p key={index} className="fd-prose">{block}</p>
+  })}</>
+}

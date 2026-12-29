@@ -1,20 +1,22 @@
-import { GameBoxScoreButton } from '../../components/GameBoxScoreDrawer'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { GameNightDates } from '../../components/GameNightDates'
+import { EventRows } from '../../components/public/EventRows'
+import { GameRow } from '../../components/public/Games'
+import { Band, Empty, Loading, More, PageTop, Prose, StaleNote, Trouble } from '../../components/public/kit'
+import { NotYet } from '../../components/public/NotYet'
+import { Photo } from '../../components/public/Photo'
+import { PhotoWall } from '../../components/public/PhotoWall'
+import { PollCard } from '../../components/public/PollCard'
+import { AlertNotices } from '../../components/PublicLayout'
+import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
-import { formatGuamDate, formatGuamDateTime, formatGuamTime, toLocalDateTimeInputValue } from '../../lib/datetime'
-import { DEFAULT_GAME_VENUE, gameResultLabel } from '../../lib/games'
+import { formatGuamDate, formatGuamTime, toLocalDateTimeInputValue } from '../../lib/datetime'
+import { gameView } from '../../lib/gameView'
 import { useAsync } from '../../lib/hooks'
+import type { PredictionPoll, TonightPayload } from '../../lib/types'
 import { safeHttpsHref, safePublicImageHref } from '../../lib/urls'
 import { readOrCreateVoterToken } from '../../lib/voter'
-import type { Game, PredictionPoll, RosterEntry, TonightPayload } from '../../lib/types'
-import { EmptyState, LoadingState, PageHeader, Panel, SectionUnavailable, StatusBadge } from '../../components/ui'
-import { OffSeasonEmptyState } from '../../components/OffSeasonEmptyState'
-import { IconArrowRight, IconExternal } from '../../components/Icons'
-import { useSiteMode } from '../../contexts/SiteModeContext'
-import { PredictionPollCard } from '../../components/PredictionPollCard'
-import { GameNightDates } from '../../components/GameNightDates'
-import { PhotoGallery } from '../../components/PhotoGallery'
 
 const todayRefreshIntervalMs = 10_000
 
@@ -24,11 +26,11 @@ export function TodayPage() {
   const date = search.get('date') || ''
   const year = search.get('year')
   const tournamentId = search.get('tournamentId')
-  const changeDate = (date: string) => setSearch((current) => {
-    const next = new URLSearchParams(current)
-    if (date) next.set('date', date)
-    else next.delete('date')
-    return next
+  const changeDate = (next: string) => setSearch((current) => {
+    const params = new URLSearchParams(current)
+    if (next) params.set('date', next)
+    else params.delete('date')
+    return params
   })
   const [voterToken] = useState(readOrCreateVoterToken)
   const [pollOverrides, setPollOverrides] = useState<Record<string, PredictionPoll>>({})
@@ -45,7 +47,7 @@ export function TodayPage() {
       window.removeEventListener('offline', handleOffline)
     }
   }, [])
-  const { data: result, loading, error, reload } = useAsync(async () => ({
+  const { data: result, error, loading, reload } = useAsync(async () => ({
     date, year, tournamentId,
     payload: await api.publicToday({ date, year: year ? Number(year) : null, tournamentId }, voterToken),
   }), [date, year, tournamentId, voterToken])
@@ -64,27 +66,22 @@ export function TodayPage() {
 
   useEffect(() => {
     if (!data) return undefined
-
     const intervalId = window.setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
       void reload()
     }, todayRefreshIntervalMs)
-
     return () => window.clearInterval(intervalId)
   }, [data, reload])
 
-  const polls = useMemo(() => {
-    const base = data?.predictionPolls || []
-    return base.map((poll) => pollOverrides[poll.id] || poll)
-  }, [data?.predictionPolls, pollOverrides])
+  const polls = useMemo(() => (data?.predictionPolls || []).map((poll) => pollOverrides[poll.id] || poll), [data?.predictionPolls, pollOverrides])
 
   const vote = async (poll: PredictionPoll, teamId: string) => {
     setVoteError('')
     try {
-      const result = await api.publicVotePrediction(poll.id, { teamId, voterToken })
-      setPollOverrides((current) => ({ ...current, [poll.id]: result.predictionPoll }))
+      const saved = await api.publicVotePrediction(poll.id, { teamId, voterToken })
+      setPollOverrides((current) => ({ ...current, [poll.id]: saved.predictionPoll }))
     } catch (err) {
-      setVoteError(err instanceof Error ? err.message : 'Unable to save prediction')
+      setVoteError(err instanceof Error ? err.message : 'Your vote didn’t save. Try again.')
     }
   }
 
@@ -101,7 +98,7 @@ export function TodayPage() {
     && (data.updates?.length ?? 0) === 0
     && (data.alerts?.length ?? 0) === 0,
   )
-  const isOffSeason = !(error && !data) && (
+  const offSeason = !(error && !data) && (
     (
       !hasExplicitOverride
       && siteModeResolved
@@ -112,45 +109,32 @@ export function TodayPage() {
       && (data?.predictionPolls.length ?? 0) === 0
     ) || isEmptyUnpublishedPayload
   )
+  const dates = currentSeason?.payload.scheduledDates || []
 
   return (
-    <div className="page-stack today-page">
-      <PageHeader
-        title="Tonight at The Jungle"
-        description={!isOffSeason && data?.date ? `${formatGuamDate(data.date, { weekday: 'long' })} · Guam time` : 'Game-night guide · Guam time'}
-        actions={isOffSeason ? undefined : <Link className="btn secondary" to="/schedule">Full schedule <IconArrowRight /></Link>}
-      />
-      {!isOffSeason && (
-        <div className="today-date-nav">
-          <GameNightDates dates={currentSeason?.payload.scheduledDates || []} selected={selectedDate} today={today} onSelect={changeDate} />
-          <details className="today-other-date">
-            <summary>Other date</summary>
-            <label>Guam date <input type="date" value={selectedDate} onChange={(event) => changeDate(event.target.value)} /></label>
-          </details>
-        </div>
-      )}
+    <>
+      <PageTop title={<>Tonight in The&nbsp;Jungle</>} lead={!offSeason && data?.date ? `${formatGuamDate(data.date, { weekday: 'long' })}, Guam time` : undefined}>
+        {!offSeason && (
+          <div className="night-dates">
+            <GameNightDates dates={dates} selected={selectedDate} today={today} onSelect={changeDate} />
+            <label className="fd-field"><span>Pick a date</span><input type="date" value={selectedDate} onChange={(event) => changeDate(event.target.value)} /></label>
+          </div>
+        )}
+      </PageTop>
       {error && !data && !loading ? (
-        <SectionUnavailable title="The nightly guide is unavailable" onRetry={reload} />
-      ) : isOffSeason ? (
-        <OffSeasonEmptyState
-          title="Tonight at The Jungle isn’t active yet"
-          description="Game-night matchups, live scores, food menus, and fan predictions will appear here once the tournament schedule is published."
-        />
+        <Band tone="wall"><Trouble title="Tonight’s guide didn’t load" onRetry={reload} action={<More to="/schedule">Schedule</More>} /></Band>
+      ) : offSeason ? (
+        <NotYet title="No games tonight" photo={2}>On game nights this page has live scores, the food menu and fan votes.</NotYet>
       ) : !data ? (
-        <LoadingState label="Loading Tonight at The Jungle" />
+        <Loading label="Loading tonight’s guide" />
       ) : (
         <>
-          {!online && (
-            <p role="status">
-              Offline · showing saved scores
-              {data.lastUpdatedAt ? ` as of ${formatGuamTime(data.lastUpdatedAt)} Guam time` : ''}.
-            </p>
-          )}
-          {online && error && <p role="status">Live refresh failed. Showing the last loaded guide. <button className="btn secondary small" onClick={reload}>Retry</button></p>}
+          {!online && <p className="stale-note" role="status">You’re offline. Showing saved scores{data.lastUpdatedAt ? ` from ${formatGuamTime(data.lastUpdatedAt)}` : ''}.</p>}
+          {online && error && <StaleNote onRetry={reload}>Scores couldn’t refresh. These are the last ones we have.</StaleNote>}
           <TonightGuide data={{ ...data, predictionPolls: polls, alerts: data.alerts?.filter((alert) => !layoutAlerts.some((shown) => shown.id === alert.id)) }} onJump={changeDate} onVote={vote} voteError={voteError} />
         </>
       )}
-    </div>
+    </>
   )
 }
 
@@ -162,226 +146,110 @@ export function TonightGuide({ data, onJump, onVote, voteError }: {
 }) {
   const note = data.gameDayNote
   const spotlight = note?.hostSpotlight
-  const safePhoto = safePublicImageHref(spotlight?.photoUrl)
-  const photos = (note?.photos || []).flatMap((photo) => {
-    const url = safePublicImageHref(photo.url)
-    return url ? [{ ...photo, url }] : []
+  const photo = safePublicImageHref(spotlight?.photoUrl)
+  const photos = (note?.photos || []).flatMap((item) => {
+    const url = safePublicImageHref(item.url)
+    return url ? [{ url, caption: item.caption }] : []
   })
   const events = note?.specialEvents || []
   const linked = (data.linkedCampaignEvents || []).filter((event) => !events.some((custom) => custom.campaignEventId === event.id))
   const hostClass = spotlight?.hostClassLabel?.trim() || note?.hostClass?.trim()
-  const hasSpotlight = Boolean(hostClass || spotlight?.headline?.trim() || spotlight?.body?.trim() || safePhoto)
+  const hasSpotlight = Boolean(hostClass || spotlight?.headline?.trim() || spotlight?.body?.trim() || photo)
   const menu = note?.menuItems || []
-  const updates = data.updates || []
-  const sponsors = data.sponsors || []
   const hasMenu = Boolean(menu.length || note?.foodMenu?.trim())
+  const updates = data.updates || []
   const hasUpdates = Boolean(updates.length || note?.announcement?.trim())
+  const sponsors = data.sponsors || []
   const hasSponsors = Boolean(sponsors.length || note?.sponsorShoutout?.trim())
-  const hasCompanion = hasSpotlight || hasMenu || photos.length > 0 || events.length > 0 || linked.length > 0 || hasUpdates || hasSponsors
-  const noNightProgram = !data.games.length && !hasCompanion
-  const hasPrimary = Boolean(data.games.length || data.predictionPolls.length || noNightProgram)
+  const nothing = !data.games.length && !hasSpotlight && !hasMenu && !photos.length && !events.length && !linked.length && !hasUpdates && !hasSponsors
+  // What is on the floor comes first, then what is next, then finished games.
+  const order = { live: 0, off: 1, next: 1, final: 2, quiet: 2 }
+  const games = [...data.games].sort((a, b) => order[gameView(a).tone] - order[gameView(b).tone])
 
   return (
     <>
-      {data.alerts?.map((alert) => (
-        <div key={alert.id} className={`tournament-alert-banner tournament-alert-banner--${alert.severity}`} role={alert.severity === 'urgent' ? 'alert' : 'status'}>
-          <span className="tournament-alert-pill">{alert.severity}</span>
-          <div className="tournament-alert-copy"><strong>{alert.title}</strong><p>{alert.message}</p></div>
-        </div>
-      ))}
-      <div className={hasPrimary && hasCompanion ? 'tonight-guide tonight-guide--split' : 'tonight-guide'}>
-        {hasPrimary && <div className="tonight-column">
-          {data.games.length > 0 && <Panel className="tonight-scores">
-            <h2>Tip-offs &amp; Live Scores</h2>
-            <div className="today-game-list">
-              {data.games.map((game) => <TodayGameCard key={game.id} game={game} fallbackTicketUrl={data.fallbackTicketUrl || null} />)}
+      {Boolean(data.alerts?.length) && <AlertNotices alerts={data.alerts!} />}
+      {games.length > 0 && (
+        <Band tone="wall" title="Games">
+          <div className="game-list game-list--grid">{games.map((game) => <GameRow key={game.id} game={game} heading="h3" rosters ticketUrl={data.fallbackTicketUrl || null} />)}</div>
+        </Band>
+      )}
+      {nothing && (
+        <Band tone="wall">
+          <Empty title={data.isRestDay ? 'Rest day. No games tonight.' : 'No games on this night'} action={data.nextScheduledDate && onJump
+            ? <button type="button" className="fd-btn" onClick={() => onJump(data.nextScheduledDate!)}>Next game night: {formatGuamDate(data.nextScheduledDate, { weekday: 'short', year: undefined })}</button>
+            : <More to="/schedule">See the schedule</More>} />
+        </Band>
+      )}
+      {(hasMenu || hasUpdates || events.length > 0) && (
+        <Band tone="paint">
+          <div className="night-grid">
+            {hasMenu && (
+              <section>
+                <h2 className="fd-h3">Food and drinks</h2>
+                {menu.length ? (
+                  <ul className="menu-list">
+                    {menu.map((item, index) => (
+                      <li key={index} className={item.available === false ? 'is-out' : undefined}>
+                        <strong>{item.name}</strong><span>{item.available === false ? 'Sold out' : item.price}</span>
+                        {(item.category || item.notes) && <small>{[item.category, item.notes].filter(Boolean).join('. ')}</small>}
+                      </li>
+                    ))}
+                  </ul>
+                ) : <Prose>{note!.foodMenu!}</Prose>}
+              </section>
+            )}
+            {events.length > 0 && (
+              <section>
+                <h2 className="fd-h3">Also tonight</h2>
+                {events.map((event, index) => (
+                  <article key={index} className="night-entry">
+                    <h3>{event.campaignEventId ? <Link to={`/fundraisers/${encodeURIComponent(event.campaignEventId)}`}>{event.title}</Link> : event.title}</h3>
+                    {event.timeLabel && <p>{event.timeLabel}</p>}
+                    {event.description && <Prose>{event.description}</Prose>}
+                  </article>
+                ))}
+              </section>
+            )}
+            {hasUpdates && (
+              <section>
+                <h2 className="fd-h3">Good to know</h2>
+                {note?.announcement && <Prose>{note.announcement}</Prose>}
+                {updates.map((update) => <article key={update.id} className="night-entry"><h3>{update.title}</h3><Prose>{update.body}</Prose></article>)}
+              </section>
+            )}
+          </div>
+        </Band>
+      )}
+      {data.predictionPolls.length > 0 && (
+        <Band tone="wall" title="Who wins?">
+          {voteError && <p className="form-problem" role="alert">{voteError}</p>}
+          <div className="night-grid">{data.predictionPolls.map((poll) => <PollCard key={poll.id} poll={poll} onVote={onVote} />)}</div>
+        </Band>
+      )}
+      {hasSpotlight && (
+        <Band tone="floor">
+          <div className={photo ? 'night-host night-host--photo' : 'night-host'}>
+            {photo && <Photo url={photo} alt="" ratio="4 / 3" sizes="(min-width: 900px) 40vw, 92vw" />}
+            <div>
+              <h2 className="fd-h2">{hostClass ? `Hosted by ${hostClass}` : 'Tonight’s hosts'}</h2>
+              {spotlight?.headline && <h3 className="fd-h3">{spotlight.headline}</h3>}
+              {spotlight?.body && <Prose>{spotlight.body}</Prose>}
             </div>
-          </Panel>}
-          {noNightProgram && <EmptyState
-            title={data.isRestDay ? 'Rest day at The Jungle' : 'No published games for this night'}
-            description={data.isRestDay ? 'There are no games or events on this date.' : undefined}
-            action={data.nextScheduledDate && onJump ? (
-              <button type="button" className="btn primary" onClick={() => onJump(data.nextScheduledDate!)}>
-                Next scheduled night · {formatGuamDate(data.nextScheduledDate, { weekday: 'short', year: undefined })}
-              </button>
-            ) : undefined}
-          />}
-          {data.predictionPolls.length > 0 && <Panel>
-            <h2>Fan Predictions</h2>
-            {voteError && <p className="form-error" role="alert">{voteError}</p>}
-            <div className="prediction-grid">{data.predictionPolls.map((poll) => <PredictionPollCard key={poll.id} poll={poll} onVote={onVote} />)}</div>
-          </Panel>}
-        </div>}
-
-        {hasCompanion && <div className="tonight-column">
-          {hasSpotlight && <Panel>
-            <h2>Host Class Spotlight</h2>
-            {safePhoto && <img className="night-spotlight-photo" src={safePhoto} alt="" loading="lazy" />}
-            {hostClass && <p className="tonight-host-class">{hostClass}</p>}
-            {spotlight?.headline && <h3>{spotlight.headline}</h3>}
-            {spotlight?.body && <p className="night-copy">{spotlight.body}</p>}
-          </Panel>}
-
-          {hasMenu && <Panel>
-            <h2>Food &amp; Drink Menu</h2>
-            {menu.length ? <ul className="today-menu">
-              {menu.map((item, index) => <li key={index}>
-                <div><strong>{item.name}</strong> {item.price && <span>{item.price}</span>}
-                  {item.category && <small>{item.category}</small>}
-                  {item.notes && <p>{item.notes}</p>}
-                </div>
-                <span className={`tournament-alert-pill tournament-alert-pill--${item.available === false ? 'warning' : 'info'}`}>{item.available === false ? 'Sold out' : 'Available'}</span>
-              </li>)}
-            </ul> : <p className="night-copy">{note?.foodMenu}</p>}
-          </Panel>}
-
-          {photos.length > 0 && <Panel>
-            <PhotoGallery key={data.date} photos={photos} title="Tonight’s Photos & Flyers" photoLabel="photo or flyer" headingLevel={2} />
-          </Panel>}
-
-          {events.length > 0 && <Panel>
-            <h2>Special Events &amp; Theme Nights</h2>
-            <div className="tonight-entry-list">
-              {events.map((event, index) => <article key={index}>
-                <h3>{event.campaignEventId ? <Link to={`/fundraisers/${encodeURIComponent(event.campaignEventId)}`}>{event.title}</Link> : event.title}</h3>
-                {event.timeLabel && <p className="muted">{event.timeLabel}</p>}
-                {event.description && <p className="night-copy">{event.description}</p>}
-              </article>)}
-            </div>
-          </Panel>}
-
-          {hasUpdates && <Panel>
-            <h2>Organizer Updates</h2>
-            <div className="tonight-entry-list">
-              {note?.announcement && <p className="night-copy">{note.announcement}</p>}
-              {updates.map((update) => <article key={update.id}>
-                <h3>{update.title}</h3>
-                <p className="night-copy">{update.body}</p>
-              </article>)}
-            </div>
-          </Panel>}
-
-          {linked.length > 0 && <Panel>
-            <h2>Linked Fundraisers</h2>
-            <div className="tonight-entry-list">
-              {linked.map((event) => <article key={event.id}>
-                <h3><Link to={`/fundraisers/${encodeURIComponent(event.id)}`}>{event.title}</Link></h3>
-                {(event.startsAt || event.dateLabel) && <p className="muted">{event.startsAt ? formatGuamDateTime(event.startsAt) : event.dateLabel}</p>}
-                {event.description && <p className="night-copy">{event.description}</p>}
-              </article>)}
-            </div>
-          </Panel>}
-
-          {hasSponsors && <Panel>
-            <h2>Sponsors</h2>
-            {note?.sponsorShoutout && <p className="night-copy">{note.sponsorShoutout}</p>}
-            {sponsors.length > 0 && <ul className="tonight-sponsors">
-              {sponsors.map((sponsor) => {
-                const href = safeHttpsHref(sponsor.targetUrl)
-                return <li key={sponsor.id}>{href ? <a href={href}>{sponsor.name}</a> : sponsor.name}</li>
-              })}
-            </ul>}
-          </Panel>}
-        </div>}
-      </div>
+          </div>
+        </Band>
+      )}
+      {photos.length > 0 && <Band tone="night" title="Tonight’s photos and flyers"><PhotoWall photos={photos} label="photo or flyer" step={8} /></Band>}
+      {linked.length > 0 && <Band tone="wall" title="Fundraisers"><EventRows events={linked} /></Band>}
+      {hasSponsors && (
+        <Band tone="paint" title="Thank you to our sponsors">
+          {note?.sponsorShoutout && <Prose>{note.sponsorShoutout}</Prose>}
+          {sponsors.length > 0 && <ul className="night-sponsors">{sponsors.map((sponsor) => {
+            const href = safeHttpsHref(sponsor.targetUrl)
+            return <li key={sponsor.id}>{href ? <a className="fd-link" href={href} target="_blank" rel="noreferrer">{sponsor.name}</a> : <strong>{sponsor.name}</strong>}</li>
+          })}</ul>}
+        </Band>
+      )}
     </>
   )
-}
-
-function TodayGameCard({
-  game,
-  fallbackTicketUrl,
-}: {
-  game: Game
-  fallbackTicketUrl: string | null
-}) {
-  const hasScore = game.homeScore !== null && game.awayScore !== null
-  const isFinal = game.status === 'final'
-  const awayWon = isFinal && (game.officialWinnerTeamId
-    ? game.officialWinnerTeamId === game.awayTeamId
-    : hasScore && (game.awayScore ?? 0) > (game.homeScore ?? 0))
-  const homeWon = isFinal && (game.officialWinnerTeamId
-    ? game.officialWinnerTeamId === game.homeTeamId
-    : hasScore && (game.homeScore ?? 0) > (game.awayScore ?? 0))
-  const directTicketHref = safeHttpsHref(game.ticketUrl)
-  const effectiveTicketHref = directTicketHref || safeHttpsHref(fallbackTicketUrl)
-  const streamHref = safeHttpsHref(game.streamUrl)
-  const hasBoxScore = isFinal && Boolean(game.hasPublishedBoxScore)
-  const hasActions = Boolean(hasBoxScore || effectiveTicketHref || streamHref)
-
-  return (
-    <article className="today-game-card today-game-card--no-poll">
-      <div className="today-game-main">
-        <div className="game-card-top">
-          <span>{formatGuamDateTime(game.startTime)}</span>
-          <StatusBadge status={game.status} />
-        </div>
-        <h3 className="sr-only">
-          {game.awayTeam?.displayName || 'Away team'} at {game.homeTeam?.displayName || 'Home team'}
-        </h3>
-        <div className="today-scoreboard" role="group" aria-label="Game matchup">
-          <div className={`today-scoreboard-row${awayWon ? ' today-scoreboard-row--winner' : ''}`}>
-            <span className="today-scoreboard-team">
-              <TeamNameLink team={game.awayTeam} fallback="Away team" />
-              {awayWon && <span className="sr-only"> (Winner)</span>}
-            </span>
-            {hasScore && <strong className="today-scoreboard-score">{game.awayScore}</strong>}
-          </div>
-          <div className={`today-scoreboard-row${homeWon ? ' today-scoreboard-row--winner' : ''}`}>
-            <span className="today-scoreboard-team">
-              <TeamNameLink team={game.homeTeam} fallback="Home team" />
-              {homeWon && <span className="sr-only"> (Winner)</span>}
-            </span>
-            {hasScore && <strong className="today-scoreboard-score">{game.homeScore}</strong>}
-          </div>
-        </div>
-        {isFinal && game.officialWinnerTeamId && <p>{gameResultLabel(game)}</p>}
-        {isFinal && game.resultOutcome === 'overtime' && <p>Overtime</p>}
-        {game.statusNote && <p className="game-status-note">{game.statusNote}</p>}
-        <p>{game.venue || DEFAULT_GAME_VENUE}</p>
-        {hasActions && (
-          <div className="game-actions">
-            <GameBoxScoreButton game={game} />
-            {effectiveTicketHref && (
-              <a className="btn secondary small" href={effectiveTicketHref} target="_blank" rel="noreferrer">
-                {directTicketHref ? 'Tickets' : 'Tournament tickets'} <IconExternal />
-              </a>
-            )}
-            {streamHref && (
-              <a className="btn primary small" href={streamHref} target="_blank" rel="noreferrer">Stream <IconExternal /></a>
-            )}
-          </div>
-        )}
-        <RosterDetails game={game} />
-      </div>
-    </article>
-  )
-}
-
-function RosterDetails({ game }: { game: Game }) {
-  const awayRoster = activeRoster(game.awayTeam?.rosterEntries)
-  const homeRoster = activeRoster(game.homeTeam?.rosterEntries)
-  if (!awayRoster.length && !homeRoster.length) return null
-
-  return (
-    <details className="roster-details">
-      <summary>Rosters</summary>
-      <div className="roster-columns">
-        <RosterList teamId={game.awayTeam?.id} title={game.awayTeam?.displayName || 'Away team'} entries={awayRoster} />
-        <RosterList teamId={game.homeTeam?.id} title={game.homeTeam?.displayName || 'Home team'} entries={homeRoster} />
-      </div>
-    </details>
-  )
-}
-
-function TeamNameLink({ team, fallback }: { team?: Game['awayTeam'] | null; fallback: string }) {
-  return team ? <Link to={`/teams/${team.id}`}>{team.displayName}</Link> : <>{fallback}</>
-}
-
-function RosterList({ teamId, title, entries }: { teamId?: string; title: string; entries: RosterEntry[] }) {
-  return <div><h3>{teamId ? <Link to={`/teams/${teamId}`}>{title}</Link> : title}</h3>{entries.length ? <ul>{entries.map((entry) => <li key={entry.id}>{entry.jerseyNumber && <span>#{entry.jerseyNumber}</span>}<strong>{entry.name}</strong>{entry.nickname && <small>“{entry.nickname}”</small>}{entry.position && <small>{entry.position}</small>}</li>)}</ul> : <p className="muted">Roster pending</p>}</div>
-}
-
-function activeRoster(entries?: RosterEntry[]) {
-  return (entries || []).filter((entry) => entry.active)
 }

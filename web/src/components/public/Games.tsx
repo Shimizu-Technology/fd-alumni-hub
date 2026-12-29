@@ -1,0 +1,145 @@
+import { useMemo, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { formatGuamDate, formatGuamTime, guamDayLabel } from '../../lib/datetime'
+import { gameStage, gameView, isPlaceholderTeam, teamName } from '../../lib/gameView'
+import { safeHttpsHref } from '../../lib/urls'
+import type { Game, RosterEntry } from '../../lib/types'
+import { DEFAULT_GAME_VENUE, gameResultLabel } from '../../lib/games'
+import { GameBoxScoreButton } from '../GameBoxScoreDrawer'
+import { Out } from './kit'
+
+function TeamSide({ game, side }: { game: Game; side: 'home' | 'away' }) {
+  const view = gameView(game)
+  const team = side === 'home' ? game.homeTeam : game.awayTeam
+  const score = side === 'home' ? game.homeScore : game.awayScore
+  const won = view.winner === side
+  const lost = Boolean(view.winner) && !won
+  const name = teamName(team)
+  return (
+    <div className={`game-side${won ? ' is-winner' : ''}${lost ? ' is-loser' : ''}`}>
+      {team && !isPlaceholderTeam(team) ? <Link to={`/teams/${team.id}`}>{name}</Link> : <span className="game-side-tbd">{name}</span>}
+      {won && <span className="sr-only">(winner)</span>}
+      {view.scored && <strong>{score}</strong>}
+    </div>
+  )
+}
+
+function activeRoster(entries?: RosterEntry[]) {
+  return (entries || []).filter((entry) => entry.active)
+}
+
+function Rosters({ game }: { game: Game }) {
+  const sides = [game.awayTeam, game.homeTeam].map((team) => ({ team, entries: activeRoster(team?.rosterEntries) }))
+  if (!sides.some(({ entries }) => entries.length)) return null
+  return (
+    <details className="game-rosters">
+      <summary>Rosters</summary>
+      <div>
+        {sides.map(({ team, entries }, index) => (
+          <section key={team?.id || index}>
+            <h4>{teamName(team)}</h4>
+            {entries.length ? <RosterList entries={entries} /> : <p>No roster posted.</p>}
+          </section>
+        ))}
+      </div>
+    </details>
+  )
+}
+
+export function RosterList({ entries }: { entries: RosterEntry[] }) {
+  return (
+    <ul className="roster-list">
+      {entries.map((entry) => (
+        <li key={entry.id}>
+          <span>{entry.jerseyNumber ? `#${entry.jerseyNumber}` : ''}</span>
+          <strong>{entry.name}</strong>
+          {(entry.nickname || entry.position) && <small>{[entry.nickname && `“${entry.nickname}”`, entry.position].filter(Boolean).join(' · ')}</small>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** One game on two lines: who, the score or the time, and only the links that exist. */
+export function GameRow({ game, ticketUrl, rosters = false, big = false, heading, showDate = false }: {
+  game: Game
+  ticketUrl?: string | null
+  rosters?: boolean
+  big?: boolean
+  heading?: 'h2' | 'h3'
+  showDate?: boolean
+}) {
+  const view = gameView(game)
+  const over = view.tone === 'final' || view.tone === 'quiet' || game.status === 'cancelled'
+  const direct = safeHttpsHref(game.ticketUrl)
+  const tickets = over ? null : direct || safeHttpsHref(ticketUrl)
+  const stream = safeHttpsHref(game.streamUrl)
+  const boxScore = game.status === 'final' && Boolean(game.hasPublishedBoxScore)
+  const venue = game.venue && game.venue !== DEFAULT_GAME_VENUE ? game.venue : null
+  const stage = gameStage(game)
+  const Heading = heading
+  const played = (view.tone === 'final' || view.tone === 'live' || view.tone === 'off') && !game.dateOnly ? formatGuamTime(game.startTime) : null
+  const decided = game.status === 'final' && game.officialWinnerTeamId ? gameResultLabel(game) : null
+
+  return (
+    <article className={`game-row game-row--${view.tone}${big ? ' game-row--big' : ''}`}>
+      {Heading && <Heading className="sr-only">{teamName(game.awayTeam)} at {teamName(game.homeTeam)}</Heading>}
+      <div className="game-when">
+        <strong className={`game-state game-state--${view.tone}`}>{view.label}</strong>
+        {(showDate || played) && <span>{[showDate && shortDay(game.startTime), played].filter(Boolean).join(', ')}</span>}
+        {stage && <span>{stage}</span>}
+        {venue && <span>{venue}</span>}
+      </div>
+      <div className="game-sides" role="group" aria-label="Matchup">
+        <TeamSide game={game} side="away" />
+        <TeamSide game={game} side="home" />
+      </div>
+      {(decided || game.statusNote || tickets || stream || boxScore) && (
+        <div className="game-extra">
+          {decided && <span>{decided}</span>}
+          {game.statusNote && <span>{game.statusNote}</span>}
+          <GameBoxScoreButton game={game} />
+          {stream && <Out href={stream}>{over ? 'Watch the replay' : 'Watch'}</Out>}
+          {tickets && <Out href={tickets}>{direct ? 'Tickets' : 'Tournament tickets'}</Out>}
+        </div>
+      )}
+      {rosters && <Rosters game={game} />}
+    </article>
+  )
+}
+
+/** "July 30" this year, "July 30, 2021" for any other. */
+function shortDay(startTime: string) {
+  const year = formatGuamDate(startTime, { month: undefined, day: undefined, year: 'numeric' })
+  const day = guamDayLabel(startTime).replace(/^[^,]+,\s*/, '')
+  return year === String(new Date().getFullYear()) || day.includes(year) ? day : `${day}, ${year}`
+}
+
+export function groupByDay(games: Game[]) {
+  const days = new Map<string, Game[]>()
+  games.forEach((game) => {
+    const day = guamDayLabel(game.startTime)
+    days.set(day, [...(days.get(day) || []), game])
+  })
+  return [...days.entries()]
+}
+
+export function dayId(day: string) {
+  return `day-${day.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+}
+
+/** Games grouped under the day they were played. */
+export function GameDays({ games, level = 2, ticketUrl, aside }: { games: Game[]; level?: 2 | 3; ticketUrl?: string | null; aside?: (day: string) => ReactNode }) {
+  const days = useMemo(() => groupByDay(games), [games])
+  const Heading = level === 2 ? 'h2' : 'h3'
+  return (
+    <div className="game-days">
+      {days.map(([day, list]) => (
+        <section key={day} id={dayId(day)} className="game-day">
+          <div className="game-day-head"><Heading className="fd-h3">{day}</Heading>{aside?.(day)}</div>
+          <div className="game-list">{list.map((game) => <GameRow key={game.id} game={game} ticketUrl={ticketUrl} />)}</div>
+        </section>
+      ))}
+    </div>
+  )
+}

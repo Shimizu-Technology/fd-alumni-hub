@@ -1,0 +1,70 @@
+import { formatGuamTime } from './datetime'
+import type { Game, TeamSummary } from './types'
+
+const DIVISION_BY_LETTER: Record<string, string> = { M: 'Maroon', G: 'Gold', P: 'Platinum' }
+
+/**
+ * The name people use for a team: "2006", "2016/17", "12 Pack". Imported
+ * archive rows carry "Class" in front and bracket codes such as WMP4.
+ */
+export function teamName(team?: Pick<TeamSummary, 'displayName'> | null, fallback = 'To be decided') {
+  const name = (team?.displayName || '').replace(/^class\s+(?:of\s+)?/i, '').trim()
+  if (!name || /^tb[ad]$/i.test(name)) return fallback
+  const winner = /^W([MGP])P(\d+)$/i.exec(name)
+  if (winner) return `Winner, ${DIVISION_BY_LETTER[winner[1].toUpperCase()]} game ${winner[2]}`
+  const family = /^FS\s?(\d*)$/i.exec(name)
+  if (family) return `Father & Son${family[1] ? ` ${family[1]}` : ''}`
+  return name
+}
+
+/** Bracket codes and TBDs stand in for a team that wasn't filled in. */
+export function isPlaceholderTeam(team?: Pick<TeamSummary, 'displayName'> | null) {
+  const name = teamName(team, '')
+  return !name || name.startsWith('Winner, ')
+}
+
+export type GameView = {
+  label: string
+  tone: 'live' | 'final' | 'next' | 'off' | 'quiet'
+  scored: boolean
+  winner: 'home' | 'away' | null
+}
+
+const GAME_LENGTH_MS = 3 * 60 * 60 * 1000
+
+export function gameView(game: Game, now = Date.now()): GameView {
+  const scored = game.homeScore !== null && game.awayScore !== null
+  let winner: GameView['winner'] = null
+  if (game.status === 'final') {
+    if (game.officialWinnerTeamId) winner = game.officialWinnerTeamId === game.homeTeamId ? 'home' : game.officialWinnerTeamId === game.awayTeamId ? 'away' : null
+    else if (scored && game.homeScore !== game.awayScore) winner = game.homeScore! > game.awayScore! ? 'home' : 'away'
+  }
+  const view = (label: string, tone: GameView['tone']): GameView => ({ label, tone, scored, winner })
+
+  if (game.status === 'live') return view('Live', 'live')
+  if (game.status === 'final') {
+    const how = { overtime: 'Final, overtime', shootout: 'Final, shootout', forfeit: 'Forfeit' }[game.resultOutcome as string]
+    return view(how || (scored || winner ? 'Final' : 'Final, no score on record'), 'final')
+  }
+  if (game.status === 'cancelled') return view('Cancelled', 'off')
+  if (game.status === 'postponed') return view('Postponed', 'off')
+  if (game.status === 'delayed') return view('Delayed', 'off')
+
+  const start = Date.parse(game.startTime)
+  const length = game.dateOnly ? 24 * 60 * 60 * 1000 : GAME_LENGTH_MS
+  if (Number.isFinite(start) && start + length < now) return view('No score on record', 'quiet')
+  return view(!Number.isFinite(start) || game.dateOnly ? 'Time TBA' : formatGuamTime(game.startTime), 'next')
+}
+
+export function hasResult(game: Game) {
+  const view = gameView(game)
+  return view.scored || Boolean(view.winner)
+}
+
+/** What kind of game it is, when it isn't ordinary pool play. */
+export function gameStage(game: Game) {
+  const round = { play_in: 'Play-in', round_of_16: 'Round of 16', quarterfinal: 'Quarterfinal', semifinal: 'Semifinal', final: 'Final', third_place: 'Third place' }[game.bracketRound as string]
+  const division = game.division || (game.homeTeam?.division === game.awayTeam?.division ? game.homeTeam?.division : null)
+  const phase = round || { playoff: 'Playoff', fatherson: 'Father & Son', exhibition: 'Exhibition' }[game.phase as string]
+  return [division, phase].filter(Boolean).join(' ')
+}

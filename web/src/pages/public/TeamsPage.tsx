@@ -1,9 +1,12 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { EmptyState, LoadingState, PageHeader, Panel, SectionUnavailable } from '../../components/ui'
-import { IconArrowRight } from '../../components/Icons'
+import { Band, Chips, Empty, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
+import { NotYet } from '../../components/public/NotYet'
 import { api } from '../../lib/api'
+import { classDisplayLabel } from '../../lib/history'
+import { teamName } from '../../lib/gameView'
 import { useAsync } from '../../lib/hooks'
+import type { Team } from '../../lib/types'
 
 export function TeamsPage() {
   const [params] = useSearchParams()
@@ -14,47 +17,41 @@ export function TeamsPage() {
   const year = yearParam && /^\d{4}$/.test(yearParam) ? Number(yearParam) : null
   const { data, loading, error, reload } = useAsync(() => api.publicTeams({ tournamentId, year }), [tournamentId, year])
   const term = search.trim().toLowerCase()
-  const teams = data?.teams.filter((team) => (!division || team.division === division) &&
-    [team.displayName, team.classYearLabel].some((label) => label.toLowerCase().includes(term))) || []
+  const teams = data?.teams.filter((team) => (!division || team.division === division)
+    && [team.displayName, team.classYearLabel, ...team.classCohorts.map((cohort) => cohort.displayName)].some((label) => label?.toLowerCase().includes(term))) || []
+  const groups = data ? [...data.divisions, ''].map((name) => ({ name, teams: teams.filter((team) => (team.division && data.divisions.includes(team.division) ? team.division : '') === name) })).filter((group) => group.teams.length) : []
+  const waiting = Boolean(data) && !data!.schedulePublished
 
   return (
-    <div className="page-stack">
-      <PageHeader
-        eyebrow={data?.tournament ? `${data.tournament.year} tournament` : 'Teams'}
-        title={data?.tournament ? `${data.tournament.year} Teams & Rosters` : 'Teams & Rosters'}
-        description="Official class entries, divisions, and tournament rosters once the season schedule is published."
-        actions={<Link className="btn secondary" to="/history">Tournament history <IconArrowRight size={15} /></Link>}
-      />
-      {loading && !data && <LoadingState label="Loading teams" />}
-      {error && <SectionUnavailable title="Teams are temporarily unavailable" onRetry={reload} />}
-      {!loading && !error && !data?.schedulePublished && (
-        <EmptyState
-          title="The schedule hasn’t been published yet"
-          description="Teams and rosters will appear here as soon as the 2027 tournament schedule is published."
-          action={
-            <div className="hero-actions">
-              <Link className="btn primary" to="/">Back to Host Year <IconArrowRight size={15} /></Link>
-              <Link className="btn secondary" to="/history">Explore past tournaments</Link>
-            </div>
-          }
-        />
+    <>
+      <PageTop title={data?.tournament ? `${data.tournament.year} teams` : 'Teams'} lead={data?.schedulePublished && data.teams.length ? `${data.teams.length} ${data.teams.length === 1 ? 'team' : 'teams'}. Tap one for its games and roster.` : undefined} />
+      {waiting ? (
+        <NotYet title="No teams yet" photo={4}>Teams and rosters go up with the schedule.</NotYet>
+      ) : (
+        <Band tone="wall" className="page-body">
+          {error && data && <StaleNote onRetry={reload}>Teams couldn’t refresh. This is the last list we loaded.</StaleNote>}
+          {!data ? (error ? <Trouble title="Teams didn’t load" onRetry={reload} action={<More to="/history">Past tournaments</More>} /> : loading && <Loading label="Loading teams" />) : (
+            <>
+              {data.teams.length > 8 && <label className="fd-field"><span>Find a team</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Class year or name" /></label>}
+              {data.divisions.length > 1 && <Chips label="Division" value={division} onChange={setDivision} options={[{ value: '', label: 'All' }, ...data.divisions.map((name) => ({ value: name, label: name }))]} />}
+              {!groups.length && <Empty title={data.teams.length ? 'No team matches' : 'No teams yet'}>{data.teams.length ? 'Try a class year, like 2006.' : 'Teams show up here as organizers add them.'}</Empty>}
+              {groups.map((group) => (
+                <section key={group.name || 'other'} className="team-group">
+                  {group.name && <h2 className="fd-h3">{group.name}</h2>}
+                  <ul className="team-list">{group.teams.map((team) => <li key={team.id}><Link to={`/teams/${team.id}`}><strong>{teamName(team)}</strong>{classNames(team) && <span>{classNames(team)}</span>}</Link></li>)}</ul>
+                </section>
+              ))}
+            </>
+          )}
+        </Band>
       )}
-      {data?.schedulePublished && (
-        <Panel>
-          <div className="season-fields">
-            <label>Search teams<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-            <label>Division<select value={division} onChange={(event) => setDivision(event.target.value)}><option value="">All divisions</option>{data.divisions.map((name) => <option key={name}>{name}</option>)}</select></label>
-          </div>
-          {teams.length === 0 && <EmptyState title="No matching teams" />}
-          <ul className="compact-list season-team-list">
-            {teams.map((team) => <li className="compact-row" key={team.id}>
-              <Link to={`/teams/${team.id}`}><strong>{team.displayName}</strong></Link>
-              <span>{team.division}</span>
-              {team.classCohorts.map((cohort) => <Link key={cohort.id} to={`/classes/${cohort.routeKey}`}>{cohort.displayName}</Link>)}
-            </li>)}
-          </ul>
-        </Panel>
-      )}
-    </div>
+    </>
   )
+}
+
+/** Which classes play as this team, when its name doesn't already say so. */
+function classNames(team: Team) {
+  if (team.classCohorts.length === 1 && team.classCohorts[0].displayName.endsWith(teamName(team))) return null
+  if (!team.classCohorts.length) return null
+  return classDisplayLabel(team.classCohorts.map((cohort) => cohort.key).sort().join('/'))
 }
