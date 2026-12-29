@@ -3,6 +3,8 @@ import { photoNote, photoSrcSet } from '../../lib/photos'
 import { IconClose } from '../Icons'
 import { Photo } from './Photo'
 
+const ownShape = (url: string) => { const note = photoNote(url); return note?.w && note.h ? `${note.w} / ${note.h}` : '4 / 5' }
+
 export type WallPhoto = { url: string; caption?: string | null; credit?: string | null; href?: string | null }
 
 /**
@@ -48,12 +50,12 @@ export function PhotoWall({ photos, label, step = 12, lead: wantLead = false, wh
   const credits = [...new Set(photos.slice(0, count).flatMap((item) => item.credit?.replace(/^photos?(?: by|:)\s*/i, '') || []))]
   return (
     <>
-      <ul className={`photo-wall${lead ? ' photo-wall--lead' : ''}${photos.length === 1 ? ' photo-wall--one' : ''}${whole ? ' photo-wall--whole' : ''}`}>
+      <ul className={`photo-wall${lead ? ' photo-wall--lead' : ''}${photos.length === 1 ? ' photo-wall--one' : ''}${whole ? ' photo-wall--whole' : ''}${whole && photos.length < 5 ? ' photo-wall--few' : ''}`}>
         {photos.slice(0, count).map((item, position) => (
           <li key={`${item.url}-${position}`}>
             <button type="button" aria-label={`Open ${label} ${position + 1}${item.caption ? `, ${item.caption}` : ''}`}
               onClick={(event) => { opener.current = event.currentTarget; setIndex(position) }}>
-              <Photo url={item.url} alt="" ratio={whole ? '4 / 5' : '3 / 2'} sizes={lead && position === 0 ? '(min-width: 900px) 50vw, 100vw' : '(min-width: 900px) 25vw, 50vw'}
+              <Photo url={item.url} alt="" ratio={whole ? ownShape(item.url) : '3 / 2'} sizes={whole ? '(min-width: 900px) 33vw, 92vw' : lead && position === 0 ? '(min-width: 900px) 50vw, 100vw' : '(min-width: 900px) 25vw, 50vw'}
                 fallback={<span className="photo-gone">Photo no longer available</span>} />
             </button>
           </li>

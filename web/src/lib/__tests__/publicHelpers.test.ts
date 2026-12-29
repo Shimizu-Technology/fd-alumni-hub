@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { isRealArticleImage, namesClass, pressStories } from '../articles'
-import { publicNote } from '../classLegacy'
-import { eventTitle, fundraiserDateStamp, golfLabel } from '../fundraisers'
+import { publicNote, tidyFeat } from '../classLegacy'
+import { eventTitle, fundraiserDateStamp, golfLabel, plannedFor, venueName } from '../fundraisers'
 import { longTournamentWindow } from '../games'
+import { publicStatusNote } from '../gameView'
 import { isFlyer, isHomeTagged, isRealPhoto, pagePhoto, photoNotes } from '../photos'
 import type { Article, MediaAsset } from '../types'
 
@@ -105,6 +106,25 @@ describe('plain words for visitors', () => {
 
   it('writes the dates out in full', () => {
     expect(longTournamentWindow({ startDate: '2027-06-25', endDate: '2027-07-16' })).toBe('June 25 to July 16, 2027')
+  })
+})
+
+describe('organizer shorthand', () => {
+  it('leaves reminders about a missing score out of a game note', () => {
+    expect(publicStatusNote('OT championship win; exact score in full video')).toBe('Overtime championship win')
+    expect(publicStatusNote('Class of 1979/80 won the shootout 4–2.')).toBe('Class of 1979/80 won the shootout 4–2.')
+    expect(publicStatusNote(null)).toBeNull()
+  })
+
+  it('writes player notes as sentences', () => {
+    expect(tidyFeat('Luis Cruz (11 pts), Patrick Lujan (two 3PM); first class to win all 3 divisions & in 4 decades'))
+      .toBe('Luis Cruz (11 pts), Patrick Lujan (two threes). First class to win all 3 divisions and in 4 decades')
+  })
+
+  it('says a place is not set, never "(TBA)"', () => {
+    expect(venueName('Guam Golf Course (TBA)')).toBe('Course to be announced')
+    expect(venueName('Antigu Brewery, Hagåtña')).toBe('Antigu Brewery, Hagåtña')
+    expect(plannedFor('December 2026 · Design & Drop TBA')).toBe('December 2026')
   })
 })
 

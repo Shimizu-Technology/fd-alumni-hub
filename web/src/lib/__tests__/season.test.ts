@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dateLabelEnd, fundraiserOver, tournamentPhase } from '../season'
+import { dateLabelEnd, fundraiserOver, planLapsed, tournamentPhase } from '../season'
 
 const guam = (value: string) => Date.parse(`${value}+10:00`)
 const planned = (dateLabel: string, status: 'planned' | 'open' = 'planned') => ({ status, startsAt: null, endsAt: null, dateLabel })
@@ -25,6 +25,14 @@ describe('fundraiserOver', () => {
     const drop = planned('December 2026 · Design & Drop TBA')
     expect(fundraiserOver(drop, guam('2026-12-31T23:59:59'))).toBe(false)
     expect(fundraiserOver(drop, guam('2027-01-01T00:00:00'))).toBe(true)
+  })
+
+  it('never calls an undated plan finished: its month went by, nothing more', () => {
+    const drop = planned('December 2026 · Design & Drop TBA')
+    expect(planLapsed(drop, guam('2026-12-31T23:59:59'))).toBe(false)
+    expect(planLapsed(drop, guam('2027-01-03T12:00:00'))).toBe(true)
+    expect(planLapsed({ ...drop, startsAt: '2026-12-20T18:00:00+10:00' }, guam('2027-01-03T12:00:00'))).toBe(false)
+    expect(planLapsed({ ...drop, status: 'completed' }, guam('2027-01-03T12:00:00'))).toBe(false)
   })
 
   it('reads targets, seasons and ranges by their last part', () => {

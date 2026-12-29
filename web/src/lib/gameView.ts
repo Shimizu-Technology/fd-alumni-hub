@@ -60,8 +60,16 @@ export function gameView(game: Game, now = Date.now()): GameView {
 
   const start = Date.parse(game.startTime)
   const length = game.dateOnly ? 24 * 60 * 60 * 1000 : GAME_LENGTH_MS
-  if (Number.isFinite(start) && start + length < now) return view('No score on record', 'quiet')
+  // The night of a game, a missing score is just late. After that it's a gap in the record.
+  if (Number.isFinite(start) && start + length < now) return view(now - start < 36 * 60 * 60 * 1000 ? 'No score yet' : 'No score on record', 'quiet')
   return view(!Number.isFinite(start) || game.dateOnly ? 'Time TBA' : formatGuamTime(game.startTime), 'next')
+}
+
+/** An organizer's note on a game, without reminders to themselves about a missing score. */
+export function publicStatusNote(note?: string | null) {
+  const kept = (note || '').split(/;\s*/).filter((part) => part.trim() && !/exact score|full video|\bpending\b|\bsource\s*=/i.test(part))
+  const text = kept.join('; ').replace(/\bOT\b/g, 'overtime').trim()
+  return text ? text[0].toUpperCase() + text.slice(1) : null
 }
 
 export function hasResult(game: Game) {

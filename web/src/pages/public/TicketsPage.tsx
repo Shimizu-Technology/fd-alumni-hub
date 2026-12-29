@@ -7,6 +7,7 @@ import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { formatGuamDateTime } from '../../lib/datetime'
 import { useAsync } from '../../lib/hooks'
+import { fundraiserOver } from '../../lib/season'
 import type { PublicTicketFundraiserItem, TicketsDoorInfo } from '../../lib/types'
 import { safeHttpsHref } from '../../lib/urls'
 import { TicketRows } from './HostYearPage'
@@ -38,7 +39,7 @@ export function TicketsPage() {
   const data = rawData?.queryKey === queryKey ? rawData.payload : null
   const allTickets = safeHttpsHref(data?.campaign?.allTicketsUrl)
   const { passes = [], gameNights = [], otherEvents = [], fundraiserEvents = [] } = data || {}
-  const upcoming = fundraiserEvents.filter((item) => !isClosed(item))
+  const upcoming = fundraiserEvents.filter((item) => !isClosed(item) && !fundraiserOver(item))
   const recap = siteMode.mode === 'tournament_recap'
   const hasTournamentListings = passes.length > 0 || gameNights.length > 0 || otherEvents.length > 0
   // Beside game tickets, only fundraisers with something to buy. Until those are listed, whatever is next.

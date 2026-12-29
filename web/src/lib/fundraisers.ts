@@ -104,6 +104,17 @@ export function fundraiserDateStamp(event: Pick<PublicCampaignEvent, 'startsAt' 
   return { main: main || year || lead, sub: main ? year : null, detail, dateTime: null }
 }
 
+/** "December 2026 · Design & Drop TBA" without the asides, for a sentence. */
+export function plannedFor(dateLabel?: string | null) {
+  return (dateLabel || '').replace(/^target:\s*/i, '').split(/\s+·\s+|\s*\(/)[0]
+}
+
+/** "Guam Golf Course (TBA)" is a placeholder, not a place. */
+export function venueName(venue?: string | null) {
+  if (!venue || !/\bTB[AD]\b/i.test(venue)) return venue || null
+  return /course/i.test(venue) ? 'Course to be announced' : 'Place to be announced'
+}
+
 /**
  * "Two Pints, One Purpose — Antigu Brewery × FDMS '17" is a name and who it was
  * with. The name is the headline; the rest goes on the line below.

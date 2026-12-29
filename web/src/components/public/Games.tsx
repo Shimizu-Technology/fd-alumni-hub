@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { formatGuamDate, formatGuamTime, guamDayLabel } from '../../lib/datetime'
-import { gameStage, gameView, isPlaceholderTeam, teamName } from '../../lib/gameView'
+import { gameStage, gameView, isPlaceholderTeam, publicStatusNote, teamName } from '../../lib/gameView'
 import { safeHttpsHref } from '../../lib/urls'
 import type { Game, RosterEntry } from '../../lib/types'
 import { gameResultLabel } from '../../lib/games'
@@ -85,8 +85,9 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
   // Two empty sides say one thing: nobody is in this game yet.
   const open = teamName(game.awayTeam, '') === '' && teamName(game.homeTeam, '') === ''
   // Looking back, the day is enough. On the night, the time is.
-  const played = !showDate && (view.tone === 'final' || view.tone === 'live' || view.tone === 'off') && !game.dateOnly ? formatGuamTime(game.startTime) : null
+  const played = !showDate && (view.tone === 'final' || view.tone === 'live' || view.tone === 'off' || view.tone === 'quiet') && !game.dateOnly ? formatGuamTime(game.startTime) : null
   const leaders = game.topPerformers || []
+  const note = publicStatusNote(game.statusNote)
   const decided = game.status === 'final' && game.officialWinnerTeamId ? gameResultLabel(game) : null
 
   return (
@@ -106,11 +107,11 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
           </>
         )}
       </div>
-      {(decided || leaders.length > 0 || game.statusNote || tickets || stream || boxScore) && (
+      {(decided || leaders.length > 0 || note || tickets || stream || boxScore) && (
         <div className="game-extra">
           {decided && <span>{decided}</span>}
-          {leaders.length > 0 && <span>{leaders.join(', ')}</span>}
-          {game.statusNote && <span>{game.statusNote}</span>}
+          {leaders.length > 0 && <span><strong>In this game:</strong> {leaders.join(', ')}</span>}
+          {note && <span>{note}</span>}
           <GameBoxScoreButton game={game} />
           {stream && <Out href={stream}>{over ? 'Watch the replay' : 'Watch'}</Out>}
           {tickets && <Out href={tickets}>{direct ? 'Tickets' : 'Tournament tickets'}</Out>}

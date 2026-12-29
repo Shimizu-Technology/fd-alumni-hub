@@ -23,7 +23,7 @@ export type PhotoNote = {
   classes?: string[]
   /**
    * team = a team photo that can stand for the class. flyer = a poster or
-   * bracket sheet people may want to read. graphic = a logo or stock picture
+   * bracket sheet people may want to read. graphic = a logo, blank form or stock picture
    * that came in with the import; it is never shown.
    */
   kind?: 'team' | 'action' | 'crowd' | 'ceremony' | 'flyer' | 'graphic'

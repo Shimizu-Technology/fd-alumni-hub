@@ -187,7 +187,8 @@
       ]
     ],
     "year": 2024,
-    "kind": "flyer"
+    "kind": "flyer",
+    "same": true
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2024/06/FD-Alumni.jpg",
@@ -576,25 +577,25 @@
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2022/07/FD-gold-ladder.jpg",
     "year": 2022,
-    "kind": "flyer",
+    "kind": "graphic",
     "alt": "Gold division playoff ladder, 2022"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2022/07/FD-maroon-ladder.jpg",
     "year": 2022,
-    "kind": "flyer",
+    "kind": "graphic",
     "alt": "Maroon division playoff ladder, 2022"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2022/07/FD-playoffs1.jpg",
     "year": 2022,
-    "kind": "flyer",
+    "kind": "graphic",
     "alt": "Playoff schedule, page 1, 2022"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2022/07/FD-playoffs2.jpg",
     "year": 2022,
-    "kind": "flyer",
+    "kind": "graphic",
     "alt": "Playoff schedule, page 2, 2022"
   },
   {
@@ -1053,7 +1054,9 @@
         683
       ]
     ],
-    "year": 2019
+    "year": 2019,
+    "kind": "action",
+    "alt": "A player in black shields the ball from a defender, 2019"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2018/06/2018-FD-Alumni-Tournament-02.jpg",
@@ -1312,19 +1315,22 @@
       "13"
     ],
     "kind": "team",
-    "alt": "The Class of 2013 after winning the 2015 title"
+    "alt": "The Class of 2013 after winning the 2015 title",
+    "focus": "50% 0%"
   },
   {
     "url": "https://bloximages.newyork1.vip.townnews.com/postguam.com/content/tncms/assets/v3/editorial/c/9d/c9d24c56-cab8-580c-8b48-a727e3a33aab/566b01b8eba64.image.jpg?resize=200%2C200",
     "w": 200,
     "h": 200,
-    "year": 2015
+    "year": 2015,
+    "focus": "50% 0%"
   },
   {
     "url": "https://bloximages.newyork1.vip.townnews.com/postguam.com/content/tncms/assets/v3/editorial/e/9f/e9fd3d89-3084-5a4a-ba64-faa6055c91e6/566b023052baf.image.jpg?crop=250%2C250%2C63%2C0&resize=200%2C200&order=crop%2Cresize",
     "w": 200,
     "h": 200,
-    "year": 2015
+    "year": 2015,
+    "focus": "50% 0%"
   },
   {
     "url": "https://bloximages.newyork1.vip.townnews.com/postguam.com/content/tncms/custom/image/f433efec-b17a-11eb-bb56-6f9f445e39b2.jpg?resize=600%2C336",
@@ -1347,7 +1353,8 @@
     "url": "https://bloximages.newyork1.vip.townnews.com/postguam.com/content/tncms/assets/v3/editorial/d/fe/dfe271b2-9192-5f40-bde5-0fdbf52837c2/566b006750bd0.image.jpg?crop=250%2C250%2C63%2C0&resize=200%2C200&order=crop%2Cresize",
     "w": 200,
     "h": 200,
-    "year": 2014
+    "year": 2014,
+    "focus": "50% 0%"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2014/07/IMG_1968.jpg",
@@ -1402,13 +1409,15 @@
     "url": "https://bloximages.newyork1.vip.townnews.com/postguam.com/content/tncms/assets/v3/editorial/8/20/820424c6-7606-5cf7-b3db-c398c1f1eb01/566af8add32af.image.jpg?crop=225%2C225%2C0%2C37&resize=200%2C200&order=crop%2Cresize",
     "w": 200,
     "h": 200,
-    "year": 2008
+    "year": 2008,
+    "focus": "50% 0%"
   },
   {
     "url": "https://bloximages.newyork1.vip.townnews.com/postguam.com/content/tncms/assets/v3/editorial/a/61/a61a1885-3de9-5c50-b6ec-b6e91d1b7e6f/566af90c47e04.image.jpg?crop=231%2C231%2C34%2C0&resize=200%2C200&order=crop%2Cresize",
     "w": 200,
     "h": 200,
-    "year": 2008
+    "year": 2008,
+    "focus": "50% 0%"
   },
   {
     "url": "https://www.guamsportsnetwork.com/wp-content/uploads/2019/08/GSPNNAVLOGO-1-1.jpg",

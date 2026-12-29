@@ -62,8 +62,8 @@ function Bracket({ group }: { group: BracketDivisionGroup }) {
           <div key={round.round} className={`bracket-round${decider ? ' bracket-round--final' : ''}`}>
             <h2 className="fd-h3">{round.label}</h2>
             <ol style={{ ['--slots' as string]: slots }}>
-              {round.games.map((game) => (
-                <li key={game.id} className={[joins(rounds, index) && 'has-next', index > 0 && joins(rounds, index - 1) && 'has-past'].filter(Boolean).join(' ') || undefined}>
+              {byTime(round.games).map(({ game, slot }) => (
+                <li key={game.id} style={{ ['--slot' as string]: slot }} className={[joins(rounds, index) && (slot % 2 ? 'has-next has-next--up' : 'has-next'), index > 0 && joins(rounds, index - 1) && 'has-past'].filter(Boolean).join(' ') || undefined}>
                   <div className={`game-board${decider ? ' game-board--final' : ''} fd-band--night`}><GameRow game={named(withoutStage(game), rounds[index - 1]?.games)} showDate lit big={decider} /></div>
                 </li>
               ))}
@@ -91,6 +91,11 @@ export function inBracketOrder(rounds: Round[]) {
     ordered[index] = { ...ordered[index], games: [...ordered[index].games].sort((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b))) }
   }
   return ordered
+}
+
+/** On a phone a round is a list, so it runs in the order it's played. Beside the next round each game keeps its slot. */
+function byTime(games: Game[]) {
+  return games.map((game, slot) => ({ game, slot })).sort((a, b) => Date.parse(a.game.startTime) - Date.parse(b.game.startTime) || a.slot - b.slot)
 }
 
 /** A line is only drawn where the organizers linked every game in the round to the one it feeds. */

@@ -35,14 +35,28 @@ it('puts alerts first, then food, events and notes, votes and the host class', a
   await screen.findByText('Chicken plate')
   const alerts = screen.getByRole('alert')
   const hierarchy = [
-    alerts, screen.getByRole('heading', { name: 'Food and drinks' }), screen.getByRole('heading', { name: 'Also tonight' }),
+    alerts, screen.getByRole('heading', { name: 'Food and drinks' }), screen.getByRole('heading', { name: 'Also that night' }),
     screen.getByRole('heading', { name: 'Good to know' }), screen.getByRole('heading', { name: 'Who wins?', level: 2 }),
-    screen.getByRole('heading', { name: 'Tonight’s hosts' }),
+    screen.getByRole('heading', { name: 'The hosts' }),
   ]
   hierarchy.slice(1).forEach((section, index) => expect(hierarchy[index].compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy())
   expect(screen.getByText('Sold out')).toBeInTheDocument()
   expect(screen.getByText('Father-Son Night')).toBeInTheDocument()
   expect(screen.queryByText('Legacy BBQ')).not.toBeInTheDocument()
+})
+
+it('only calls a night tonight when it is', async () => {
+  vi.useFakeTimers({ now: new Date('2032-07-03T09:00:00Z'), toFake: ['Date'] })
+  vi.spyOn(api, 'publicToday').mockResolvedValue(payload)
+  render(<MemoryRouter initialEntries={['/today']}><TodayPage /></MemoryRouter>)
+  expect(await screen.findByRole('heading', { name: 'Also tonight' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tonight in The Jungle')
+  cleanup()
+  vi.setSystemTime(new Date('2032-07-02T09:00:00Z'))
+  render(<MemoryRouter initialEntries={[`/today?date=${date}`]}><TodayPage /></MemoryRouter>)
+  expect(await screen.findByRole('heading', { name: 'Also that night' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Saturday, July 3')
+  vi.useRealTimers()
 })
 
 it('jumps from a rest day to the next dated guide and falls back to the legacy menu', async () => {
@@ -53,9 +67,9 @@ it('jumps from a rest day to the next dated guide and falls back to the legacy m
       : { ...payload, gameDayNote: null, updates: [], predictionPolls: [] }
   ))
   render(<MemoryRouter initialEntries={[`/today?date=${date}`]}><TodayPage /></MemoryRouter>)
-  expect(await screen.findByRole('heading', { name: 'Rest day. No games tonight.' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Rest day. No games.' })).toBeInTheDocument()
   expect(screen.queryByRole('heading', { name: 'Good to know' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('heading', { name: 'Also tonight' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Also that night' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: /Next game night/ }))
   await waitFor(() => expect(fetch).toHaveBeenLastCalledWith(expect.objectContaining({ date: next }), expect.anything()))
   expect(await screen.findByText('Legacy BBQ')).toBeInTheDocument()
@@ -73,7 +87,7 @@ it('shows the rest-day empty state when a published note has no populated fields
     },
   })
   render(<MemoryRouter initialEntries={[`/today?date=${date}`]}><TodayPage /></MemoryRouter>)
-  expect(await screen.findByRole('heading', { name: 'Rest day. No games tonight.' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Rest day. No games.' })).toBeInTheDocument()
   expect(screen.getByRole('button', { name: /Next game night/ })).toBeInTheDocument()
 })
 

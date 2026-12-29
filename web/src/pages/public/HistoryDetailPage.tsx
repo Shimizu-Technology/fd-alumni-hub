@@ -12,15 +12,15 @@ import { SponsorLogos } from './SponsorsPage'
 import { StandingsTable } from './StandingsPage'
 import { api } from '../../lib/api'
 import { pressStories } from '../../lib/articles'
-import { publicNote, recordTag } from '../../lib/classLegacy'
+import { publicNote, recordTag, tidyFeat } from '../../lib/classLegacy'
 import { formatTournamentWindow } from '../../lib/games'
-import { hasResult } from '../../lib/gameView'
+import { gameView, hasResult } from '../../lib/gameView'
 import { publicSourceLabel } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
 import { isRealPhoto, photoCredit, photoNote } from '../../lib/photos'
 import { staticChampionRecords, staticChampionsForYear } from '../../lib/staticChampions'
 import { softenShoutedTitle } from '../../lib/titleCase'
-import type { Article, MediaAsset, Tournament, TournamentChampion } from '../../lib/types'
+import type { Article, Game, MediaAsset, Tournament, TournamentChampion } from '../../lib/types'
 import { safeHttpsHref } from '../../lib/urls'
 import { Out } from '../../components/public/kit'
 
@@ -48,6 +48,7 @@ export function HistoryDetailPage() {
       champions: value(champions)?.championRecords || staticChampionsForYear(numericYear),
       games: value(schedule)?.games || [],
       standings: value(standings)?.standings || [],
+      coverage: value(standings)?.scoreCoverage || null,
       articles: value(articles)?.articles || [],
       media: value(media)?.mediaAssets || [],
       sponsors: value(sponsors)?.sponsors || [],
@@ -90,8 +91,12 @@ export function HistoryDetailPage() {
   const photos = (archive?.media || []).filter(isRealPhoto)
   const uniquePhotos = photos.filter((photo, index) => !photoNote(photo.imageUrl)?.same && photos.findIndex((other) => other.imageUrl === photo.imageUrl) === index)
   const cover = yearCover(uniquePhotos)
+  // The page already opens on the cover, so the wall below shows the others.
+  const wall = uniquePhotos.length > 1 ? uniquePhotos.filter((photo) => photo !== cover) : uniquePhotos
   // A table of zeros says nothing, so a division needs at least one result.
   const played = (archive?.standings || []).filter((row, _, all) => all.some((other) => other.team.division === row.team.division && other.wins + other.losses > 0))
+  const { scoredPoolGames: scoredPool = 0, totalPoolGames: totalPool = 0 } = archive?.coverage || {}
+  const partial = scoredPool < totalPool
   const stories = pressStories(archive?.articles)
   const videos = (archive?.media || []).filter((asset) => asset.mediaType === 'video')
   const empty = archive && !games.length && !archive.articles.length && !archive.media.length
@@ -117,15 +122,15 @@ export function HistoryDetailPage() {
       {loading && !archive && <Loading label={`Loading ${numericYear} games, photos and stories`} />}
 
       {games.length > 0 && (
-        <Band tone="wall" title={over ? 'Scores' : 'Games'} lead={over && unscored.length ? `${scored.length} of ${games.length} games have a score on record.` : undefined}>
+        <Band tone="wall" title={over ? 'Scores' : 'Games'} lead={over && unscored.length ? scoresOnRecord(scored, games.length) : undefined}>
           <div className="game-list game-list--grid">
-            {listed.slice(0, showAll ? undefined : firstGames).map((game) => <GameRow key={game.id} game={game} showDate />)}
+            {listed.slice(0, showAll ? undefined : firstGames).map((game) => <GameRow key={game.id} game={game} showDate="year" />)}
           </div>
           {listed.length > firstGames && !showAll && <p className="fd-more"><button type="button" className="fd-btn fd-btn--line" onClick={() => setAllGamesYear(numericYear)}>Show all {listed.length} games</button></p>}
           {over && unscored.length > 0 && (
             <details className="fd-details">
-              <summary>Show the {unscored.length} games without a score</summary>
-              <div className="game-list game-list--grid">{unscored.map((game) => <GameRow key={game.id} game={game} showDate />)}</div>
+              <summary>Show the {unscored.length} games without a result</summary>
+              <div className="game-list game-list--grid">{unscored.map((game) => <GameRow key={game.id} game={game} showDate="year" />)}</div>
             </details>
           )}
         </Band>
@@ -133,28 +138,35 @@ export function HistoryDetailPage() {
 
       {uniquePhotos.length > 0 && (
         <Band tone={games.length ? 'night' : 'wall'} title="Photos">
-          <PhotoWall label="photo" step={9} lead photos={uniquePhotos.map((asset) => ({ url: asset.imageUrl!, caption: photoCaption(asset), credit: photoCredit(asset), href: safeHttpsHref(asset.articleUrl) }))} />
+          <PhotoWall label="photo" step={9} lead photos={wall.map((asset) => ({ url: asset.imageUrl!, caption: photoCaption(asset), credit: photoCredit(asset), href: safeHttpsHref(asset.articleUrl) }))} />
         </Band>
       )}
 
       {played.length > 0 && (
-        <Band tone="paint" title="Pool standings">
-          <StandingsGroups standings={played} />
+        <Band tone="paint" title={partial ? 'Pool results on record' : 'Pool standings'} lead={partial ? `Counted from the ${scoredPool} of ${totalPool} pool games that have scores, so these aren’t final standings.` : undefined}>
+          <StandingsGroups standings={partial ? played.filter((row) => row.wins + row.losses > 0) : played} ranked={!partial} />
         </Band>
       )}
 
       {videos.length > 0 && <Band tone={uniquePhotos.length > 0 && !played.length ? 'paint' : 'night'} title="Video"><VideoCards videos={videos} /></Band>}
 
       {stories.length > 0 && (
-        <Band tone="wall" title="Stories"><StoryList articles={stories} step={6} /></Band>
+        <Band tone="wall" title="Stories"><StoryList articles={stories} step={6} without={cover?.imageUrl} /></Band>
       )}
 
       {Boolean(archive?.sponsors.length) && <Band tone="paint" title="Sponsors"><SponsorLogos sponsors={archive!.sponsors} /></Band>}
 
-      {empty && <Band tone="paint" tight><p className="fd-lead">No games, photos or stories from {numericYear} are on file yet.</p></Band>}
+      {empty && <Band tone="wall" tight><p className="fd-lead">No games, photos or stories from {numericYear} are on file yet.</p></Band>}
       <YearNav year={numericYear} />
     </>
   )
+}
+
+/** Some finals only have a winner on file, so they aren't counted as scores. */
+function scoresOnRecord(results: Game[], total: number) {
+  const scores = results.filter((game) => gameView(game).scored).length
+  const winners = results.length - scores
+  return `${scores} of ${total} games ${scores === 1 ? 'has' : 'have'} a score on record.${winners ? ` ${winners} more ${winners === 1 ? 'lists' : 'list'} only the winner.` : ''}`
 }
 
 function value<T>(result: PromiseSettledResult<T>) {
@@ -210,6 +222,12 @@ export function photoCaption(asset: MediaAsset) {
   return caption && caption.length < 90 ? caption : title
 }
 
+/** Who to thank for a result. Our own files aren't a source anyone can look up. */
+function namedSource(source?: string | null) {
+  const label = publicSourceLabel(source)
+  return /\b(archive|graphic|spreadsheet)\b/i.test(label) ? '' : label
+}
+
 function ChampionCard({ record, articles, videos }: { record: TournamentChampion; articles: Article[]; videos: MediaAsset[] }) {
   const note = publicNote(record)
   if (record.status === 'cancelled') return <p className="fd-lead">{record.notes || 'The tournament was cancelled.'}</p>
@@ -218,7 +236,7 @@ function ChampionCard({ record, articles, videos }: { record: TournamentChampion
   const tag = recordTag(record)
   return (
     <FinalBoard record={record} label={tag ? `${tag} champions` : 'Champions'}>
-      {(record.mvpName || record.mvpNote) && <p>{record.mvpName && <strong>{record.mvpName}{record.mvpNote ? ': ' : ''}</strong>}{record.mvpNote}</p>}
+      {(record.mvpName || record.mvpNote) && <p>{record.mvpName && <strong>{record.mvpName}{record.mvpNote ? ': ' : ''}</strong>}{tidyFeat(record.mvpNote)}</p>}
       {note && <p>{note}</p>}
       {(recap || highlight) && (
         <div className="fd-actions">
@@ -226,18 +244,18 @@ function ChampionCard({ record, articles, videos }: { record: TournamentChampion
           {highlight && <a className="fd-link" href={`#archive-video-${highlight.id}`}>Watch highlights</a>}
         </div>
       )}
-      {!recap && record.source && <p className="source-line">Source: {publicSourceLabel(record.source)}</p>}
+      {!recap && namedSource(record.source) && <p className="source-line">Source: {namedSource(record.source)}</p>}
     </FinalBoard>
   )
 }
 
-function StandingsGroups({ standings }: { standings: Parameters<typeof StandingsTable>[0]['standings'] }) {
+function StandingsGroups({ standings, ranked }: { standings: Parameters<typeof StandingsTable>[0]['standings']; ranked: boolean }) {
   const divisions = [...new Set(standings.map((standing) => standing.team.division || ''))]
   return (
     <div className="standings-groups">
       {divisions.map((division) => {
         const rows = standings.filter((standing) => (standing.team.division || '') === division)
-        return <section key={division || 'all'}><h3 className="fd-h3">{division || 'All teams'}</h3><StandingsTable standings={rows} label={`${division || 'Pool'} standings`} limit={8} /></section>
+        return <section key={division || 'all'}><h3 className="fd-h3">{division || 'All teams'}</h3><StandingsTable standings={rows} label={`${division || 'Pool'} standings`} limit={8} ranked={ranked} /></section>
       })}
     </div>
   )
@@ -247,7 +265,7 @@ function YearNav({ year }: { year: number }) {
   const older = [...archiveYears].reverse().find((option) => option < year)
   const newer = archiveYears.find((option) => option > year)
   return (
-    <nav className="year-nav fd-band--floor" aria-label="Other years">
+    <nav className="year-nav" aria-label="Other years">
       <div className="fd-wrap">
         {older ? <Link to={`/history/${older}`}><small>Earlier</small>{older}</Link> : <span />}
         {newer ? <Link to={`/history/${newer}`}><small>Later</small>{newer}</Link> : <span />}

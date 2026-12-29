@@ -1,5 +1,5 @@
-import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { formatTicketPrice, ticketStateLabel, wholeDollars } from '../../lib/fundraisers'
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
+import { formatTicketPrice, fundraiserDateStamp, ticketStateLabel, wholeDollars } from '../../lib/fundraisers'
 import { EventRows, hasOpenDates } from '../../components/public/EventRows'
 import { hostPhoto, MeterBand } from '../../components/public/HostSections'
 import { Band, Empty, Loading, More, Out, PageTop, Prose, Trouble } from '../../components/public/kit'
@@ -9,7 +9,7 @@ import { formatGuamDate, formatGuamDateTime } from '../../lib/datetime'
 import { formatTournamentWindow, isTentativeDateText } from '../../lib/games'
 import { useAsync } from '../../lib/hooks'
 import type { HafapassEventSummary, HostYearResponse, PublicCampaignPost } from '../../lib/types'
-import { fundraiserOver, tournamentPhase } from '../../lib/season'
+import { fundraiserOver, planLapsed, tournamentPhase } from '../../lib/season'
 import { safeHttpsHref } from '../../lib/urls'
 
 export function HostYearPage() {
@@ -42,11 +42,13 @@ export function HostYearPage() {
 function HostYear({ data }: { data: HostYearResponse }) {
   const { campaign, events, posts, hafapass } = data
   const { hostClass, tournament } = campaign
-  const open = events.filter((event) => !fundraiserOver(event))
-  const past = events.filter((event) => fundraiserOver(event)).reverse()
-  const photo = hostPhoto(hostClass)
+  const photo = hostPhoto(hostClass, true)
   const cover = safeHttpsHref(campaign.heroImageUrl) || photo?.url
   const phase = tournamentPhase(tournament)
+  // A plan whose month went by without a date waits at the end of the list. After the tournament it drops off.
+  const lapsed = events.filter((event) => planLapsed(event))
+  const open = events.filter((event) => !fundraiserOver(event) && (phase !== 'after' || fundraiserDateStamp(event).dateTime)).concat(phase === 'after' ? [] : lapsed)
+  const past = events.filter((event) => fundraiserOver(event) && !lapsed.includes(event)).reverse()
   const tentative = phase !== 'after' && phase !== 'during' && (isTentativeDateText(campaign.countdownLabel) || isTentativeDateText(tournament?.name))
   const golf = safeHttpsHref(campaign.golfUrl)
   const allTickets = safeHttpsHref(hafapass.allTicketsUrl)
@@ -87,7 +89,7 @@ function HostYear({ data }: { data: HostYearResponse }) {
 
       <MeterBand meter={campaign.meter} donationUrl={campaign.donationUrl} hostName={hostClass?.displayName} fundraisersTo={open.length ? '#upcoming-fundraisers' : null} instructions={phase === 'after' ? null : campaign.donationInstructions} over={phase === 'after'} />
 
-      {past.length > 0 && <Band tone="wall" title="Earlier fundraisers"><EventRows events={past} /></Band>}
+      {past.length > 0 && <Band tone="wall" id="earlier-fundraisers" title="Earlier fundraisers"><EventRows events={past} /></Band>}
 
       {hafapass.events.length > 0 && (
         <Band tone="paint" title="More on HåfaPass" lead={hafapass.stale ? 'Prices and availability may have changed. HåfaPass has the latest.' : undefined}>
@@ -105,14 +107,15 @@ function HostYear({ data }: { data: HostYearResponse }) {
 }
 
 function Post({ post }: { post: PublicCampaignPost }) {
+  const asked = useLocation().hash === `#post-${post.id}`
   const [first, ...rest] = post.body.split(/\n{2,}/)
   return (
-    <article className="post">
+    <article className="post" id={`post-${post.id}`}>
       <p className="post-date">{post.publishedAt ? formatGuamDate(post.publishedAt) : ''}{post.authorName ? `, ${post.authorName}` : ''}</p>
       <div>
         <h3 className="fd-h3">{post.title}</h3>
         <Prose>{first}</Prose>
-        {rest.length > 0 && <details className="fd-details"><summary>Read the rest</summary><Prose>{rest.join('\n\n')}</Prose></details>}
+        {rest.length > 0 && <details className="fd-details" open={asked || undefined}><summary>Read the rest</summary><Prose>{rest.join('\n\n')}</Prose></details>}
       </div>
     </article>
   )

@@ -23,7 +23,7 @@ export function NewsPage() {
 
   return (
     <>
-      <PageTop title="In the news" lead="Stories about the tournament. Each one opens at the paper or site that wrote it." />
+      <PageTop title="In the news" lead="Stories about the tournament, newest first." />
       {!year && <HostPosts />}
       <Band tone="wall" className="page-body">
         {error && data && <StaleNote onRetry={reload}>Stories couldn’t refresh. This is the last list we loaded.</StaleNote>}
@@ -49,7 +49,7 @@ function HostPosts() {
     <Band tone="paint" tight title={host ? `From the ${host}` : 'From the host class'}>
       <ul className="host-posts">
         {posts.map((post) => (
-          <li key={post.id}><Link to={`/host-year/${data.campaign.slug}#updates`}><strong>{post.title}</strong>{post.publishedAt && <small>{formatGuamDate(post.publishedAt)}</small>}</Link></li>
+          <li key={post.id}><Link to={`/host-year/${data.campaign.slug}#post-${post.id}`}><strong>{post.title}</strong>{post.publishedAt && <small>{formatGuamDate(post.publishedAt)}</small>}</Link></li>
         ))}
       </ul>
     </Band>

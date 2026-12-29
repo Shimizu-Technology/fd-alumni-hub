@@ -11,13 +11,14 @@ const lastPlayed = Math.max(...staticChampionRecords().filter((record) => record
 
 /**
  * Before the schedule is out, tournament pages say when the tournament is
- * planned and offer the last one to look through.
+ * planned and offer the last one to look through. Once it is over, that is this one.
  */
 export function NotYet({ title, children, photo, where }: { title: string; children: ReactNode; photo: PagePhoto; where?: string }) {
   const { siteMode } = useSiteMode()
   const { tournament, hostCampaign, sections } = siteMode
-  const tentative = tournamentPhase(tournament) !== 'after' && (isTentativeDateText(hostCampaign?.countdownLabel) || isTentativeDateText(tournament?.name))
-  const lastYear = tournament ? Math.min(lastPlayed, tournament.year - 1) : lastPlayed
+  const over = siteMode.mode === 'tournament_recap' || tournamentPhase(tournament) === 'after'
+  const tentative = !over && (isTentativeDateText(hostCampaign?.countdownLabel) || isTentativeDateText(tournament?.name))
+  const lastYear = !tournament ? lastPlayed : over ? tournament.year : Math.min(lastPlayed, tournament.year - 1)
   const picture = pagePhoto(photo)
   return (
     <Band tone="wall">

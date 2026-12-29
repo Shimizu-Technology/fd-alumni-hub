@@ -168,6 +168,13 @@ export function shortClass(label?: string | null) {
   return (label || '').replace(/^class\s+of\s+/i, '').trim()
 }
 
+/** Player notes are typed in shorthand. "4 3PM; first class to…" reads as "4 threes. First class to…". */
+export function tidyFeat(note?: string | null) {
+  return (note || '').replace(/\b3PM\b/g, 'threes').replace(/\s&\s/g, ' and ')
+    .split(/;\s*/).map((part) => part.trim()).filter(Boolean)
+    .map((part, index) => (index ? part[0].toUpperCase() + part.slice(1) : part)).join('. ')
+}
+
 /**
  * A record's note without the bookkeeping: how a fact was checked is for the
  * organizers. A final with no runner-up on file says so.

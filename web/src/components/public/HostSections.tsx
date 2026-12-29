@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { classPhotos } from '../../lib/photos'
+import { fundraiserDateStamp } from '../../lib/fundraisers'
 import { fundraiserOver } from '../../lib/season'
 import { safeHttpsHref } from '../../lib/urls'
 import type { ClassCohort, HostCampaignMeter, PublicCampaignEvent } from '../../lib/types'
@@ -10,10 +11,14 @@ import { Band, More, Out } from './kit'
 import { Photo } from './Photo'
 
 /** A picture of the host class, when the photo notes have one. */
-export function hostPhoto(hostClass?: ClassCohort | null) {
+/** A picture of the host class. `other` asks for a second one, so two pages in a row don't open on the same shot. */
+export function hostPhoto(hostClass?: ClassCohort | null, other = false) {
   if (!hostClass) return null
+  // These frames are wide, so a tall portrait is the last choice.
   const photos = classPhotos(hostClass.key).filter((note) => (note.w || 0) >= 1200)
-  return photos.find((note) => note.kind === 'action') || photos[0] || null
+    .sort((a, b) => Number((a.h || 0) > (a.w || 0)) - Number((b.h || 0) > (b.w || 0)))
+  const [first, second] = [...photos.filter((note) => note.kind === 'action'), ...photos.filter((note) => note.kind !== 'action')]
+  return (other && second) || first || null
 }
 
 export function HostBand({ hostClass, title, events, to, recap = false }: {
@@ -24,7 +29,8 @@ export function HostBand({ hostClass, title, events, to, recap = false }: {
   events: PublicCampaignEvent[]
   to: string
 }) {
-  const open = events.filter((event) => !fundraiserOver(event))
+  // Once the tournament is over, a plan that never got a date isn't coming up any more.
+  const open = events.filter((event) => !fundraiserOver(event) && (!recap || fundraiserDateStamp(event).dateTime))
   const last = [...events].reverse().find((event) => event.status === 'completed')
   const photo = hostPhoto(hostClass)
   const shown = open.slice(0, 3)
@@ -37,7 +43,7 @@ export function HostBand({ hostClass, title, events, to, recap = false }: {
         {shown.length > 0 && <EventRows events={shown} />}
         {shown.length === 0 && last && <EventRows events={[last]} />}
         {hasOpenDates(shown) && <p className="event-legend">Dashed dates aren’t final yet.</p>}
-        <div className="fd-actions"><Link className="fd-btn" to={to}>{open.length > shown.length ? `See all ${open.length} fundraisers` : 'See the fundraisers'}</Link></div>
+        <div className="fd-actions"><Link className="fd-btn" to={to}>{open.length > shown.length ? `See all ${open.length} coming up` : 'See the fundraisers'}</Link></div>
       </div>
     </Band>
   )

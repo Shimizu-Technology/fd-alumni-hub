@@ -68,18 +68,18 @@ export function StandingsPage() {
   )
 }
 
-export function StandingsTable({ standings, label, limit }: { standings: Standing[]; label: string; limit?: number }) {
+export function StandingsTable({ standings, label, limit, ranked = true }: { standings: Standing[]; label: string; limit?: number; /** Off when scores are missing: a place in line would be a guess. */ ranked?: boolean }) {
   const [all, setAll] = useState(false)
   const shown = limit && !all ? standings.slice(0, limit) : standings
   return (
     <>
       <div className="standings-board fd-band--night">
-      <table className="standings" aria-label={label}>
-        <thead><tr><th scope="col"><span className="sr-only">Rank</span></th><th scope="col">Team</th><th scope="col">W</th><th scope="col">L</th><th scope="col"><abbr title="Points scored minus points allowed">+/−</abbr></th></tr></thead>
+      <table className={ranked ? 'standings' : 'standings standings--unranked'} aria-label={label}>
+        <thead><tr>{ranked && <th scope="col"><span className="sr-only">Rank</span></th>}<th scope="col">Team</th><th scope="col">W</th><th scope="col">L</th><th scope="col"><abbr title="Points scored minus points allowed">+/−</abbr></th></tr></thead>
         <tbody>
           {shown.map((standing, index) => (
             <tr key={standing.id}>
-              <td>{standing.rank || index + 1}</td>
+              {ranked && <td>{standing.rank || index + 1}</td>}
               <th scope="row"><Link to={`/teams/${standing.team.id}`}>{teamName(standing.team)}</Link></th>
               <td><Led tone="amber">{standing.wins}</Led></td>
               <td><Led>{standing.losses}</Led></td>

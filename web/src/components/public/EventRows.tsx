@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import type { PublicCampaignEvent } from '../../lib/types'
-import { eventKindLabel, eventTitle, fundraiserDateStamp, fundraiserStatus } from '../../lib/fundraisers'
+import { eventKindLabel, eventTitle, fundraiserDateStamp, fundraiserStatus, plannedFor } from '../../lib/fundraisers'
+import { planLapsed } from '../../lib/season'
 import { IconArrowRight } from '../Icons'
 
 /** One line per fundraiser: when, what, and only the status that matters. */
@@ -8,12 +9,14 @@ export function EventRows({ events }: { events: PublicCampaignEvent[] }) {
   return (
     <ol className="event-rows">
       {events.map((event) => {
-        const stamp = fundraiserDateStamp(event)
+        const lapsed = planLapsed(event)
+        const stamp = lapsed ? { main: 'TBA', sub: null, dateTime: null } : fundraiserDateStamp(event)
         const status = fundraiserStatus(event)
         const set = Boolean(stamp.dateTime)
         const venue = event.venue || event.hafapass?.venueName
         const note = event.status === 'completed' && event.raisedDisplay
           ? event.raisedDisplay
+          : lapsed ? `Was planned for ${plannedFor(event.dateLabel)}. No new date yet.`
           : status.label !== 'Upcoming' ? [status.label, status.price].filter(Boolean).join(' · ') : null
         const { name, partner } = eventTitle(event.title)
         const place = partner ? null : venue && !/\bTBA\b/i.test(venue) ? venue : null

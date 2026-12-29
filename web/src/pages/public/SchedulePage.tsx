@@ -24,12 +24,15 @@ export function SchedulePage() {
   const games = data?.games || []
   const days = groupByDay(games)
   const todayLabel = guamDayLabel(new Date().toISOString())
+  // On a phone the filters fold away so the games come first. A shared team link opens them.
+  const [filtering, setFiltering] = useState(() => Boolean(teamId))
   const [picked, setPicked] = useState<string | null>(null)
   const offSeason = !(error && !data) && (
     (!year && siteModeResolved && siteMode.mode === 'fundraising' && !siteMode.schedulePublished && games.length === 0)
     || Boolean(data && !data.tournament && games.length === 0)
   )
   const filtered = Boolean(teamId || division || phase)
+  const canFilter = Boolean(options && (options.teams.length > 0 || options.divisions.length > 0))
   // One day at a time, starting tonight or on the next game day. A filter shows every day it matches.
   const next = games.find((game) => Date.parse(game.startTime) >= Date.now())
   const opening = days.some(([day]) => day === todayLabel) ? todayLabel : next ? guamDayLabel(next.startTime) : days[days.length - 1]?.[0]
@@ -50,8 +53,11 @@ export function SchedulePage() {
       ) : (
         <Band tone="wall" className="page-body">
           {error && data && <StaleNote onRetry={reload}>The schedule couldn’t refresh. These are the last games we loaded.</StaleNote>}
-          {options && (options.teams.length > 0 || options.divisions.length > 0) && (
-            <div className="fd-fields">
+          {canFilter && (
+            <button type="button" className="fd-btn fd-btn--line filters-toggle" aria-expanded={filtering} aria-controls="schedule-filters" onClick={() => setFiltering((shown) => !shown)}>{filtering ? 'Hide filters' : 'Filter by team or round'}</button>
+          )}
+          {options && canFilter && (
+            <div id="schedule-filters" className={filtering ? 'fd-fields' : 'fd-fields fd-fields--folded'}>
               <SelectField label="Team" value={teamId} onChange={setTeamId} all="All teams" options={options.teams.map((team) => ({ value: team.id, label: teamName(team) }))} />
               <SelectField label="Division" value={division} onChange={setDivision} all="All divisions" options={options.divisions.map((name) => ({ value: name, label: name }))} />
               {options.phases.length > 1 && <SelectField label="Round" value={phase} onChange={setPhase} all="All rounds" options={options.phases.map((name) => ({ value: name, label: phaseLabel(name) }))} />}

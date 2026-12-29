@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { eventKindLabel, eventTitle, golfLabel, fundraiserDateStamp, fundraiserStatus, isClosedFundraiser } from '../../lib/fundraisers'
+import { eventKindLabel, eventTitle, golfLabel, fundraiserDateStamp, fundraiserStatus, isClosedFundraiser, plannedFor, venueName } from '../../lib/fundraisers'
 import { SITE_NAME } from '../../components/SeoManager'
 import { Band, Empty, Loading, Out, PageTop, Prose, Trouble } from '../../components/public/kit'
 import { Photo } from '../../components/public/Photo'
@@ -10,6 +10,7 @@ import { api } from '../../lib/api'
 import { formatGuamDate, formatGuamTime } from '../../lib/datetime'
 import { useAsync } from '../../lib/hooks'
 import type { PublicCampaignEvent } from '../../lib/types'
+import { planLapsed } from '../../lib/season'
 import { safeHttpsHref } from '../../lib/urls'
 
 export function FundraiserDetailPage() {
@@ -57,7 +58,7 @@ function FundraiserDetail({ id }: { id: string }) {
     return url && url !== cover ? [{ url, caption: photo.caption }] : []
   })
   const showRecap = Boolean(event.recapNotes || event.recapHighlights || event.raisedDisplay)
-  const venue = event.venue || event.hafapass?.venueName
+  const venue = venueName(event.venue || event.hafapass?.venueName)
   const ticket = ticketAction(event)
   const { name, partner } = eventTitle(event.title)
   const closed = isClosedFundraiser(event)
@@ -81,8 +82,8 @@ function FundraiserDetail({ id }: { id: string }) {
           </div>
           {cover && (
             <figure>
+              {closed && <figcaption className="event-flyer-note"><strong>This event is over.</strong> The tickets and codes on this flyer no longer apply.</figcaption>}
               <Photo className="event-flyer" url={cover} alt={`Flyer for ${name}`} eager sizes="(min-width: 900px) 34rem, 92vw" />
-              {closed && <figcaption className="event-flyer-note">This event is over, so the tickets and codes on its flyers no longer apply.</figcaption>}
             </figure>
           )}
         </div>
@@ -110,8 +111,9 @@ function EventWhen({ event }: { event: PublicCampaignEvent }) {
     return <>{day}, {formatGuamTime(start)} to {sameDay ? '' : `${formatGuamDate(end, { weekday: 'long' })}, `}{formatGuamTime(end)}</>
   }
   if (!event.dateLabel) return <>Date to be announced</>
+  if (planLapsed(event)) return <>No new date yet<small>Was planned for {plannedFor(event.dateLabel)}</small></>
   const stamp = fundraiserDateStamp(event)
-  const when = event.dateLabel.replace(/^target:\s*/i, '').split(/\s+·\s+|\s*\(/)[0]
+  const when = plannedFor(event.dateLabel)
   return <>{when}{stamp.detail && <small>{stamp.detail}</small>}</>
 }
 

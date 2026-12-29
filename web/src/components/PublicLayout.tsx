@@ -19,6 +19,8 @@ const menuFocusableSelector = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(',')
 
+const classFinderPath = '/#find-your-class'
+
 type PublicNavItem = {
   to: string
   label: string
@@ -31,6 +33,7 @@ type PublicNavItem = {
 
 const navItems: PublicNavItem[] = [
   { to: '/', label: 'Home', alwaysVisible: true },
+  { to: classFinderPath, label: 'Find your class', alwaysVisible: true },
   { to: '/host-year', label: 'Fundraisers', section: 'fundraisers' },
   { to: '/today', label: 'Tonight', section: 'tonight' },
   { to: '/schedule', label: 'Schedule', section: 'schedule' },
@@ -210,7 +213,7 @@ function PublicShell() {
               <button ref={closeButtonRef} className="site-menu-button" type="button" aria-label="Close menu" onClick={() => setOpen(false)}>Close <IconClose size={24} /></button>
             </div>
             <nav className="site-menu-links" aria-label="Full menu navigation">
-              {visibleMenuItems.map((item) => <NavLink key={item.to} to={item.to} end={endsHere(item.to)} onClick={() => setOpen(false)}>{item.label}</NavLink>)}
+              {visibleMenuItems.map((item) => <PageLink key={item.to} item={item} end={endsHere(item.to)} onClick={() => setOpen(false)} />)}
             </nav>
             <NavLink className="site-menu-admin" to="/admin" onClick={() => setOpen(false)}>Organizer sign in</NavLink>
           </div>
@@ -246,7 +249,7 @@ function PublicShell() {
             <p><strong>FD Alumni Basketball Tournament</strong>{tournament?.hostClassLabel && <span>Hosted in {tournament.year} by the {tournament.hostClassLabel}</span>}</p>
           </div>
           <nav className="site-footer-links" aria-label="All pages">
-            {visibleMenuItems.map(({ to, label }) => <NavLink key={to} to={to} end={endsHere(to)}>{label}</NavLink>)}
+            {visibleMenuItems.map((item) => <PageLink key={item.to} item={item} end={endsHere(item.to)} />)}
           </nav>
           <div className="site-footer-links site-footer-links--out">
             <a href="https://fatherduenas.com/" target="_blank" rel="noreferrer">Father Duenas</a>
@@ -259,6 +262,15 @@ function PublicShell() {
       </footer>
     </div>
   )
+}
+
+/** A page in the menu or footer. The class finder is a section, so it is never "the current page". */
+function PageLink({ item, end, onClick }: { item: PublicNavItem; end: boolean; onClick?: () => void }) {
+  const { pathname } = useLocation()
+  if (item.to !== classFinderPath) return <NavLink to={item.to} end={end} onClick={onClick}>{item.label}</NavLink>
+  // Home and History both have the finder, and the browser scrolls to it by itself there.
+  if (pathname === '/' || pathname === '/history') return <a href="#find-your-class" onClick={onClick}>{item.label}</a>
+  return <Link to={item.to} onClick={onClick}>{item.label}</Link>
 }
 
 export function AlertNotices({ alerts, to }: { alerts: TournamentAlert[]; to?: string }) {

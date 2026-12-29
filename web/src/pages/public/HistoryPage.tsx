@@ -37,7 +37,7 @@ export function HistoryPage() {
       <PageTop
         title={`Champions, ${first} to ${last}`}
         lead="Pick a year for its scores, photos and stories."
-        media={topPhoto && <Photo url={topPhoto.url} ratio="3 / 2" eager sizes="(min-width: 900px) 46vw, 100vw" credit={topPhoto.credit} />}
+        media={topPhoto && <Photo url={topPhoto.url} ratio="15 / 8" eager sizes="(min-width: 900px) 46vw, 100vw" credit={topPhoto.credit} />}
       />
       {Boolean(error) && <StaleNote onRetry={reload}>Live records didn’t load. You’re seeing the saved list.</StaleNote>}
       <Band tone="night" className="history-board">

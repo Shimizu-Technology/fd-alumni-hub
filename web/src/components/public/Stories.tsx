@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { formatGuamDate } from '../../lib/datetime'
-import { sourceName } from '../../lib/photos'
+import { photoNote, sourceName } from '../../lib/photos'
 import { softenShoutedTitle } from '../../lib/titleCase'
 import { safeHttpsHref } from '../../lib/urls'
 import type { Article } from '../../lib/types'
@@ -13,10 +13,19 @@ function realExcerpt(value?: string | null) {
   return value && !/^historical fd alumni coverage/i.test(value) ? value : null
 }
 
-export function StoryList({ articles, step = 12, showYear = false }: { articles: Article[]; step?: number; showYear?: boolean }) {
+export function StoryList({ articles, step = 12, showYear = false, without }: {
+  articles: Article[]
+  step?: number
+  showYear?: boolean
+  /** A picture the page already shows at the top. */
+  without?: string | null
+}) {
   const [count, setCount] = useState(step)
   // No button for the sake of one more story.
   const shown = articles.length === count + 1 ? count + 1 : count
+  // Two papers often ran the same picture. It shows once.
+  const pictured = new Set(articles.filter((article, index) => isRealArticleImage(article.imageUrl) && article.imageUrl !== without && !photoNote(article.imageUrl)?.same
+    && articles.findIndex((other) => other.imageUrl === article.imageUrl) === index).map((article) => article.id))
   return (
     <>
       <ul className="story-list">
@@ -31,7 +40,7 @@ export function StoryList({ articles, step = 12, showYear = false }: { articles:
                 {excerpt && <span>{excerpt}</span>}
                 <small>{[sourceName(article.source), when].filter(Boolean).join(' · ')}{href && <>&nbsp;<IconExternal size={15} /></>}</small>
               </span>
-              {isRealArticleImage(article.imageUrl) && <Photo className="story-photo" url={article.imageUrl} alt="" ratio="4 / 3" sizes="(min-width: 900px) 12rem, 7rem" />}
+              {pictured.has(article.id) && <Photo className="story-photo" url={article.imageUrl} alt="" ratio="4 / 3" sizes="(min-width: 900px) 12rem, 7rem" />}
             </>
           )
           return <li key={article.id}>{href ? <a href={href} target="_blank" rel="noreferrer">{body}</a> : <div>{body}</div>}</li>

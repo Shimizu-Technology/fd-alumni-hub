@@ -257,10 +257,11 @@ describe('Public UX polish pages', () => {
       games: [
         { id: 'g1', tournamentId: 't1', homeTeamId: '1', awayTeamId: '2', startTime: '2026-07-12T08:00:00Z', venue: 'Phoenix Center', status: 'final', phase: 'playoff', bracketCode: null, homeScore: 70, awayScore: 65, streamUrl: null, ticketUrl: null, notes: null, division: 'Maroon' },
         { id: 'g2', tournamentId: 't1', homeTeamId: '1', awayTeamId: '2', startTime: '2026-06-25T08:00:00Z', venue: 'Phoenix Center', status: 'scheduled', phase: 'pool', bracketCode: null, homeScore: null, awayScore: null, streamUrl: null, ticketUrl: null, notes: null, division: 'Maroon' },
+        { id: 'g3', tournamentId: 't1', homeTeamId: '1', awayTeamId: '2', startTime: '2026-07-11T08:00:00Z', venue: 'Phoenix Center', status: 'final', officialWinnerTeamId: '1', phase: 'playoff', bracketCode: null, homeScore: null, awayScore: null, streamUrl: null, ticketUrl: null, notes: null, division: 'Gold' },
       ],
       teams: [], divisions: [], phases: [],
     })
-    vi.spyOn(api, 'publicStandings').mockResolvedValue({ tournament: null, standings: [], divisions: [], scoreCoverage: { scoredGames: 1, totalGames: 2, percent: 50 } })
+    vi.spyOn(api, 'publicStandings').mockResolvedValue({ tournament: null, standings: [], divisions: [], scoreCoverage: { scoredGames: 1, totalGames: 3, percent: 50 } })
     vi.spyOn(api, 'publicArticles').mockResolvedValue({ tournament: null, articles: [] })
     vi.spyOn(api, 'publicMedia').mockResolvedValue({ tournament: null, mediaAssets: [] })
     vi.spyOn(api, 'publicSponsors').mockResolvedValue({ tournament: null, sponsors: [] })
@@ -270,7 +271,7 @@ describe('Public UX polish pages', () => {
         <Routes><Route path="/history/:year" element={<HistoryDetailPage />} /></Routes>
       </MemoryRouter>,
     )
-    expect(await screen.findByText('1 of 2 games have a score on record.')).toBeInTheDocument()
+    expect(await screen.findByText('1 of 3 games has a score on record. 1 more lists only the winner.')).toBeInTheDocument()
     expect(screen.queryByText(/WhatsApp confirmation/i)).not.toBeInTheDocument()
   })
 

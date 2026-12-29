@@ -78,12 +78,12 @@ export function ClassProfilePage() {
       {error && !unknown && <StaleNote onRetry={reload}>Teams and games for this class didn’t load.</StaleNote>}
       {loading && !data && <Loading label="Loading teams and games" />}
 
+      {next.length > 0 && <Band tone="wall" title="Next games"><div className="game-list game-list--grid">{next.slice(0, 6).map((game) => <GameRow key={game.id} game={game} showDate="year" />)}</div></Band>}
       {photos.length > 0 && (
         <Band tone="night" title="Photos">
           <PhotoWall label="photo" step={9} lead={photos.length > 3} photos={photos.map((note) => ({ url: note.url, caption: note.alt || `${name}, ${note.year}`, credit: note.credit }))} />
         </Band>
       )}
-      {next.length > 0 && <Band tone="wall" title="Next games"><div className="game-list game-list--grid">{next.slice(0, 6).map((game) => <GameRow key={game.id} game={game} showDate="year" />)}</div></Band>}
       {recent.length > 0 && (
         <Band tone="wall" title="Scores on record">
           <div className="game-list game-list--grid">{recent.slice(0, 8).map((game) => <GameRow key={game.id} game={game} showDate="year" />)}</div>

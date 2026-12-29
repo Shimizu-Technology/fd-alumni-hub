@@ -55,6 +55,15 @@ export function fundraiserOver(event: Pick<PublicCampaignEvent, 'status' | 'star
   return end !== null && now >= end
 }
 
+/**
+ * Planned for a month that has gone by, with no date ever set. It didn't happen
+ * as far as anyone has said, so it is neither coming up nor behind us.
+ */
+export function planLapsed(event: Parameters<typeof fundraiserOver>[0], now = Date.now()) {
+  if (event.status !== 'planned' || event.startsAt || event.endsAt || event.hafapass?.startsAt) return false
+  return fundraiserOver(event, now)
+}
+
 function guamDayEnd(moment: number) {
   return Math.floor((moment + 10 * 3_600_000) / DAY + 1) * DAY - 10 * 3_600_000
 }

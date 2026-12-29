@@ -209,6 +209,7 @@ describe('seasonal navigation', () => {
     expect(within(screen.getByRole('navigation', { name })).getAllByRole('link').map((entry) => entry.textContent)).toEqual(expected)
     const footer = within(screen.getByRole('navigation', { name: 'All pages' }))
     expect(footer.getByRole('link', { name: 'Fundraisers' })).toHaveAttribute('href', '/host-year')
+    expect(footer.getByRole('link', { name: 'Find your class' })).toHaveAttribute('href', expect.stringMatching(/#find-your-class$/))
     if (!live) expect(footer.getByRole('link', { name: 'Tickets' })).toHaveAttribute('href', '/tickets')
   })
 
