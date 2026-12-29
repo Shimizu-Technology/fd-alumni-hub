@@ -59,7 +59,7 @@ export function PhotoWall({ photos, label, step = 12, lead: wantLead = false }: 
       {photo && (
         <dialog ref={dialog} className="photo-box" aria-label={label} onKeyDown={onKeyDown}
           onCancel={(event) => { event.preventDefault(); close() }}
-          onClick={(event) => { if (event.target === event.currentTarget) close() }}>
+          onClick={(event) => { if (!(event.target as Element).closest('img, figcaption, button')) close() }}>
           <div className="photo-box-bar">
             <span aria-live="polite">{index! + 1} of {photos.length}</span>
             <button type="button" autoFocus onClick={close}>Close <IconClose size={22} /></button>

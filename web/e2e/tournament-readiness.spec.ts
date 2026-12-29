@@ -330,8 +330,8 @@ test('1. Schedule import -> publish -> public schedule renders imported matchup'
 
   // Step 3: Verify imported matchup renders publicly on /schedule
   await page.goto(`${ORIGIN}/schedule`)
-  await expect(page.getByRole('link', { name: 'Class of 2016' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Class of 2017' })).toBeVisible()
+  await expect(page.locator('a[href="/teams/t-16"]')).toBeVisible()
+  await expect(page.locator('a[href="/teams/t-17"]')).toBeVisible()
   expect(errors).toEqual([])
 })
 
@@ -761,25 +761,23 @@ test('3. Bracket advancement flow + Today page per-row scores without pending ch
 
   // Step 2: Public /bracket displays advanced winner in Championship round
   await page.goto(`${ORIGIN}/bracket`)
-  await expect(page.getByRole('heading', { name: 'Playoff bracket' })).toBeVisible()
-  await page.getByRole('button', { name: /Championship/ }).click()
-  await expect(page.getByRole('link', { name: 'Class of 2016' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Class of 2018' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '2027 playoffs' })).toBeVisible()
+  const final = page.locator('.bracket-final')
+  await expect(final.locator('a[href="/teams/t-16"]')).toBeVisible()
+  await expect(final.locator('a[href="/teams/t-18"]')).toBeVisible()
 
   // Step 3: Public /today at 390x844 renders per-row scores without pending chips and 0px overflow
   await page.goto(`${ORIGIN}/today?date=${DATE}`)
-  await expect(page.getByRole('heading', { name: 'Tip-offs & Live Scores' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Games', exact: true })).toBeVisible()
 
-  const rows = page.locator('.today-scoreboard-row')
+  const rows = page.locator('.game-side')
   await expect(rows).toHaveCount(2)
-  await expect(rows.nth(0)).toContainText('Class of 2017')
+  await expect(rows.nth(0)).toContainText('2017')
   await expect(rows.nth(0)).toContainText('68')
-  await expect(rows.nth(1)).toContainText('Class of 2016')
+  await expect(rows.nth(1)).toContainText('2016')
   await expect(rows.nth(1)).toContainText('74')
-  await expect(rows.nth(1)).toHaveClass(/today-scoreboard-row--winner/)
+  await expect(rows.nth(1)).toHaveClass(/is-winner/)
 
-  await expect(page.locator('.today-score-strip')).toHaveCount(0)
-  await expect(page.locator('main')).not.toContainText('68 – 74')
   await expect(page.locator('main')).not.toContainText(/Tickets pending/i)
   await expect(page.locator('main')).not.toContainText(/Stream pending/i)
 

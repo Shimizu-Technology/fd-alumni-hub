@@ -42,7 +42,7 @@ export function HomePage() {
     setPollOverrides({})
     if (data) {
       acceptSiteMode(data)
-      rememberMode(data.siteMode.mode)
+      if (data.siteMode) rememberMode(data.siteMode.mode)
     }
   }, [data, acceptSiteMode])
 

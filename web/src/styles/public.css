@@ -279,7 +279,7 @@ body:has(.site-shell) { background: #fff; }
 .page-top--media { padding-bottom: 0; }
 .page-top-grid { display: grid; gap: 1.75rem; }
 .page-top-media { margin-inline: calc(var(--gutter) * -1); }
-.page-top-back { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; margin-bottom: .25rem; font-weight: 600; color: var(--ink-2); }
+.page-top-back { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; margin-bottom: .25rem; font-weight: 600; color: var(--ink-2); }
 .page-top-back svg { transform: rotate(180deg); }
 .page-top .fd-actions { margin-top: 1.5rem; }
 .class-links { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-top: .5rem !important; }
@@ -341,8 +341,8 @@ body:has(.site-shell) { background: #fff; }
 .game-day-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1.5rem; }
 .game-list { border-top: 2px solid currentColor; margin-top: .75rem; }
 .fd-band-head + .game-list { margin-top: 0; }
-.game-row { display: grid; grid-template-columns: 6.25rem minmax(0, 1fr); gap: .25rem 1rem; padding: .875rem 0; border-bottom: 1px solid var(--rule); }
-.game-when { display: grid; align-content: start; gap: .1rem; font-size: .9375rem; line-height: 1.35; color: var(--ink-2); }
+.game-row { display: grid; grid-template-columns: 6.25rem minmax(0, 1fr); gap: .25rem 1rem; padding: .625rem 0; border-bottom: 1px solid var(--rule); }
+.game-when { display: grid; align-content: start; gap: .1rem; padding-top: .625rem; font-size: .9375rem; line-height: 1.35; color: var(--ink-2); }
 .game-state { font: 700 1.25rem/1.15 var(--figures); color: var(--ink); }
 :is(.fd-band--floor, .fd-band--night) .game-state { color: #fff; }
 .site-shell .game-state--live { justify-self: start; padding: .15rem .5rem; border-radius: 4px; background: var(--gold); color: #2a0610; }
@@ -350,8 +350,8 @@ body:has(.site-shell) { background: #fff; }
 .game-state--quiet { font-weight: 600; color: var(--ink-2); }
 .game-state--off { color: #a3122c; }
 .fd-band--night .game-state--off { color: #ff9aa8; }
-.game-side { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 2.25rem; font: 700 1.1875rem/1.25 var(--body); }
-.game-side a { display: inline-flex; align-items: center; min-height: 2.75rem; margin-block: -.25rem; min-width: 0; overflow-wrap: anywhere; }
+.game-side { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 2.75rem; font: 700 1.1875rem/1.25 var(--body); }
+.game-side a { display: inline-flex; align-items: center; min-height: 2.75rem; min-width: 0; overflow-wrap: anywhere; }
 .game-side a:hover { text-decoration: underline; text-underline-offset: .2em; }
 .game-side strong { font: 700 1.75rem/1 var(--figures); font-variant-numeric: tabular-nums; }
 .game-side.is-loser { color: var(--ink-2); font-weight: 500; }
@@ -363,7 +363,7 @@ body:has(.site-shell) { background: #fff; }
 .game-rosters { grid-column: 2; }
 .game-rosters h4 { margin: .75rem 0 .25rem; font: 700 1.0625rem/1.3 var(--body); }
 .game-row--big { grid-template-columns: 1fr; padding: 1.25rem 0; }
-.game-row--big .game-when { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .875rem; font-size: 1.0625rem; }
+.game-row--big .game-when { padding-top: 0; display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .875rem; font-size: 1.0625rem; }
 .game-row--big .game-side { min-height: 3.5rem; font: 800 clamp(1.875rem, 7.5vw, 3rem)/1.05 var(--display); letter-spacing: -.025em; }
 .game-row--big .game-side .led { font-size: clamp(3rem, 13vw, 5rem); }
 .game-row--big .game-extra { grid-column: 1; }
@@ -393,7 +393,7 @@ body:has(.site-shell) { background: #fff; }
 .site-shell .photo-box-bar button { display: inline-flex; align-items: center; gap: .4rem; min-height: 3rem; padding: 0 .75rem; border: 0; background: none; color: #fff; font: 700 1rem/1 var(--body); cursor: pointer; }
 .photo-box figure { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: .75rem; }
 .photo-box figure img { min-height: 0; max-width: 100%; margin: 0 auto; object-fit: contain; }
-.photo-box figcaption { display: grid; gap: .1rem; padding: 0 1rem; text-align: center; }
+.photo-box figcaption { display: grid; grid-template-columns: minmax(0, 1fr); gap: .1rem; padding: 0 1rem; text-align: center; overflow-wrap: anywhere; }
 .photo-box figcaption small { font-size: .9375rem; color: #d9cbce; }
 .photo-box figcaption .fd-link { justify-self: center; }
 

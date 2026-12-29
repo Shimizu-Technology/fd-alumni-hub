@@ -5,6 +5,7 @@ import { IconClose, IconMenu } from './Icons'
 import type { SiteLink, SiteMode, SiteSection } from '../lib/siteMode'
 import { externalHref } from '../lib/urls'
 import type { TournamentAlert } from '../lib/types'
+import { usePageScroll } from '../lib/usePageScroll'
 import { SiteModeProvider, useSiteMode } from '../contexts/SiteModeContext'
 import { useBackendAvailabilityContext } from '../hooks/useBackendAvailability'
 
@@ -69,6 +70,7 @@ export function PublicLayout() {
 }
 
 function PublicShell() {
+  usePageScroll()
   const [open, setOpen] = useState(false)
   const { siteMode, siteModeResolved, siteModeReady, alerts, homeAlertsInline } = useSiteMode()
   const location = useLocation()

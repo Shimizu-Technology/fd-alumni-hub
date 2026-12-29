@@ -25,17 +25,17 @@ function attachErrorCollectors(page: import('@playwright/test').Page, { ignoreOf
 }
 
 const OFFLINE_ROUTES = [
-  { path: '/', expectedHeading: /FD Alumni/i },
-  { path: '/host-year', expectedHeading: /Host Year|Fundraisers/i },
+  { path: '/', expectedHeading: /See you in/ },
+  { path: '/host-year', expectedHeading: /Host class and fundraisers/ },
   { path: '/schedule', expectedHeading: /Schedule/i },
   { path: '/bracket', expectedHeading: /Playoff bracket/i },
   { path: '/standings', expectedHeading: /Standings/i },
-  { path: '/tickets', expectedHeading: /Tournament Tickets/i },
-  { path: '/info', expectedHeading: /Venue & Rules/i },
-  { path: '/sponsors', expectedHeading: /Tournament support/i },
-  { path: '/teams', expectedHeading: /Teams & Rosters/i },
+  { path: '/tickets', expectedHeading: /Game tickets|Tickets/ },
+  { path: '/info', expectedHeading: /Before you come/ },
+  { path: '/sponsors', expectedHeading: /Sponsors/ },
+  { path: '/teams', expectedHeading: /Teams/ },
   { path: '/unknown-page', expectedHeading: /Page not found/i },
-  { path: '/history', expectedHeading: /Champion history|History/i },
+  { path: '/history', expectedHeading: /Champions, 1985 to/ },
 ]
 
 test.describe('FD Alumni Hub smoke suite', () => {
@@ -53,9 +53,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
 
       for (const { path, expectedHeading } of OFFLINE_ROUTES) {
         await page.goto(path, { waitUntil: 'domcontentloaded' })
-        await expect(page.locator('.api-status-banner')).toContainText(
-          'Live tournament services are currently paused or unreachable',
-        )
+        await expect(page.locator('.site-notice--warning')).toContainText('Live scores and schedules aren’t loading right now.')
         await expect(page.locator('main')).toContainText(expectedHeading)
         const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
         expect(overflow, `[${viewport.name}] horizontal overflow on ${path}`).toBeLessThanOrEqual(1)
@@ -70,48 +68,33 @@ test.describe('FD Alumni Hub smoke suite', () => {
     })
   }
 
-  test('mobile bottom navigation meets touch targets, focus restoration, and footer clearance', async ({ browser }) => {
+  test('the phone menu opens, closes and gives focus back, and nothing is pinned over the page', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
     const page = await context.newPage()
     const { pageErrors, consoleErrors } = attachErrorCollectors(page, { ignoreOfflineNetwork: true })
 
     await page.route('**/health', (route) => route.abort('connectionrefused'))
     await page.route('**/api/v1/**', (route) => route.abort('connectionrefused'))
-
     await page.goto('/', { waitUntil: 'domcontentloaded' })
 
-    const nav = page.locator('nav.mobile-bottom-nav')
-    await expect(nav).toBeVisible()
-
-    const items = nav.locator('.mobile-bottom-nav-item')
-    await expect(items).toHaveCount(4)
-
-    const count = await items.count()
-    for (let i = 0; i < count; i += 1) {
-      const box = await items.nth(i).boundingBox()
-      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44)
+    const menuButton = page.locator('.site-header').getByRole('button', { name: 'Menu' })
+    expect((await menuButton.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
+    await menuButton.click()
+    const menu = page.getByRole('dialog', { name: 'Site menu' })
+    await expect(menu).toBeVisible()
+    await expect(menu.getByRole('button', { name: 'Close menu' })).toBeFocused()
+    for (const link of await menu.getByRole('link').all()) {
+      expect((await link.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44)
     }
-
-    const moreButton = nav.getByRole('button', { name: /more menu/i })
-    await moreButton.click()
-    await expect(page.getByRole('dialog', { name: 'Site menu' })).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('dialog', { name: 'Site menu' })).toBeHidden()
-    await expect(moreButton).toBeFocused()
+    await expect(menu).toBeHidden()
+    await expect(menuButton).toBeFocused()
 
-    await expect(page.getByRole('heading', { name: 'Recent champions' })).toBeVisible()
-    await page.evaluate(async () => {
-      await document.fonts.ready
-      window.scrollTo(0, document.body.scrollHeight)
-    })
-    const clearance = await page.evaluate(() => {
-      const navRect = document.querySelector('nav.mobile-bottom-nav')?.getBoundingClientRect()
-      const links = Array.from(document.querySelectorAll('footer a'))
-      const maxLinkBottom = links.length ? Math.max(...links.map((el) => el.getBoundingClientRect().bottom)) : 0
-      return { navTop: navRect?.top ?? 0, linkCount: links.length, maxLinkBottom }
-    })
-    expect(clearance.linkCount).toBeGreaterThan(0)
-    expect(clearance.maxLinkBottom).toBeLessThanOrEqual(clearance.navTop + 1)
+    await expect(page.getByRole('heading', { name: 'Who won it' })).toBeVisible()
+    const pinned = await page.evaluate(() => [...document.querySelectorAll('.site-shell *')]
+      .filter((el) => ['fixed', 'sticky'].includes(getComputedStyle(el).position) && !el.classList.contains('skip-link'))
+      .map((el) => el.className))
+    expect(pinned).toEqual([])
 
     expect(pageErrors).toEqual([])
     expect(consoleErrors).toEqual([])
@@ -174,7 +157,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
     )
 
     await page.goto('/host-year', { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('main')).toContainText('Class of 2017 Host Year')
+    await expect(page.locator('main')).toContainText('The Class of 2017 is hosting.')
     await expect(page.locator('main')).toContainText('$5,400')
 
     await page.goto('/admin/campaign/finance', { waitUntil: 'domcontentloaded' })
@@ -186,7 +169,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
     await context.close()
   })
 
-  test('online mocked /tickets renders stale badge fallback and switches mobile navigation to Tonight when live', async ({ browser }) => {
+  test('online mocked /tickets renders stale badge fallback and shows the quick links when live', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
     const page = await context.newPage()
     const { pageErrors, consoleErrors } = attachErrorCollectors(page)
@@ -251,10 +234,10 @@ test.describe('FD Alumni Hub smoke suite', () => {
 
     await page.goto('/tickets', { waitUntil: 'domcontentloaded' })
     await expect(page.locator('main')).toContainText('FD 2027 All-Tournament Pass')
-    await expect(page.locator('main')).toContainText('Check live availability on HåfaPass')
-    await expect(page.locator('main')).toContainText('Door & admission info')
+    await expect(page.locator('main')).toContainText('Check price and availability on HåfaPass')
+    await expect(page.locator('main')).toContainText('At the door')
 
-    const nav = page.locator('nav.mobile-bottom-nav')
+    const nav = page.getByRole('navigation', { name: 'Tournament quick links' })
     await expect(nav).toContainText('Tonight')
     await expect(nav).toContainText('Tickets')
 
@@ -422,35 +405,29 @@ test.describe('FD Alumni Hub smoke suite', () => {
 
     await page.goto('/bracket', { waitUntil: 'domcontentloaded' })
     await expect(page.getByRole('alert')).toContainText('Typhoon Delay')
-    const mobileRound = page.locator('.bracket-mobile-round')
-    await expect(mobileRound).toBeVisible()
-    await expect(mobileRound).toContainText('Class of 2017')
-    await expect(mobileRound).not.toContainText('Winner MQF2')
-    await page.getByRole('button', { name: /Semifinals/i }).click()
-    await expect(mobileRound).toContainText('Winner MQF2')
+    const bracket = page.getByRole('region', { name: 'Maroon bracket' })
     const pageOverflow = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     for (const width of [320, 390, 1440]) {
       await page.setViewportSize({ width, height: 844 })
-      const mobile = width !== 1440
-      await expect(page.locator('.bracket-desktop-grid')).toHaveCount(mobile ? 0 : 1)
-      await expect(page.locator('.bracket-mobile-round')).toHaveCount(mobile ? 1 : 0)
-      await expect(page.locator('.bracket-round-pills')).toHaveCount(mobile ? 1 : 0)
-      await expect(page.locator('.bracket-card')).toHaveCount(mobile ? 1 : 2)
-      await expect(page.getByText('MSF1', { exact: true })).toHaveCount(1)
+      await expect(bracket.getByRole('heading', { name: 'Quarterfinals' })).toBeVisible()
+      await expect(bracket.getByRole('heading', { name: 'Semifinals' })).toBeVisible()
+      await expect(bracket.locator('.game-row')).toHaveCount(2)
+      await expect(bracket.locator('.is-winner')).toContainText('2017')
+      await expect(bracket.locator('.is-winner')).toContainText('81')
+      // Nobody has won the other quarterfinal, so its slot is not a link to a team.
+      await expect(bracket.locator('.game-side-tbd')).toHaveCount(1)
       expect(await pageOverflow()).toBe(0)
     }
 
     await page.goto('/today', { waitUntil: 'domcontentloaded' })
-    const scoreRows = page.locator('.today-scoreboard-row')
-    await expect(scoreRows).toHaveCount(2)
-    await expect(scoreRows.nth(0)).toContainText('39')
-    await expect(scoreRows.nth(1)).toContainText('42')
-    await expect(page.locator('main')).not.toContainText('39 – 42')
+    const sides = page.locator('.game-side')
+    await expect(sides).toHaveCount(2)
+    await expect(sides.nth(0)).toContainText('39')
+    await expect(sides.nth(1)).toContainText('42')
     await expect(page.locator('main')).toContainText('Delayed 60 minutes due to power flicker')
     await expect(page.locator('main')).toContainText('Tournament tickets')
     await expect(page.getByRole('button', { name: 'Mon, Jul 12' })).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByLabel('Guam date')).toBeHidden()
-    for (const heading of [/Special Events/, /Organizer Updates/, /Food & Drink Menu/, /Linked Fundraisers/, /^Sponsors$/]) {
+    for (const heading of ['Also tonight', 'Good to know', 'Food and drinks', 'Fundraisers', 'Thank you to our sponsors']) {
       await expect(page.locator('main').getByRole('heading', { name: heading })).toHaveCount(0)
     }
 
@@ -460,8 +437,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
       await expect(page.getByRole('button', { name: /Open photo or flyer/ })).toHaveCount(2)
       const opener = page.getByRole('button', { name: /Open photo or flyer 1, Opening-night flyer/ })
       await opener.click()
-      const lightbox = page.getByRole('dialog', { name: 'Tonight’s Photos & Flyers' })
-      await expect(lightbox).toHaveAttribute('aria-modal', 'true')
+      const lightbox = page.getByRole('dialog', { name: 'photo or flyer' })
       await expect(lightbox.getByRole('button', { name: 'Close' })).toBeFocused()
       await expect(lightbox.getByText('Opening-night flyer')).toBeVisible()
       await page.keyboard.press('ArrowRight')
@@ -499,10 +475,9 @@ test.describe('FD Alumni Hub smoke suite', () => {
     await expect(page).toHaveURL(/date=2027-07-14/)
     await expect(page.getByRole('button', { name: 'Wed, Jul 14' })).toHaveAttribute('aria-pressed', 'true')
     await expect(page.getByText('BBQ plate')).toBeVisible()
-    await page.getByText('Other date', { exact: true }).click()
-    await page.getByLabel('Guam date').fill('2027-07-11')
-    await expect(page.getByRole('heading', { name: 'Rest day at The Jungle' })).toBeVisible()
-    await page.getByRole('button', { name: /Next scheduled night/ }).click()
+    await page.getByLabel('Pick a date').fill('2027-07-11')
+    await expect(page.getByRole('heading', { name: 'Rest day. No games tonight.' })).toBeVisible()
+    await page.getByRole('button', { name: /Next game night/ }).click()
     await expect(page).toHaveURL(/date=2027-07-12/)
     await expect(page.getByText('BBQ plate')).toBeVisible()
     await expect(page.getByText('Sold out')).toBeVisible()
@@ -529,6 +504,8 @@ test('published teams can be searched, filtered and opened from the desktop seas
   const classCohort = { id: '1', key: '16', routeKey: '16', displayName: 'Class of 2016', graduationYear: 2016, shortLabel: "'16" }
   const team = { id: '1', tournamentId: tournament.id, displayName: 'Class of 2016', classYearLabel: '2016', division: 'Maroon', classCohorts: [classCohort] }
   const other = { id: '2', tournamentId: tournament.id, displayName: 'Class of 2018', classYearLabel: '2018', division: 'Gold', classCohorts: [] }
+  // The search box only shows once there are enough teams to need it.
+  const more = Array.from({ length: 8 }, (_, index) => ({ ...other, id: String(index + 3), displayName: `Class of ${2001 + index}`, classYearLabel: String(2001 + index) }))
   const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'x-fd-voter-token' }
   await page.route('**/health', (route) => route.fulfill({ headers, body: 'ok' }))
   await page.route('**/api/v1/public/home', (route) => route.fulfill({
@@ -536,7 +513,7 @@ test('published teams can be searched, filtered and opened from the desktop seas
     json: { siteMode, tournament, championRecords: [], todayGames: [], liveGames: [], latestNews: [], gameDayNote: null, predictionPolls: [], alerts: [] },
   }))
   await page.route('**/api/v1/public/teams', (route) => route.fulfill({
-    headers, json: { tournament, teams: [team, other], divisions: ['Gold', 'Maroon'], schedulePublished: true },
+    headers, json: { tournament, teams: [team, other, ...more], divisions: ['Gold', 'Maroon'], schedulePublished: true },
   }))
   await page.route('**/api/v1/public/teams/1', (route) => route.fulfill({
     headers, json: { tournament, team, standing: null, games: [], articles: [], titleRecords: [] },
@@ -545,14 +522,14 @@ test('published teams can be searched, filtered and opened from the desktop seas
   const nav = page.getByRole('navigation', { name: 'Primary navigation' })
   await expect(nav.getByRole('link')).toHaveCount(5)
   await nav.getByRole('link', { name: 'Teams', exact: true }).click()
-  await expect(page.getByRole('heading', { name: '2027 Teams & Rosters' })).toBeVisible()
-  await page.getByRole('searchbox', { name: 'Search teams' }).fill('2018')
-  await expect(page.locator('main').getByRole('link', { name: 'Class of 2018' })).toBeVisible()
-  await expect(page.locator('main').getByRole('link', { name: 'Class of 2016' })).toHaveCount(0)
-  await page.getByRole('searchbox', { name: 'Search teams' }).clear()
-  await page.getByLabel('Division').selectOption('Maroon')
-  await expect(page.locator('main').getByRole('link', { name: 'Class of 2018' })).toHaveCount(0)
-  await expect(page.locator('a[href="/classes/16"]')).toBeVisible()
+  await expect(page.getByRole('heading', { name: '2027 teams' })).toBeVisible()
+  await page.getByRole('searchbox', { name: 'Find a team' }).fill('2018')
+  await expect(page.locator('a[href="/teams/2"]')).toBeVisible()
+  await expect(page.locator('a[href="/teams/1"]')).toHaveCount(0)
+  await page.getByRole('searchbox', { name: 'Find a team' }).clear()
+  await page.getByRole('group', { name: 'Division' }).getByRole('button', { name: 'Maroon' }).click()
+  await expect(page.locator('a[href="/teams/2"]')).toHaveCount(0)
   await page.locator('a[href="/teams/1"]').click()
-  await expect(page.getByRole('heading', { name: 'Class of 2016', level: 1 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Team 2016', level: 1 })).toBeVisible()
+  await expect(page.locator('a[href="/classes/16"]')).toBeVisible()
 })

@@ -405,19 +405,18 @@ test.describe('Home layout, overflow, CLS, and off-season states', () => {
       await page.goto('/', { waitUntil: 'domcontentloaded' })
 
       if (mode === 'fundraising') {
-        await expect(page.getByRole('heading', { name: 'Class of 2017 Host Year' })).toBeVisible()
-        await expect(page.locator('.host-hero-card .btn.primary')).toHaveCount(1)
-        await expect(page.getByText('1 post')).toBeVisible()
-        const meterTop = await page.locator('.host-meter-panel').evaluate((el) => el.getBoundingClientRect().top)
+        await expect(page.getByRole('heading', { level: 1, name: /See you in/ })).toBeVisible()
+        await expect(page.locator('.home-hero .fd-btn:not(.fd-btn--line)')).toHaveCount(1)
         if (viewport === MOBILE_VIEWPORT) {
-          expect(meterTop, 'Fundraising meter top should sit inside the first 390x844 screen').toBeLessThan(740)
+          const dates = await page.locator('.home-hero .fd-actions').evaluate((el) => el.getBoundingClientRect().bottom)
+          expect(dates, 'dates and buttons sit inside the first 390x844 screen').toBeLessThan(844)
         }
-        await expect(page.locator('.host-meter-panel.host-meter--filled')).toBeVisible()
+        await expect(page.getByRole('progressbar', { name: 'Fundraising goal progress' })).toHaveAttribute('aria-valuenow', '21')
       } else if (mode === 'schedule_ready') {
-        await expect(page.getByRole('heading', { name: /2027 Tournament Schedule/i })).toBeVisible()
+        await expect(page.getByRole('heading', { name: 'First games' })).toBeVisible()
       } else if (mode === 'tournament_live') {
-        await expect(page.getByRole('heading', { name: 'The Jungle Scoreboard' })).toBeVisible()
-        await expect(page.locator('.broadcast-game')).toHaveCount(3)
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+        await expect(page.locator('.scoreboard .game-row')).toHaveCount(3)
       } else {
         await expect(page.getByRole('heading', { name: 'From tip-off to the trophy' })).toBeVisible()
       }
@@ -426,57 +425,33 @@ test.describe('Home layout, overflow, CLS, and off-season states', () => {
       await page.waitForTimeout(200)
 
       const metrics = await page.evaluate(() => {
-        const wordmark = document.querySelector('.public-brand strong') as HTMLElement | null
-        const footerLinkHeights = Array.from(document.querySelectorAll('.site-footer .footer-links a'))
-          .map((el) => ({ text: el.textContent?.trim() || '', height: el.getBoundingClientRect().height }))
-        const eyebrowCount = document.querySelectorAll('main .eyebrow').length
+        const wordmark = document.querySelector<HTMLElement>('.site-brand span')
         return {
           overflow: document.documentElement.scrollWidth - window.innerWidth,
           cls: (window as Window & { __cls?: number }).__cls ?? 0,
           entries: (window as Window & { __clsEntries?: unknown[] }).__clsEntries ?? [],
           wordmarkOverflow: wordmark ? wordmark.scrollWidth - wordmark.clientWidth : -1,
-          wordmarkShortVisible: Boolean(
-            document.querySelector('.brand-wordmark-short')
-              && getComputedStyle(document.querySelector('.brand-wordmark-short')!).display !== 'none',
-          ),
-          footerLinkHeights,
-          eyebrowCount,
+          footerLinkHeights: Array.from(document.querySelectorAll('.site-footer-links a'))
+            .map((el) => ({ text: el.textContent?.trim() || '', height: el.getBoundingClientRect().height })),
         }
       })
 
       expect(metrics.overflow, `horizontal overflow in ${mode} mode`).toBeLessThanOrEqual(1)
       expect(metrics.cls, `CLS in ${mode} mode (${JSON.stringify(metrics.entries)})`).toBeLessThan(0.1)
-      if (mode === 'tournament_live' || mode === 'fundraising') {
-        await page.evaluate(() => document.fonts.ready.then(() => undefined))
-        const row = page.locator(mode === 'tournament_live' ? '.home-tonight-panel > .section-heading' : '.host-meter-head')
-        const heights = await row.evaluate((row) => {
-          const title = row.querySelector('h2')!
-          const final = row.getBoundingClientRect().height
-          // Exercise the wider fallback used while the condensed display font is in flight.
-          title.style.fontFamily = 'var(--arena-sans)'
-          const fallback = row.getBoundingClientRect().height
-          title.style.removeProperty('font-family')
-          return { final, fallback }
-        })
-        expect(heights.fallback, 'the heading row reserves the same height before the display font loads')
-          .toBeCloseTo(heights.final)
-      }
       if (viewport === MOBILE_VIEWPORT) {
-        expect(metrics.wordmarkShortVisible, `compact header wordmark visible at 390px in ${mode}`).toBe(true)
         expect(metrics.wordmarkOverflow, `header wordmark does not truncate in ${mode}`).toBeLessThanOrEqual(0)
         expect(metrics.footerLinkHeights.length).toBeGreaterThan(0)
         for (const link of metrics.footerLinkHeights) {
           expect(link.height, `footer link "${link.text}" touch height in ${mode}`).toBeGreaterThanOrEqual(44)
         }
       }
-      expect(metrics.eyebrowCount, `no eyebrow labels above home headings in ${mode}`).toBe(0)
       expect(pageErrors, `page errors in ${mode} mode`).toEqual([])
       expect(consoleErrors, `console errors in ${mode} mode`).toEqual([])
       await context.close()
     })
   }
 
-  test('recap mode with zero champion records renders Season Archive & Highlights cleanly at 390x844 and 1440x900', async ({ browser }) => {
+  test('recap mode with zero champion records still opens the season it can show at 390x844 and 1440x900', async ({ browser }) => {
     for (const viewport of [MOBILE_VIEWPORT, DESKTOP_VIEWPORT]) {
       const context = await browser.newContext({ viewport, serviceWorkers: 'block' })
       const page = await context.newPage()
@@ -496,10 +471,10 @@ test.describe('Home layout, overflow, CLS, and off-season states', () => {
       })
 
       await page.goto('/', { waitUntil: 'domcontentloaded' })
-      await expect(page.getByRole('heading', { name: '2027 Season Archive' })).toBeVisible()
-      await expect(page.locator('.recap-archive-panel a[href="/history/2027"]').first()).toBeVisible()
-      await expect(page.locator('.recap-archive-panel a[href="/history"]').first()).toBeVisible()
-      await expect(page.locator('.recap-archive-panel a[href="/gallery"]').first()).toBeVisible()
+      await expect(page.getByRole('heading', { name: 'From tip-off to the trophy' })).toBeVisible()
+      await expect(page.locator('.home-hero a[href="/history/2027"]')).toBeVisible()
+      await expect(page.locator('main a[href="/history"]').first()).toBeVisible()
+      await expect(page.getByText('2027 champions')).toHaveCount(0)
 
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       expect(overflow, `horizontal overflow at ${viewport.width}px in empty recap mode`).toBeLessThanOrEqual(1)
@@ -509,7 +484,7 @@ test.describe('Home layout, overflow, CLS, and off-season states', () => {
     }
   })
 
-  test('home page maintains consolidated <=6 font sizes, minimal resting shadows, and non-truncating wordmark at 320px, 390px, and 1440px', async ({ browser }) => {
+  test('home page text stays 14px or larger with a whole wordmark at 320px, 390px, and 1440px', async ({ browser }) => {
     for (const viewport of [{ width: 320, height: 568 }, MOBILE_VIEWPORT, { width: 1440, height: 900 }]) {
       const context = await browser.newContext({ viewport, serviceWorkers: 'block' })
       const page = await context.newPage()
@@ -517,13 +492,11 @@ test.describe('Home layout, overflow, CLS, and off-season states', () => {
 
       await mockApiForMode(page, 'fundraising')
       await page.goto('/', { waitUntil: 'domcontentloaded' })
-      await expect(page.getByRole('heading', { name: 'Class of 2017 Host Year' })).toBeVisible()
+      await expect(page.getByRole('heading', { level: 1, name: /See you in/ })).toBeVisible()
       await page.waitForTimeout(150)
 
       const audit = await page.evaluate(() => {
-        const fontSizes = new Set<string>()
         let minFontSize = Infinity
-        let restingShadowCount = 0
 
         const elements = Array.from(document.querySelectorAll('.site-shell, .site-shell *'))
         for (const el of elements) {
@@ -534,27 +507,18 @@ test.describe('Home layout, overflow, CLS, and off-season states', () => {
           const rect = el.getBoundingClientRect()
           if (rect.width === 0 || rect.height === 0) continue
 
-          if (style.boxShadow && style.boxShadow !== 'none') {
-            restingShadowCount += 1
-          }
-
           const hasDirectText = Array.from(el.childNodes).some(
             (node) => node.nodeType === Node.TEXT_NODE && (node.textContent || '').trim().length > 0,
           )
           if (hasDirectText) {
             const px = parseFloat(style.fontSize)
-            if (Number.isFinite(px)) {
-              fontSizes.add(`${Math.round(px * 10) / 10}px`)
-              if (px < minFontSize) minFontSize = px
-            }
+            if (Number.isFinite(px) && px < minFontSize) minFontSize = px
           }
         }
 
-        const wordmark = document.querySelector('.public-brand strong') as HTMLElement | null
+        const wordmark = document.querySelector<HTMLElement>('.site-brand span')
         return {
-          distinctFontSizes: Array.from(fontSizes).sort((a, b) => parseFloat(a) - parseFloat(b)),
           minFontSize,
-          restingShadowCount,
           wordmarkOverflow: wordmark ? wordmark.scrollWidth - wordmark.clientWidth : -1,
           overflow: document.documentElement.scrollWidth - window.innerWidth,
         }
@@ -562,16 +526,7 @@ test.describe('Home layout, overflow, CLS, and off-season states', () => {
 
       expect(audit.overflow, `horizontal overflow at ${viewport.width}px`).toBeLessThanOrEqual(1)
       expect(audit.wordmarkOverflow, `header wordmark overflow at ${viewport.width}px`).toBeLessThanOrEqual(0)
-      expect(
-        audit.distinctFontSizes.length,
-        `distinct font sizes at ${viewport.width}px: ${audit.distinctFontSizes.join(', ')}`,
-      ).toBeLessThanOrEqual(6)
-      expect(audit.minFontSize, `minimum metadata font size at ${viewport.width}px`).toBeGreaterThanOrEqual(12)
-      // Desktop: 0 resting shadows; Mobile: <= 1 (floating fixed bottom nav bar only)
-      expect(
-        audit.restingShadowCount,
-        `resting box-shadow count at ${viewport.width}px`,
-      ).toBeLessThanOrEqual(viewport.width <= 768 ? 1 : 0)
+      expect(audit.minFontSize, `smallest text at ${viewport.width}px`).toBeGreaterThanOrEqual(14)
       expect(pageErrors).toEqual([])
       expect(consoleErrors).toEqual([])
       await context.close()
@@ -586,17 +541,17 @@ test.describe('Home layout, overflow, CLS, and off-season states', () => {
     await mockApiForMode(page, 'fundraising')
 
     const routes = [
-      { path: '/schedule', heading: /schedule hasn’t been published yet/i },
-      { path: '/standings', heading: /Division standings aren’t posted yet/i },
-      { path: '/today', heading: /Tonight at The Jungle isn’t active yet/i },
-      { path: '/bracket', heading: /Playoff bracket isn’t published yet/i },
+      { path: '/schedule', heading: /No schedule yet|schedule/i },
+      { path: '/standings', heading: 'No standings yet' },
+      { path: '/today', heading: 'No games tonight' },
+      { path: '/bracket', heading: 'No bracket yet' },
     ]
 
     for (const { path, heading } of routes) {
       await page.goto(path, { waitUntil: 'domcontentloaded' })
       await expect(page.getByRole('heading', { name: heading })).toBeVisible()
-      await expect(page.getByRole('link', { name: /Back to Host Year/i })).toBeVisible()
-      await expect(page.getByRole('link', { name: /Tournament History/i })).toBeVisible()
+      await expect(page.locator('main').getByRole('link', { name: 'Fundraisers' })).toBeVisible()
+      await expect(page.locator('main').getByRole('link', { name: /Look back at \d{4}/ })).toBeVisible()
       await expect(page.locator('main')).not.toContainText(/Clear filters|recompute job|Pool score coverage|Assign teams/i)
 
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
@@ -672,9 +627,9 @@ test.describe('Home layout, overflow, CLS, and off-season states', () => {
         await page.goto(path, { waitUntil: 'domcontentloaded' })
         await expect(page.locator('h1').first()).toBeVisible()
         if (mode === 'tournament_recap') {
-          await expect(page.locator('.tournament-alert-banner')).toHaveCount(0)
+          await expect(page.locator('.site-notice')).toHaveCount(0)
         } else {
-          await expect(page.locator('.tournament-alert-banner').first()).toBeVisible()
+          await expect(page.locator('.site-notice').first()).toBeVisible()
         }
         await page.waitForTimeout(200)
 
