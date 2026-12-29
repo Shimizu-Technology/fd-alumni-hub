@@ -146,6 +146,18 @@ function openClass(path: string, answer: object | ApiError) {
   render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/classes/:classKey" element={<ClassProfilePage />} /></Routes></MemoryRouter>)
 }
 
+it('shows a class its story even when it has no games on file', async () => {
+  const upset = { id: '9', title: "Class of '65 scores upset in Father Duenas tournament", source: 'Guam Daily Post', url: 'https://example.com/65', excerpt: null, imageUrl: null, publishedAt: '2014-07-18T10:00:00+10:00', tournamentYear: 2014 }
+  const stories = vi.spyOn(api, 'publicArticles').mockResolvedValue({ tournament: null, articles: [upset] } as never)
+  openClass('/classes/65', new ApiError('Not found', 404, {}))
+  expect(await screen.findByText(upset.title)).toBeInTheDocument()
+  expect(screen.queryByText(/on file for/)).toBeNull()
+  cleanup()
+  stories.mockResolvedValue({ tournament: null, articles: [] } as never)
+  openClass('/classes/66', new ApiError('Not found', 404, {}))
+  expect(await screen.findByText(/No scores are on file for the Class of 1966 yet/)).toBeInTheDocument()
+})
+
 it.each([['MMX', '10', 'Class of 2010'], ['AD7', '87', 'Class of 1987'], ['430-5', '90/93/94/95', 'Class of 1990/93/94/95']])('opens a saved link to %s as its class', async (link, classKey, name) => {
   vi.spyOn(api, 'publicChampions').mockResolvedValue({ championRecords: [], titleCounts: [], entryTitleCounts: [] })
   openClass(`/classes/${link}`, { classProfile: { classKey } })

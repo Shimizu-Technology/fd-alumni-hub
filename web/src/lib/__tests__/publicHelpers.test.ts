@@ -84,6 +84,10 @@ describe('stories', () => {
     expect(namesClass(story('2016 FD Alumni Tournament opens', 2016), '16', 2016)).toBe(false)
     expect(namesClass(story('Finals recap', 2018, 'A 91-88 thriller on July 16.'), '91', 1991)).toBe(false)
     expect(namesClass(story('Finals recap', 2018, 'A 91-88 thriller on July 16.'), '16', 2016)).toBe(false)
+    expect(namesClass(story('2012 slips past ’79-’80', 2012, 'Class of 2012 slipped by class of ’79 and ‘80, 55-54 with 22 seconds left.'), '55', 1955)).toBe(false)
+    expect(namesClass(story('2012 slips past ’79-’80', 2012), '80', 1980)).toBe(true)
+    expect(namesClass(story('8-time champs taken down', 2022, 'Rematch of 2021 title game'), '21', 2021)).toBe(false)
+    expect(namesClass(story('Back in action', 2021, 'The pandemic closed its doors in 2020, and it returned.'), '20', 2020)).toBe(false)
   })
 })
 

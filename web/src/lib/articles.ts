@@ -36,11 +36,14 @@ const twoDigits = (value: string) => value.slice(-2).padStart(2, '0')
  */
 export function namesClass(article: Pick<Article, 'title' | 'excerpt' | 'tournamentYear' | 'publishedAt'>, key: string, year: number) {
   const text = `${article.title} ${article.excerpt || ''}`.replace(/[‘’`]/g, "'")
+    .replace(/(^|[^\d'/])\d{2} ?[-–] ?\d{2}(?![\d'/])/g, '$1') // a score: "’79 and ’80, 55-54" isn't the Class of 1955
   const season = article.tournamentYear || Number((article.publishedAt || '').slice(0, 4)) || null
   const said = (list: string) => (list.match(/\d+/g) || []).some((value) => (value.length === 4 ? Number(value) === year : twoDigits(value) === key))
   if ([...text.matchAll(/class(?:es)?[ -]of[ -]((?:'?\d+|[/&,\s]|and\b)+)/gi)].some((match) => said(match[1]))) return true
   if (new RegExp(`(^|[^\\d])'${key}(?!\\d)`).test(text)) return true
   if ([...text.matchAll(/'?\d{2,4}(?:\/'?\d{1,4})+/g)].some((match) => said(match[0]))) return true
   if (season === year) return false
-  return [...text.matchAll(/\d+/g)].some((match) => match[0] === String(year) && !/(?:january|february|march|april|may|june|july|august|september|october|november|december)\s+$/i.test(text.slice(0, match.index)))
+  return [...text.matchAll(/\d+/g)].some((match) => match[0] === String(year)
+    && !/(?:january|february|march|april|may|june|july|august|september|october|november|december|\bin|\bsince)\s+$/i.test(text.slice(0, match.index))
+    && !/^(?:…|\.\.\.|\s+(?:title game|tournament|season|fd alumni)\b)/i.test(text.slice(match.index + match[0].length)))
 }

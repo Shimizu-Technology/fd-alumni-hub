@@ -6,7 +6,7 @@ import { IconArrowRight } from '../../components/Icons'
 import { GameRow } from '../../components/public/Games'
 import { Band, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { PhotoWall } from '../../components/public/PhotoWall'
-import { StoryList } from '../../components/public/Stories'
+import { HeadlineNote, StoryList } from '../../components/public/Stories'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { namesClass, pressStories } from '../../lib/articles'
@@ -29,6 +29,8 @@ export function ClassProfilePage() {
   const data = raw?.key === classKey ? raw.payload : null
   // Every championship, not only the ones this class won, so a lost final shows up too.
   const { data: champions } = useAsync(() => api.publicChampions(), [])
+  // The class feed only has stories from years this class has games on file. The full list has the rest.
+  const { data: archive, loading: findingStories } = useAsync(() => api.publicArticles({ archive: true, limit: 200 }), [])
   // Teams also go by names: MMX is 2010 and AD7 is 1987. The server knows them; a plain year needs no wait.
   const resolved = canonicalClassKey(data?.classProfile?.classKey)
   const key = resolved || (/^(\d{4}|\d{2})([-/](\d{4}|\d{2}))*$/.test(classKey) ? classKeyFromRoute(classKey) : '')
@@ -67,11 +69,13 @@ export function ClassProfilePage() {
   const scored = (data?.games || []).filter(hasResult)
   const next = (data?.games || []).filter((game) => !hasResult(game) && Date.parse(game.startTime) > Date.now()).sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))
   const recent = [...scored].sort((a, b) => Date.parse(b.startTime) - Date.parse(a.startTime))
-  // The feed sends every story from a year the class played; keep the ones about them.
-  const stories = pressStories(data?.articles).filter((article) => legacies.some((legacy) => namesClass(article, legacy.key, legacy.year)))
+  // Keep the ones about them.
+  const everyStory = [...new Map([...(archive?.articles || []), ...(data?.articles || [])].map((article) => [article.url, article])).values()]
+    .sort((a, b) => (Date.parse(b.publishedAt || '') || Date.UTC(b.tournamentYear || 0, 6)) - (Date.parse(a.publishedAt || '') || Date.UTC(a.tournamentYear || 0, 6)))
+  const stories = pressStories(everyStory).filter((article) => legacies.some((legacy) => namesClass(article, legacy.key, legacy.year)))
   const hosting = siteMode.tournament && parts.includes(siteMode.hostCampaign?.hostClass?.key || '') ? `${tournamentPhase(siteMode.tournament) === 'after' ? 'Hosted' : 'Hosting'} in ${siteMode.tournament.year}` : null
   // Only say there's nothing once the page has loaded and there really is nothing.
-  const nothing = !loading && (!error || unknown) && !photos.length && !scored.length && !next.length && !data?.teams.length
+  const nothing = !loading && !findingStories && !stories.length && (!error || unknown) && !photos.length && !scored.length && !next.length && !data?.teams.length
 
   return (
     <>
@@ -110,10 +114,10 @@ export function ClassProfilePage() {
         </Band>
       )}
       {Boolean(data?.teams.some((team) => !isPlaceholderTeam(team))) && <Band tone="paint" title="Teams"><TeamYears teams={data!.teams} /></Band>}
-      {stories.length > 0 && <Band tone="wall" title="Stories"><StoryList articles={stories} step={5} showYear /></Band>}
+      {stories.length > 0 && <Band tone="wall" title="Stories"><HeadlineNote /><StoryList articles={stories} step={5} showYear /></Band>}
       {nothing && (
         <Band tone="paint" tight>
-          <p className="fd-lead">We don’t have photos or games for the {name} yet. The archive goes back to 1985 and is still being filled in.</p>
+          <p className="fd-lead">No scores are on file for the {name} yet. The archive goes back to 1985 and is still being filled in.</p>
         </Band>
       )}
     </>

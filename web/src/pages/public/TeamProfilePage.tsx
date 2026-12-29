@@ -2,7 +2,7 @@ import { Link, useParams } from 'react-router-dom'
 import { GameRow, RosterList } from '../../components/public/Games'
 import { Band, Empty, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { ChampionsBoard } from '../../components/public/ChampionsBoard'
-import { StoryList } from '../../components/public/Stories'
+import { HeadlineNote, StoryList } from '../../components/public/Stories'
 import { pressStories } from '../../lib/articles'
 import { api } from '../../lib/api'
 import { sortedClassCohorts } from '../../lib/classes'
@@ -76,7 +76,7 @@ export function TeamProfilePage() {
       {titleRecords.length > 0 && (
         <Band tone="night" title={cohorts.length > 1 ? 'Titles won by these classes' : 'Titles won by this class'}><ChampionsBoard records={titleRecords} /></Band>
       )}
-      {stories.length > 0 && <Band tone="wall" title="Stories"><StoryList articles={stories} step={5} /></Band>}
+      {stories.length > 0 && <Band tone="wall" title="Stories"><HeadlineNote /><StoryList articles={stories} step={5} /></Band>}
     </>
   )
 }

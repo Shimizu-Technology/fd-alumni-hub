@@ -15,6 +15,11 @@ function realExcerpt(value?: string | null) {
   return text && !/^historical fd alumni coverage/i.test(text) ? text : null
 }
 
+/** Imported headlines don't always match the paper's own words. */
+export function HeadlineNote() {
+  return <p className="news-note">Some headlines are reworded. Each one links to the original story.</p>
+}
+
 export function StoryList({ articles, step = 12, showYear = false, without }: {
   articles: Article[]
   step?: number

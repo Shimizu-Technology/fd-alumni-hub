@@ -82,7 +82,7 @@ export function TicketsPage() {
         actions={hasTournamentListings && allTickets && <Out className={onSale ? 'fd-btn' : 'fd-link'} href={allTickets}>{onSale ? 'All tickets on HåfaPass' : 'View on HåfaPass'}</Out>}
       />
       {loading && !data ? <Loading label="Loading tickets" />
-        : error && !data ? <Band tone="wall"><Trouble title="Tickets didn’t load" onRetry={reload} action={<Out href={hafapassUrl}>Open HåfaPass</Out>}>{showDoors ? 'The door info below still applies.' : 'HåfaPass has the latest listings.'}</Trouble></Band>
+        : error && !data ? <Band tone="wall"><Trouble title="Tickets didn’t load" onRetry={reload} action={<Out href={hafapassUrl}>Open HåfaPass</Out>}>{showDoors ? 'The door info below still applies.' : 'Check HåfaPass for tickets.'}</Trouble></Band>
         : (
           <>
             {readIsStale(page, data) && <StaleNote onRetry={reload}>Tickets couldn’t refresh. Check HåfaPass for the latest.</StaleNote>}
