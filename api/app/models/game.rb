@@ -130,7 +130,7 @@ class Game < ApplicationRecord
   def division_label_mismatch?
     return standings_division_ids.exclude?(division_id) if division_id.present?
 
-    label = division.to_s.strip
+    label = division.to_s.squish
     label.present? && [ home_team, away_team ].compact.none? { |team| team.resolved_division.to_s.casecmp?(label) }
   end
 

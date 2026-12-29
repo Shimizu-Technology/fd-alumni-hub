@@ -82,7 +82,7 @@ All host-class finances live in **Host Year → Finance** (`/admin/campaign/fina
 3. At the final buzzer, tap **Finalize Game** and confirm:
    - Finalizing a **pool** game automatically recalculates division standings. A pool game between divisions counts for both teams, each in its own division's table.
    - Standings are for information only. They don't set seeding or the bracket: the tournament board decides the bracket, and staff enter it.
-   - Finalizing a game that staff linked to a **next game** moves its winner into that game on `/bracket`, as long as the next game hasn't started and its slot is open. Otherwise the next game is flagged for review. A game with no link, such as a championship, moves nobody.
+   - When a finished game is linked to a next game, its winner normally moves into that game while it is still scheduled. If the Hub can't place the winner safely, it leaves the matchup alone and usually flags it for review. A game with no link moves nobody. Check `/bracket` after each linked game.
    - Once a game is marked Final, scorekeepers cannot edit it — ask **Staff** or an **Admin** to make any official correction in `/admin/games`.
 
 ### Storm, Power-Outage & Delay Playbook
