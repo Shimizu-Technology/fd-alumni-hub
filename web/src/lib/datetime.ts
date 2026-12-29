@@ -101,6 +101,13 @@ export function toLocalDateTimeInputValue(value?: string | null) {
   return formatter.format(date).replace(' ', 'T')
 }
 
+/** The day picked in "/today?date=2027-06-26", unless that day is today in Guam. */
+export function otherNight(search: string) {
+  const date = new URLSearchParams(search).get('date') || ''
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) return null
+  return date === toLocalDateTimeInputValue(new Date().toISOString()).slice(0, 10) ? null : date
+}
+
 export function guamLocalDateTimeInputToIso(value: string) {
   if (!value) return ''
   const [datePart, timePart] = value.split('T')

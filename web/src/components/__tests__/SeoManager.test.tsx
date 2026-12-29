@@ -40,6 +40,12 @@ describe('SeoManager', () => {
     expect(seoForPath('/history/2024').title).toBe('2024 tournament | FD Alumni Basketball')
   })
 
+  it('names another night by its date, not as tonight', () => {
+    expect(seoForPath('/today', '?date=2024-06-29').title).toBe('Saturday, June 29, 2024 | FD Alumni Basketball')
+    expect(seoForPath('/today', '?date=nonsense').title).toBe('Tonight in The Jungle | FD Alumni Basketball')
+    expect(seoForPath('/today').title).toBe('Tonight in The Jungle | FD Alumni Basketball')
+  })
+
   it('marks admin and unknown routes noindex', () => {
     expect(seoForPath('/admin').robots).toBe('noindex,nofollow')
     expect(seoForPath('/admin/campaign/finance').robots).toBe('noindex,nofollow')

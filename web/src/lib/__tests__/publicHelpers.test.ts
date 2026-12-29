@@ -3,7 +3,7 @@ import { isRealArticleImage, namesClass, pressStories } from '../articles'
 import { publicNote, tidyFeat } from '../classLegacy'
 import { eventTitle, fundraiserDateStamp, golfLabel, plannedFor, venueName } from '../fundraisers'
 import { longTournamentWindow } from '../games'
-import { publicStatusNote } from '../gameView'
+import { plainStats, publicStatusNote } from '../gameView'
 import { isFlyer, isHomeTagged, isRealPhoto, pagePhoto, photoNotes } from '../photos'
 import type { Article, MediaAsset } from '../types'
 
@@ -118,7 +118,13 @@ describe('organizer shorthand', () => {
 
   it('writes player notes as sentences', () => {
     expect(tidyFeat('Luis Cruz (11 pts), Patrick Lujan (two 3PM); first class to win all 3 divisions & in 4 decades'))
-      .toBe('Luis Cruz (11 pts), Patrick Lujan (two threes). First class to win all 3 divisions and in 4 decades')
+      .toBe('Luis Cruz (11 points), Patrick Lujan (two threes). First class to win all three divisions, with titles in four decades')
+  })
+
+  it('spells out box-score shorthand', () => {
+    expect(plainStats('John Baza (23 pts, 4/7 3PT), Michael Sakazaki (11 pts, 8 reb, 5 ast, 4 stl)'))
+      .toBe('John Baza (23 points, 4 of 7 threes), Michael Sakazaki (11 points, 8 rebounds, 5 assists, 4 steals)')
+    expect(plainStats('35 pts, 16 reb, 11-11 inside the arc')).toBe('35 points, 16 rebounds, 11 of 11 inside the arc')
   })
 
   it('says a place is not set, never "(TBA)"', () => {

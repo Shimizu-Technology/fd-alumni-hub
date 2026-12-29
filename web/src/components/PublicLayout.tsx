@@ -1,8 +1,9 @@
 import { CenterCourt } from './public/Court'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { IconClose, IconMenu } from './Icons'
 import type { SiteLink, SiteMode, SiteSection } from '../lib/siteMode'
+import { otherNight } from '../lib/datetime'
 import { externalHref } from '../lib/urls'
 import type { TournamentAlert } from '../lib/types'
 import { usePageScroll } from '../lib/usePageScroll'
@@ -185,7 +186,7 @@ function PublicShell() {
           <span>FD Alumni Basketball</span>
         </NavLink>
         <nav className="site-nav" aria-label="Primary navigation">
-          {desktopNavItems.map((item) => <NavLink key={item.to} to={item.to} end={endsHere(item.to)}>{item.label}</NavLink>)}
+          {desktopNavItems.map((item) => <SiteNavLink key={item.to} to={item.to} end={endsHere(item.to)}>{item.label}</SiteNavLink>)}
         </nav>
         <button
           type="button"
@@ -200,7 +201,7 @@ function PublicShell() {
       </header>
       {quickLinks.length > 0 && (
         <nav className="site-tabs" aria-label="Tournament quick links">
-          {quickLinks.map((item) => <NavLink key={item.to} to={item.to} end={endsHere(item.to)}>{item.label}</NavLink>)}
+          {quickLinks.map((item) => <SiteNavLink key={item.to} to={item.to} end={endsHere(item.to)}>{item.label}</SiteNavLink>)}
         </nav>
       )}
 
@@ -264,10 +265,17 @@ function PublicShell() {
   )
 }
 
+/** "Tonight" isn't the current page while another night is open; tapping it goes back to tonight. */
+function SiteNavLink({ to, end, onClick, children }: { to: string; end: boolean; onClick?: () => void; children: ReactNode }) {
+  const { pathname, search } = useLocation()
+  if (to === '/today' && pathname === '/today' && otherNight(search)) return <Link to={to} onClick={onClick}>{children}</Link>
+  return <NavLink to={to} end={end} onClick={onClick}>{children}</NavLink>
+}
+
 /** A page in the menu or footer. The class finder is a section, so it is never "the current page". */
 function PageLink({ item, end, onClick }: { item: PublicNavItem; end: boolean; onClick?: () => void }) {
   const { pathname } = useLocation()
-  if (item.to !== classFinderPath) return <NavLink to={item.to} end={end} onClick={onClick}>{item.label}</NavLink>
+  if (item.to !== classFinderPath) return <SiteNavLink to={item.to} end={end} onClick={onClick}>{item.label}</SiteNavLink>
   // Home and History both have the finder, and the browser scrolls to it by itself there.
   if (pathname === '/' || pathname === '/history') return <a href="#find-your-class" onClick={onClick}>{item.label}</a>
   return <Link to={item.to} onClick={onClick}>{item.label}</Link>

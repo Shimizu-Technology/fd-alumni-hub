@@ -14,7 +14,7 @@ import { api } from '../../lib/api'
 import { pressStories } from '../../lib/articles'
 import { publicNote, recordTag, tidyFeat } from '../../lib/classLegacy'
 import { formatTournamentWindow } from '../../lib/games'
-import { gameView, hasResult } from '../../lib/gameView'
+import { gameView, hasResult, withoutFilledSlots } from '../../lib/gameView'
 import { publicSourceLabel } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
 import { isRealPhoto, photoCredit, photoNote } from '../../lib/photos'
@@ -82,7 +82,7 @@ export function HistoryDetailPage() {
   const champions = archive?.champions || staticChampionsForYear(numericYear)
   const main = champions.find((record) => record.primary && record.status === 'completed') || champions.find((record) => record.status === 'completed') || champions[0]
   const tournament = archive?.tournament || null
-  const games = archive?.games || []
+  const games = withoutFilledSlots(archive?.games || [])
   const scored = games.filter(hasResult)
   const unscored = games.filter((game) => !hasResult(game))
   const showAll = allGamesYear === numericYear

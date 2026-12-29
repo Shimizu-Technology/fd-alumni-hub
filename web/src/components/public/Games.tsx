@@ -1,7 +1,7 @@
 import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { formatGuamDate, formatGuamTime, guamDayLabel } from '../../lib/datetime'
-import { gameStage, gameView, isPlaceholderTeam, publicStatusNote, teamName } from '../../lib/gameView'
+import { gameStage, gameView, isPlaceholderTeam, plainStats, publicStatusNote, teamName } from '../../lib/gameView'
 import { safeHttpsHref } from '../../lib/urls'
 import type { Game, RosterEntry } from '../../lib/types'
 import { gameResultLabel } from '../../lib/games'
@@ -110,7 +110,7 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
       {(decided || leaders.length > 0 || note || tickets || stream || boxScore) && (
         <div className="game-extra">
           {decided && <span>{decided}</span>}
-          {leaders.length > 0 && <span><strong>In this game:</strong> {leaders.join(', ')}</span>}
+          {leaders.length > 0 && <span><strong>In this game:</strong> {plainStats(leaders.join(', '))}</span>}
           {note && <span>{note}</span>}
           <GameBoxScoreButton game={game} />
           {stream && <Out href={stream}>{over ? 'Watch the replay' : 'Watch'}</Out>}

@@ -30,7 +30,7 @@ const game: Game = {
   id: '55', tournamentId: '26', homeTeamId: '1', awayTeamId: '2',
   startTime: '2026-07-30T00:00:00+10:00', dateOnly: true, venue: null, status: 'final',
   homeScore: 61, awayScore: 49, streamUrl: null, ticketUrl: null, notes: null, division: 'Maroon', bracketCode: null,
-  topPerformers: ['Noah Tenorio 19 pts'],
+  topPerformers: ['Noah Tenorio 19 points'],
 }
 const champions = staticChampionsForYear(2026).map((record) => ({
   ...record,
@@ -85,7 +85,7 @@ it('shows hosts, theme, scorers, stories and video in the year archive', async (
   openArchive('/history/2026')
 
   expect(await screen.findByText(/The 43rd alumni tournament.*Hosted by the Class of 2016, “Summer of Sixteen”\./)).toBeInTheDocument()
-  expect(screen.getByText('Noah Tenorio 19 pts')).toBeInTheDocument()
+  expect(screen.getByText('Noah Tenorio 19 points')).toBeInTheDocument()
   expect(screen.getByText('Maroon finals recap')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Watch highlights' })).toHaveAttribute('href', '#archive-video-33')
   expect(screen.getByRole('button', { name: /play gold championship broadcast/i })).toBeInTheDocument()

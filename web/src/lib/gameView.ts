@@ -1,4 +1,4 @@
-import { formatGuamTime } from './datetime'
+import { formatGuamTime, guamDayLabel } from './datetime'
 import type { Game, TeamSummary } from './types'
 
 const DIVISION_BY_LETTER: Record<string, string> = { M: 'Maroon', G: 'Gold', P: 'Platinum' }
@@ -70,6 +70,31 @@ export function publicStatusNote(note?: string | null) {
   const kept = (note || '').split(/;\s*/).filter((part) => part.trim() && !/exact score|full video|\bpending\b|\bsource\s*=/i.test(part))
   const text = kept.join('; ').replace(/\bOT\b/g, 'overtime').trim()
   return text ? text[0].toUpperCase() + text.slice(1) : null
+}
+
+/** Box-score shorthand in words: "14 pts, 12 reb" is "14 points, 12 rebounds". */
+export function plainStats(text: string) {
+  return text
+    .replace(/\bpts\b/g, 'points').replace(/\breb\b/g, 'rebounds').replace(/\bast\b/g, 'assists').replace(/\bstl\b/g, 'steals')
+    .replace(/\b(\d+)\/(\d+) 3PT\b/g, '$1 of $2 threes').replace(/\b3PM\b/g, 'threes').replace(/\b2nd-half 3s\b/g, 'second-half threes')
+    .replace(/\b(\d+)-(\d+) inside the arc\b/g, '$1 of $2 inside the arc')
+}
+
+/**
+ * The 2025 import holds its Maroon final twice: once as the empty "winner of
+ * game 14 against winner of game 15" slot, and once with the teams and score.
+ * An empty slot goes when the same division's final from that day has a result.
+ */
+export function withoutFilledSlots(games: Game[]) {
+  const finals = games.filter((game) => game.bracketRound === 'final' && !isOpenSlot(game) && hasResult(game))
+  return games.filter((game) => {
+    const same = (other: Game) => other.division === game.division && guamDayLabel(other.startTime) === guamDayLabel(game.startTime)
+    return !(isOpenSlot(game) && finals.some(same) && games.filter((other) => isOpenSlot(other) && same(other)).length === 1)
+  })
+}
+
+function isOpenSlot(game: Game) {
+  return game.phase === 'playoff' && !hasResult(game) && isPlaceholderTeam(game.homeTeam) && isPlaceholderTeam(game.awayTeam)
 }
 
 export function hasResult(game: Game) {

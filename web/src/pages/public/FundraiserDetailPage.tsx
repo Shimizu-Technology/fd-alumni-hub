@@ -114,7 +114,7 @@ function EventWhen({ event }: { event: PublicCampaignEvent }) {
   if (planLapsed(event)) return <>No new date yet<small>Was planned for {plannedFor(event.dateLabel)}</small></>
   const stamp = fundraiserDateStamp(event)
   const when = plannedFor(event.dateLabel)
-  return <>{when}{stamp.detail && <small>{stamp.detail}</small>}</>
+  return <>{when}{stamp.detail && <small>{/\bTB[AD]\b/i.test(stamp.detail) ? 'Date to be announced' : stamp.detail}</small>}</>
 }
 
 export function ticketAction(event: PublicCampaignEvent) {

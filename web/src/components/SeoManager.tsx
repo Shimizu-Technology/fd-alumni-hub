@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
+import { formatGuamDate, otherNight } from '../lib/datetime'
 import { classDisplayLabel, classKeyFromRoute } from '../lib/history'
 import { SITE_URL } from '../lib/site'
 
@@ -84,7 +85,16 @@ function classTitle(pathname: string) {
   return key ? classDisplayLabel(key) : 'Class'
 }
 
-export function seoForPath(pathname: string): SeoRoute {
+export function seoForPath(pathname: string, search = ''): SeoRoute {
+  // Another night's page carries its own date, never "tonight".
+  const night = pathname === '/today' ? otherNight(search) : null
+  if (night) {
+    return {
+      title: `${formatGuamDate(night, { weekday: 'long', month: 'long' })} | ${SITE_NAME}`,
+      description: 'FD Alumni Basketball games, food and updates for this date in The Jungle.',
+    }
+  }
+
   if (pathname.startsWith('/admin')) {
     return {
       title: `Admin | ${SITE_NAME}`,
@@ -157,7 +167,7 @@ export function SeoManager() {
   const location = useLocation()
 
   useEffect(() => {
-    const route = seoForPath(location.pathname)
+    const route = seoForPath(location.pathname, location.search)
     const canonicalUrl = `${SITE_URL}${location.pathname === '/' ? '/' : location.pathname}`
     const robots = route.robots || 'index,follow'
 
@@ -178,7 +188,7 @@ export function SeoManager() {
     upsertMeta('meta[name="twitter:image"]', { name: 'twitter:image', content: DEFAULT_IMAGE })
 
     upsertLink('link[rel="canonical"]', { rel: 'canonical', href: canonicalUrl })
-  }, [location.pathname])
+  }, [location.pathname, location.search])
 
   return null
 }
