@@ -1,17 +1,15 @@
-import { GameBoxScoreButton } from '../../components/GameBoxScoreDrawer'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useMemo, useState } from 'react'
-import { api } from '../../lib/api'
-import { representedClassesLabel } from '../../lib/classes'
-import { formatGuamDateTime, formatGuamTime, guamDayLabel, isPastGuamGame } from '../../lib/datetime'
-import { useAsync } from '../../lib/hooks'
-import { DEFAULT_GAME_VENUE, gameResultLabel } from '../../lib/games'
-import { externalHref, numericSearchParam } from '../../lib/urls'
-import type { Game, TeamSummary } from '../../lib/types'
-import { EmptyState, LoadingState, PageHeader, Panel, SectionUnavailable, StatusBadge } from '../../components/ui'
-import { OffSeasonEmptyState } from '../../components/OffSeasonEmptyState'
-import { IconArrowRight, IconExternal } from '../../components/Icons'
+import { GameDays, groupByDay } from '../../components/public/Games'
+import { Band, DayPicker, Empty, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
+import { NotYet } from '../../components/public/NotYet'
+import { SelectField } from '../../components/public/SelectField'
 import { useSiteMode } from '../../contexts/SiteModeContext'
+import { api } from '../../lib/api'
+import { guamDayLabel } from '../../lib/datetime'
+import { teamName } from '../../lib/gameView'
+import { useAsync } from '../../lib/hooks'
+import { numericSearchParam } from '../../lib/urls'
 
 export function SchedulePage() {
   const { siteMode, siteModeResolved } = useSiteMode()
@@ -20,164 +18,83 @@ export function SchedulePage() {
   const [phase, setPhase] = useState('')
   const [teamId, setTeamId] = useState(() => new URLSearchParams(window.location.search).get('teamId') || '')
   const queryKey = JSON.stringify({ year, division, phase, teamId })
-  const { data: rawData, loading, error, reload } = useAsync(async () => ({
-    queryKey,
-    payload: await api.publicSchedule({ year, division, phase, teamId }),
-  }), [queryKey])
-
-  const data = rawData?.queryKey === queryKey ? rawData.payload : null
-  const filterOptions = rawData?.payload || null
-  const grouped = useMemo(() => groupGamesByDay(data?.games || []), [data?.games])
-  const isOffSeason = !(error && !data) && (
-    (!year && siteModeResolved && siteMode.mode === 'fundraising' && !siteMode.schedulePublished && (data?.games.length ?? 0) === 0)
-    || Boolean(data && !data.tournament && data.games.length === 0)
+  const { data: raw, loading, error, reload } = useAsync(async () => ({ queryKey, payload: await api.publicSchedule({ year, division, phase, teamId }) }), [queryKey])
+  const data = raw?.queryKey === queryKey ? raw.payload : null
+  const options = raw?.payload || null
+  const games = data?.games || []
+  const days = groupByDay(games)
+  const todayLabel = guamDayLabel(new Date().toISOString())
+  // On a phone the filters fold away so the games come first. A shared team link opens them.
+  const [filtering, setFiltering] = useState(() => Boolean(teamId))
+  const [picked, setPicked] = useState<string | null>(null)
+  const offSeason = !(error && !data) && (
+    (!year && siteModeResolved && siteMode.mode === 'fundraising' && !siteMode.schedulePublished && games.length === 0)
+    || Boolean(data && !data.tournament && games.length === 0)
   )
+  const filtered = Boolean(teamId || division || phase)
+  const canFilter = Boolean(options && (options.teams.length > 0 || options.divisions.length > 0))
+  // One day at a time, starting tonight or on the next game day. A filter shows every day it matches.
+  const next = games.find((game) => Date.parse(game.startTime) >= Date.now())
+  const opening = days.some(([day]) => day === todayLabel) ? todayLabel : next ? guamDayLabel(next.startTime) : days[days.length - 1]?.[0]
+  const day = filtered || days.length < 2 ? everyDay : days.some(([option]) => option === picked) || picked === everyDay ? picked! : opening
+  const clear = () => { setTeamId(''); setDivision(''); setPhase('') }
 
   return (
-    <div className="page-stack schedule-page">
-      <PageHeader
-        eyebrow={filterOptions?.tournament ? `${filterOptions.tournament.year} tournament` : 'Schedule'}
-        title="Tournament schedule"
-        description="Game times are shown for Guam. Ticket and stream buttons route to partner platforms when links are available."
-        actions={
-          isOffSeason ? (
-            <Link className="btn secondary" to="/info">Rules and ticket info</Link>
+    <>
+      <PageTop
+        title={options?.tournament ? `${options.tournament.year} schedule` : 'Schedule'}
+        lead={offSeason ? undefined : 'All times are Guam time.'}
+        actions={offSeason || !options ? undefined : (
+          siteMode.sections.bracket && <More to={year ? `/bracket?year=${year}` : '/bracket'}>Playoff bracket</More>
+        )}
+      />
+      {offSeason ? (
+        <NotYet title="No games yet" photo="schedule">Every game, with its time and matchup, goes up here when the schedule is published.</NotYet>
+      ) : (
+        <Band tone="wall" className="page-body">
+          {error && data && <StaleNote onRetry={reload}>The schedule couldn’t refresh. These are the last games we loaded.</StaleNote>}
+          {canFilter && (
+            <button type="button" className="fd-btn fd-btn--line filters-toggle" aria-expanded={filtering} aria-controls="schedule-filters" onClick={() => setFiltering((shown) => !shown)}>{filtering ? 'Hide filters' : 'Filter by team or round'}</button>
+          )}
+          {options && canFilter && (
+            <div id="schedule-filters" className={filtering ? 'fd-fields' : 'fd-fields fd-fields--folded'}>
+              <SelectField label="Team" value={teamId} onChange={setTeamId} all="All teams" options={options.teams.map((team) => ({ value: team.id, label: teamName(team) }))} />
+              <SelectField label="Division" value={division} onChange={setDivision} all="All divisions" options={options.divisions.map((name) => ({ value: name, label: name }))} />
+              {options.phases.length > 1 && <SelectField label="Round" value={phase} onChange={setPhase} all="All rounds" options={options.phases.map((name) => ({ value: name, label: phaseLabel(name) }))} />}
+              {filtered && <button type="button" className="fd-link" onClick={clear}>Clear</button>}
+            </div>
+          )}
+          {error && !data ? (
+            <Trouble title="The schedule didn’t load" onRetry={reload} action={<More to="/history">Past tournaments</More>} />
+          ) : loading && !data ? (
+            <Loading label="Loading the schedule" />
+          ) : days.length === 0 ? (
+            <Empty title={filtered ? 'No games match' : 'No games yet'} action={filtered ? <button type="button" className="fd-btn" onClick={clear}>Show every game</button> : undefined}>
+              {filtered ? 'Try another team, division or round.' : 'Games show up here as organizers add them.'}
+            </Empty>
           ) : (
             <>
-              <Link className="btn secondary" to="/bracket">Playoff bracket <IconArrowRight /></Link>
-              <Link className="btn secondary" to="/info">Rules and ticket info</Link>
+              {days.length > 1 && !filtered && (
+                <DayPicker label="Day" value={day} onChange={setPicked}
+                  options={[{ value: everyDay, label: 'Every day' }, ...days.map(([option]) => ({ value: option, label: option === todayLabel ? 'Today' : shortDay(option), name: option }))]} />
+              )}
+              <GameDays games={day === everyDay ? games : games.filter((game) => guamDayLabel(game.startTime) === day)} aside={(shown) => (shown === todayLabel && siteMode.sections.tonight ? <Link className="fd-link" to="/today">Tonight’s guide</Link> : null)} />
             </>
-          )
-        }
-      />
-
-      {!isOffSeason && (
-        <Panel className="watch-hero today-schedule-callout compact-callout">
-          <div>
-            <h2>Today at The Jungle</h2>
-            <p>Game-day notes, roster details, live links, and fan predictions.</p>
-          </div>
-          <Link className="btn primary" to="/today">Open Today <IconArrowRight /></Link>
-        </Panel>
-      )}
-
-      {!isOffSeason && filterOptions && (
-        <Panel className="toolbar-panel schedule-filter-panel">
-          <label><span>Team entry</span><select value={teamId} onChange={(event) => setTeamId(event.target.value)}><option value="">All team entries</option>{filterOptions.teams.map((team) => <option key={team.id} value={team.id}>{team.displayName}</option>)}</select></label>
-          <label><span>Division</span><select value={division} onChange={(event) => setDivision(event.target.value)}><option value="">All divisions</option>{filterOptions.divisions.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>
-          <label><span>Phase</span><select value={phase} onChange={(event) => setPhase(event.target.value)}><option value="">All phases</option>{filterOptions.phases.map((item) => <option key={item} value={item}>{labelPhase(item)}</option>)}</select></label>
-          {(teamId || division || phase) && <button className="btn secondary" type="button" onClick={() => { setTeamId(''); setDivision(''); setPhase('') }}>Clear filters</button>}
-        </Panel>
-      )}
-
-      {error && !data ? (
-        <SectionUnavailable
-          title="Schedule is temporarily unavailable"
-          description="Could not reach the tournament schedule API. Try again or browse tournament history and rules."
-          onRetry={reload}
-          action={<Link className="btn secondary" to="/history">Browse history</Link>}
-        />
-      ) : isOffSeason ? (
-        <OffSeasonEmptyState
-          title="The tournament schedule hasn’t been published yet"
-          description="Game dates, tip-off times, and division matchups will appear here as soon as organizers publish the season schedule."
-        />
-      ) : loading && !data ? (
-        <LoadingState label="Loading tournament schedule" />
-      ) : (
-        <>
-          {error && (
-            <Panel className="notice-panel">
-              <span>Could not refresh schedule — showing last loaded games.</span>{' '}
-              <button type="button" className="btn secondary small" onClick={() => void reload()}>Retry</button>
-            </Panel>
           )}
-
-          {grouped.length > 1 && (
-            <nav className="schedule-day-jump" aria-label="Schedule day shortcuts">
-              {grouped.map(([day, games]) => <a key={day} href={`#${dayAnchorId(day)}`}><strong>{shortDayLabel(day)}</strong><span>{games.length}</span></a>)}
-            </nav>
-          )}
-
-          {grouped.length === 0 ? (
-            <EmptyState title="No games match this view" description="Try another team, division, or phase to see scheduled games." />
-          ) : (
-            grouped.map(([day, games]) => (
-              <section className="day-section" key={day} id={dayAnchorId(day)}>
-                <h2>{day}</h2>
-                <div className="game-card-grid">
-                  {games.map((game) => <GameCard key={game.id} game={game} />)}
-                </div>
-              </section>
-            ))
-          )}
-        </>
+        </Band>
       )}
-    </div>
+    </>
   )
 }
 
-function GameCard({ game }: { game: Game }) {
-  const scoreReady = game.homeScore !== null && game.awayScore !== null
-  const resultPending = game.status === 'scheduled' && isPastGuamGame(game.startTime)
+const everyDay = 'every'
 
-  return (
-    <article className="game-card">
-      <div className="game-card-top">
-        <span className="game-time-mobile">{formatGuamTime(game.startTime)}</span><span className="game-time-full">{formatGuamDateTime(game.startTime)}</span>
-        <StatusBadge status={resultPending ? 'result-pending' : game.status} />
-      </div>
-      <div className="matchup">
-        <TeamLine team={game.awayTeam} fallback="Away team" score={game.awayScore} showScore={scoreReady} />
-        <TeamLine team={game.homeTeam} fallback="Home team" score={game.homeScore} showScore={scoreReady} />
-      </div>
-      {game.status === 'final' && game.officialWinnerTeamId && <p>{gameResultLabel(game)}</p>}
-      {game.status === 'final' && game.resultOutcome === 'overtime' && <p>Overtime</p>}
-      {game.statusNote && <p className="game-status-note">{game.statusNote}</p>}
-      <div className="game-meta">
-        <span>{game.venue || DEFAULT_GAME_VENUE}</span>
-        {(game.division || game.homeTeam?.division) && <span>{game.division || game.homeTeam?.division}</span>}
-        {game.bracketCode && <span>{game.bracketCode}</span>}
-      </div>
-      <div className="game-actions">
-        <GameBoxScoreButton game={game} />
-        {game.ticketUrl ? <a className="btn secondary small" href={externalHref(game.ticketUrl) || undefined} target="_blank" rel="noreferrer">Tickets <IconExternal /></a> : <span className="link-muted">Ticket link pending</span>}
-        {game.streamUrl ? <a className="btn secondary small" href={externalHref(game.streamUrl) || undefined} target="_blank" rel="noreferrer">Stream <IconExternal /></a> : <span className="link-muted">Stream link pending</span>}
-      </div>
-    </article>
-  )
+/** "Friday, June 25, 2027" on a small button: "Fri, Jun 25". */
+function shortDay(day: string) {
+  const [weekday, monthDay] = day.split(', ')
+  return monthDay ? `${weekday.slice(0, 3)}, ${monthDay.replace(/^(\w{3})\w*/, '$1')}` : day
 }
 
-function TeamLine({ team, fallback, score, showScore }: { team?: TeamSummary | null; fallback: string; score: number | null; showScore: boolean }) {
-  return (
-    <div className="team-line">
-      <div className="team-line-main">
-        {team ? <Link to={`/teams/${team.id}`}>{team.displayName}</Link> : <strong>{fallback}</strong>}
-        {team && <small>{representedClassesLabel(team)}</small>}
-      </div>
-      <span>{showScore ? score : '—'}</span>
-    </div>
-  )
-}
-
-function groupGamesByDay(games: Game[]) {
-  const groups = new Map<string, Game[]>()
-  games.forEach((game) => {
-    const key = guamDayLabel(game.startTime)
-    groups.set(key, [...(groups.get(key) || []), game])
-  })
-  return Array.from(groups.entries())
-}
-
-function dayAnchorId(day: string) {
-  return `schedule-${day.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
-}
-
-function shortDayLabel(day: string) {
-  return day.replace(/^[^,]+,\s*/, '')
-}
-
-function labelPhase(phase: string) {
-  if (phase === 'fatherson') return 'Father-Son'
-  return phase.charAt(0).toUpperCase() + phase.slice(1)
+function phaseLabel(phase: string) {
+  return { pool: 'Pool play', playoff: 'Playoffs', fatherson: 'Father & Son', exhibition: 'Exhibition' }[phase] || phase.charAt(0).toUpperCase() + phase.slice(1)
 }

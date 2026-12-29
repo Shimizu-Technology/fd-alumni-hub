@@ -14,6 +14,14 @@ afterEach(() => {
 })
 
 describe('PublicLayout', () => {
+  it('opens a page whose link has a broken section name', () => {
+    vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockReturnValue({
+      status: 'available', isUnavailable: false, isChecking: false, retry: vi.fn(async () => {}), reportUnavailable: vi.fn(), reportAvailable: vi.fn(),
+    })
+    render(<MemoryRouter initialEntries={['/#50%']}><Routes><Route element={<PublicLayout />}><Route index element={<div>Home Body</div>} /></Route></Routes></MemoryRouter>)
+    expect(screen.getByText('Home Body')).toBeInTheDocument()
+  })
+
   it('renders offline status banner with Retry button when API is unavailable', () => {
     const retry = vi.fn(async () => {})
     vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockReturnValue({
@@ -35,12 +43,12 @@ describe('PublicLayout', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByText(/Live tournament services are currently paused or unreachable/i)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Retry connection/i }))
+    expect(screen.getByText(/Live scores and schedules aren’t loading right now/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(retry).toHaveBeenCalledTimes(1)
   })
 
-  it('opens and closes the mobile site menu drawer via More button and Escape', () => {
+  it('opens and closes the site menu with the Menu button and Escape', () => {
     vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockReturnValue({
       status: 'available',
       isUnavailable: false,
@@ -60,7 +68,7 @@ describe('PublicLayout', () => {
       </MemoryRouter>,
     )
 
-    const moreBtn = screen.getByRole('button', { name: /Open more menu/i })
+    const moreBtn = screen.getByRole('button', { name: 'Menu' })
     fireEvent.click(moreBtn)
     expect(screen.getByRole('dialog', { name: /Site menu/i })).toBeInTheDocument()
 
@@ -68,7 +76,7 @@ describe('PublicLayout', () => {
     expect(screen.queryByRole('dialog', { name: /Site menu/i })).not.toBeInTheDocument()
   })
 
-  it('renders both full and compact mobile header wordmarks while preserving the accessible brand name', () => {
+  it('links the crest and name home', () => {
     vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockReturnValue({
       status: 'available',
       isUnavailable: false,
@@ -78,7 +86,7 @@ describe('PublicLayout', () => {
       reportAvailable: vi.fn(),
     })
 
-    const { container } = render(
+    render(
       <MemoryRouter initialEntries={['/']}>
         <Routes>
           <Route element={<PublicLayout />}>
@@ -88,10 +96,8 @@ describe('PublicLayout', () => {
       </MemoryRouter>,
     )
 
-    const brandLink = screen.getByRole('link', { name: 'FD Alumni Basketball Hub' })
+    const brandLink = screen.getByRole('link', { name: 'FD Alumni Basketball' })
     expect(brandLink).toHaveAttribute('href', '/')
-    expect(container.querySelector('.brand-wordmark-full')).toHaveTextContent('FD Alumni Basketball Hub')
-    expect(container.querySelector('.brand-wordmark-short')).toHaveTextContent('FD Alumni Hub')
   })
 })
 
@@ -152,9 +158,11 @@ describe('seasonal navigation', () => {
     }
     const primary = within(screen.getByRole('navigation', { name: 'Primary navigation' }))
     expect(primary.getAllByRole('link').map((entry) => entry.textContent)).toEqual(desktop)
-    const mobile = within(screen.getByRole('navigation', { name: 'Mobile quick navigation' }))
-    expect(mobile.getAllByRole('link').map((entry) => entry.textContent)).toEqual(bottom)
-    expect(mobile.getByRole('button', { name: 'Open more menu' })).toBeInTheDocument()
+    const quick = screen.queryByRole('navigation', { name: 'Tournament quick links' })
+    // Off season the menu is enough, so the extra row only shows once there are games.
+    if (mode === 'fundraising') expect(quick).toBeNull()
+    else expect(within(quick!).getAllByRole('link').map((entry) => entry.textContent)).toEqual(bottom)
+    expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Organizer sign in' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /GuamTime/i })).not.toBeInTheDocument()
@@ -175,18 +183,42 @@ describe('seasonal navigation', () => {
       </MemoryRouter>,
     )
     await act(async () => {})
-    const footerNav = within(screen.getByRole('navigation', { name: 'More tournament pages' }))
+    const footerNav = within(screen.getByRole('navigation', { name: 'All pages' }))
     expect(footerNav.getByRole('link', { name: 'News' })).toBeInTheDocument()
     expect(footerNav.queryByRole('link', { name: 'Schedule' })).not.toBeInTheDocument()
     expect(footerNav.queryByRole('link', { name: 'Bracket' })).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /Open more menu/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
     const drawer = within(screen.getByRole('dialog', { name: /Site menu/i }))
     expect(drawer.getByRole('link', { name: 'History' })).toBeInTheDocument()
     expect(drawer.getByRole('link', { name: 'Sponsors' })).toBeInTheDocument()
     expect(drawer.queryByRole('link', { name: 'Schedule' })).not.toBeInTheDocument()
     expect(drawer.queryByRole('link', { name: 'Standings' })).not.toBeInTheDocument()
     expect(drawer.queryByRole('link', { name: 'Fundraisers' })).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['fundraising', 'Primary navigation', ['Home', 'Fundraisers', 'History']],
+    ['tournament_live', 'Tournament quick links', ['Tonight', 'Schedule', 'Tickets', 'Standings']],
+  ] as const)('puts what people came for first during %s', async (mode, name, expected) => {
+    vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockReturnValue({
+      status: 'available', isUnavailable: false, isChecking: false,
+      retry: vi.fn(async () => {}), reportUnavailable: vi.fn(), reportAvailable: vi.fn(),
+    })
+    const link = (label: string, to = `/${label.toLowerCase()}`) => ({ label, to })
+    const live = mode === 'tournament_live'
+    vi.spyOn(api, 'publicSiteMode').mockResolvedValue({ alerts: [], siteMode: {
+      ...offlineSiteMode, mode, schedulePublished: live, sections: { ...offlineSiteMode.sections, fundraisers: true },
+      navItems: live ? [link('Tonight', '/today'), link('Schedule'), link('Standings')] : [link('Home', '/'), link('History')],
+      mobileBottomNav: live ? [link('Tonight', '/today'), link('Schedule'), link('Tickets'), link('Fundraisers', '/host-year')] : [],
+    } })
+    render(<MemoryRouter initialEntries={['/history']}><Routes><Route element={<PublicLayout />}><Route path="*" element={<div>Page</div>} /></Route></Routes></MemoryRouter>)
+    await screen.findByText('Page')
+    expect(within(screen.getByRole('navigation', { name })).getAllByRole('link').map((entry) => entry.textContent)).toEqual(expected)
+    const footer = within(screen.getByRole('navigation', { name: 'All pages' }))
+    expect(footer.getByRole('link', { name: 'Fundraisers' })).toHaveAttribute('href', '/host-year')
+    expect(footer.getByRole('link', { name: 'Find your class' })).toHaveAttribute('href', expect.stringMatching(/#find-your-class$/))
+    if (!live) expect(footer.getByRole('link', { name: 'Tickets' })).toHaveAttribute('href', '/tickets')
   })
 
   it('fetches /site-mode only once across checking->available transitions and releases skeleton after 3s timeout', async () => {

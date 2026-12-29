@@ -35,6 +35,19 @@ describe('SeoManager', () => {
     }
   })
 
+  it('names the class in a class page title', () => {
+    expect(seoForPath('/classes/06').title).toBe('Class of 2006 | FD Alumni Basketball')
+    expect(seoForPath('/classes/12%20Pack').title).not.toContain('20 |')
+    expect(() => seoForPath('/classes/50%')).not.toThrow()
+    expect(seoForPath('/history/2024').title).toBe('2024 tournament | FD Alumni Basketball')
+  })
+
+  it('names another night by its date, not as tonight', () => {
+    expect(seoForPath('/today', '?date=2024-06-29').title).toBe('Saturday, June 29, 2024 | FD Alumni Basketball')
+    expect(seoForPath('/today', '?date=nonsense').title).toBe('Tonight in The Jungle | FD Alumni Basketball')
+    expect(seoForPath('/today').title).toBe('Tonight in The Jungle | FD Alumni Basketball')
+  })
+
   it('marks admin and unknown routes noindex', () => {
     expect(seoForPath('/admin').robots).toBe('noindex,nofollow')
     expect(seoForPath('/admin/campaign/finance').robots).toBe('noindex,nofollow')
@@ -48,7 +61,7 @@ describe('SeoManager', () => {
         <SeoManager />
       </MemoryRouter>,
     )
-    expect(document.title).toBe('Host Year Fundraiser | FD Alumni Basketball Hub')
+    expect(document.title).toBe('Fundraiser | FD Alumni Basketball')
     expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe('index,follow')
   })
 })

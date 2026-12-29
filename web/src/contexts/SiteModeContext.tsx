@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useBackendAvailabilityContext } from '../hooks/useBackendAvailability'
 import { api } from '../lib/api'
+import { connectionBreaks, isCurrent, watchConnection } from '../lib/savedCopy'
 import { offlineSiteMode, type SiteMode } from '../lib/siteMode'
 import type { TournamentAlert } from '../lib/types'
 
@@ -11,6 +12,10 @@ const SiteModeContext = createContext({
   siteMode: offlineSiteMode,
   siteModeResolved: false,
   siteModeReady: true,
+  /** The last answer about the season is a saved copy, or the last try failed. */
+  siteModeStale: false,
+  /** The layout already says the server can’t be reached. */
+  serverDown: false,
   alerts: [] as TournamentAlert[],
   acceptSiteMode: (_payload: Payload) => {},
   homeAlertsInline: false,
@@ -21,10 +26,21 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const { status } = useBackendAvailabilityContext()
   const [resolved, setResolved] = useState<SiteMode | null>(null)
+  const [failed, setFailed] = useState(false)
+  const [accepted, setAccepted] = useState<Payload | null>(null)
+  const [acceptedAt, setAcceptedAt] = useState(0)
+  const breaks = useSyncExternalStore(watchConnection, connectionBreaks, connectionBreaks)
+  const stale = failed || Boolean(accepted && (acceptedAt !== breaks || !isCurrent(accepted)))
+  const staleRef = useRef(stale)
+  staleRef.current = stale
   const [settled, setSettled] = useState(false)
   const [alerts, setAlerts] = useState<TournamentAlert[]>([])
   const [homeAlertsInline, setHomeAlertsInline] = useState(false)
-  const acceptSiteMode = useCallback(({ siteMode, alerts }: Payload) => {
+  const acceptSiteMode = useCallback((payload: Payload) => {
+    const { siteMode, alerts } = payload
+    setFailed(false)
+    setAccepted(payload)
+    setAcceptedAt(connectionBreaks())
     if (siteMode) setResolved(siteMode)
     if (alerts) setAlerts(alerts)
     setSettled(true)
@@ -34,7 +50,9 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
   const needsSiteMode = pathname !== '/' && !resolved
 
   useEffect(() => {
-    if (backendUnavailable) setSettled(true)
+    if (!backendUnavailable) return
+    setSettled(true)
+    setFailed(true)
   }, [backendUnavailable])
 
   useEffect(() => {
@@ -68,21 +86,31 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState === 'hidden') return
       api.publicSiteMode().then((payload) => {
         if (active) acceptSiteMode(payload)
-      }).catch(() => {})
+      }).catch(() => { if (active) setFailed(true) })
     }
+    // Every page load fires pageshow too. Only a page the phone had put away needs a new answer.
+    const reopened = (event: PageTransitionEvent) => { if (event.persisted) refresh() }
+    if (staleRef.current) refresh()
     const interval = window.setInterval(refresh, 45_000)
+    const workers = navigator.serviceWorker?.controller ? navigator.serviceWorker : null
     document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('online', refresh)
+    window.addEventListener('pageshow', reopened)
+    workers?.addEventListener?.('controllerchange', refresh)
     return () => {
       active = false
       window.clearInterval(interval)
       document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('online', refresh)
+      window.removeEventListener('pageshow', reopened)
+      workers?.removeEventListener?.('controllerchange', refresh)
     }
   }, [acceptSiteMode, status])
 
   const siteModeReady = pathname === '/' || status === 'unavailable' || settled || Boolean(resolved)
 
   return (
-    <SiteModeContext.Provider value={{ siteMode: resolved || offlineSiteMode, siteModeResolved: Boolean(resolved), siteModeReady, alerts, acceptSiteMode, homeAlertsInline, setHomeAlertsInline }}>
+    <SiteModeContext.Provider value={{ siteMode: resolved || offlineSiteMode, siteModeResolved: Boolean(resolved), siteModeReady, siteModeStale: stale, serverDown: backendUnavailable, alerts, acceptSiteMode, homeAlertsInline, setHomeAlertsInline }}>
       {children}
     </SiteModeContext.Provider>
   )

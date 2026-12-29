@@ -69,6 +69,9 @@ it('disables no-op publish, hides Restore on current version, previews mode-matc
   expect(screen.getByText('Fundraising goal meter')).toBeInTheDocument()
   expect(screen.queryByText(/\$18,500/)).not.toBeInTheDocument()
 
+  // The phone preview has no row of links before the season, just like the site
+  expect(screen.getByRole('navigation', { name: 'Preview navigation' })).toHaveTextContent(/^Menu$/)
+
   // Current version (v2) has Current badge and NO Restore button; v1 keeps Restore
   expect(screen.getByText('Current')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Restore version 2' })).not.toBeInTheDocument()

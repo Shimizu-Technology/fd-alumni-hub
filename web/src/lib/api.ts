@@ -1,5 +1,6 @@
 import type { AdminBoxScore, BoxScoreUpdate, LeaderMetric, LeaderScope, PublicBoxScore, StatLeadersResponse } from './boxScores'
 import type { ScoreMutationPayload } from './scoreQueue'
+import { connectionBreaks, noteSource, olderWorkerAnswers } from './savedCopy'
 import type { SiteMode, SiteModeAdmin, SiteModePreview, SiteModeSettings } from './siteMode'
 import type { AccessDirectory, GrantScope, GrantSelection } from './access'
 import type {
@@ -67,6 +68,8 @@ import type {
   TournamentChampionPayload,
 } from './types'
 
+/** Longer than the service worker waits, so its answer comes first. */
+const PUBLIC_READ_TIMEOUT_MS = 25_000
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:3001/api/v1').replace(/\/$/, '')
 
 export type AdminImageUploadPresign = {
@@ -117,11 +120,19 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     if (token) headers.set('Authorization', `Bearer ${token}`)
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers,
-  })
+  // A public page that waits forever can't tell anyone, or try again.
+  const reading = path.startsWith('/public/') && !options.method && typeof AbortController !== 'undefined'
+  const waiting = reading ? new AbortController() : null
+  const timer = waiting ? setTimeout(() => waiting.abort(), PUBLIC_READ_TIMEOUT_MS) : undefined
+  const source = { olderWorker: reading && olderWorkerAnswers(), asked: connectionBreaks() }
+  try {
+    return await read<T>(path, await fetch(`${API_BASE_URL}${path}`, { ...options, headers, ...(waiting && { signal: waiting.signal }) }), source)
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
+async function read<T>(path: string, response: Response, source: { olderWorker: boolean; asked: number }): Promise<T> {
   if (response.status === 204) return undefined as T
 
   const text = await response.text()
@@ -131,6 +142,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     throw new ApiError(apiErrorMessage(payload, response.statusText || 'Request failed'), response.status, payload)
   }
 
+  noteSource(payload, path, response, source)
   return payload as T
 }
 

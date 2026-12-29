@@ -6,7 +6,7 @@ import { ADMIN_IMAGE_UPLOAD_ACCEPT, uploadAdminImage } from '../../../lib/upload
 import { safePublicImageHref } from '../../../lib/urls'
 import type { GameDayNote, HostSpotlight, MenuItem, SpecialEvent, TonightPayload } from '../../../lib/types'
 import { Field, FormGrid, Panel } from '../../../components/ui'
-import { TonightGuide } from '../../public/TodayPage'
+import { TonightPreview } from './TonightPreview'
 
 type Draft = Pick<GameDayNote, 'menuItems' | 'specialEvents' | 'hostSpotlight' | 'photos' | 'foodMenu' | 'hostClass' | 'announcement' | 'sponsorShoutout' | 'lockVersion'>
 
@@ -322,7 +322,7 @@ export function NightEditor({ tournamentId, date, note, canEdit, canPublish, sec
       </form>
       {preview && section === 'menu' && <section className="page-stack night-preview" aria-label="Night preview">
         <h3>Preview · {dateLabel} (Guam)</h3>
-        <TonightGuide data={{ ...preview, gameDayNote: canChange ? { id: '', tournamentId, date, active: true, ...form } : preview.gameDayNote }} />
+        <TonightPreview data={{ ...preview, gameDayNote: canChange ? { id: '', tournamentId, date, active: true, ...form } : preview.gameDayNote }} />
       </section>}
     </Panel>
   )

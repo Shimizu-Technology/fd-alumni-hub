@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { offlineSiteMode } from '../src/lib/siteMode'
+import { useLocalPhotos } from './photos'
 import { campaign, completedEvent, hafapass, hostYear, tournament, upcomingEvent } from '../src/test/fundraiserFixtures'
 
 for (const width of [320, 390, 1440]) {
-  test(`fundraising headquarters, detail links and recap lightbox at ${width}px`, async ({ page }) => {
+  test(`home, host class page, detail links and recap lightbox at ${width}px`, async ({ page }) => {
+    await useLocalPhotos(page)
     await page.setViewportSize({ width, height: 800 })
     const siteMode = { ...offlineSiteMode, tournament, sections: { ...offlineSiteMode.sections, fundraisers: true } }
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'x-fd-voter-token' }
@@ -30,19 +32,38 @@ for (const width of [320, 390, 1440]) {
     await page.route('**/api/v1/public/fundraisers/21', (route) => route.fulfill({ headers, json: { event: detailEvent, campaign, hafapass } }))
 
     await page.goto('/')
-    await expect(page.getByRole('heading', { name: 'Raised $4,200 of $30,000' })).toBeVisible()
-    await expect(page.getByRole('heading', { name: 'Class updates & recaps' })).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Find Your Class' })).toBeVisible()
+    await expect(page.getByRole('progressbar', { name: 'Fundraising goal progress' })).toHaveAttribute('aria-valuetext', 'Raised $4,200 of $30,000')
+    await expect(page.getByRole('region', { name: 'Find your class' })).toBeVisible()
     expect(standaloneRequests).toEqual([])
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    // A new page opens at its top, and Back returns to the same spot.
+    const scrollY = () => page.evaluate(() => Math.round(window.scrollY))
+    const dinner = page.getByRole('link', { name: /Alumni dinner/ })
+    await dinner.scrollIntoViewIfNeeded()
+    const spot = await scrollY()
+    expect(spot).toBeGreaterThan(300)
+    await dinner.click()
+    await expect(page).toHaveURL(/\/fundraisers\/20$/)
+    await expect.poll(scrollY).toBe(0)
+    await page.goBack()
+    await expect.poll(scrollY).toBe(spot)
+    await page.goForward()
+    await expect(page).toHaveURL(/\/fundraisers\/20$/)
+    await expect(page.getByRole('img', { name: 'Flyer for Alumni dinner' })).toBeVisible()
+    // Buying asks the server once more, then leaves for the address it gives.
+    await page.route('https://example.com/tickets', (route) => route.fulfill({ contentType: 'text/html', body: 'HåfaPass' }))
+    await page.getByRole('link', { name: 'Buy tickets' }).click()
+    await expect(page).toHaveURL('https://example.com/tickets')
 
-    await page.getByRole('link', { name: 'View recap & photos' }).click()
+    await page.goto('/host-year/alumni-host-year')
+    const earlier = page.getByRole('region', { name: 'Earlier fundraisers' })
+    await earlier.getByRole('link').click()
     await expect(page).toHaveURL(/\/fundraisers\/21$/)
-    await expect(page.getByRole('heading', { name: 'Event Recap' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'How it went' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'Buy tickets' })).toHaveCount(0)
-    const photo = page.getByRole('button', { name: /Open recap photo 1/ })
+    const photo = page.getByRole('button', { name: /Open picture 1/ })
     await photo.click()
-    const dialog = page.getByRole('dialog', { name: 'Recap Photo Gallery' })
+    const dialog = page.getByRole('dialog', { name: 'picture' })
     await expect(dialog).toBeVisible()
     await expect(dialog.getByRole('button', { name: 'Close' })).toBeFocused()
     await page.keyboard.press('ArrowRight')
@@ -57,17 +78,10 @@ for (const width of [320, 390, 1440]) {
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
     await expect(photo).toBeFocused()
-    await page.getByRole('link', { name: /Back to fundraisers/ }).click()
-    await expect(page).toHaveURL(/\/$/)
+    await page.getByRole('link', { name: 'All fundraisers' }).click()
+    await expect(page).toHaveURL(/\/host-year\/alumni-host-year$/)
 
-    await page.getByRole('link', { name: 'Event details' }).click()
-    await expect(page).toHaveURL(/\/fundraisers\/20$/)
-    await expect(page.getByRole('img', { name: 'Flyer for Alumni dinner' })).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Buy tickets' })).toHaveAttribute('href', 'https://example.com/tickets')
-
-    await page.goto('/host-year/alumni-host-year')
-    await expect(page.getByRole('link', { name: 'View recap & photos' })).toHaveAttribute('href', '/fundraisers/21')
     await page.goto('/host-year/events/21')
-    await expect(page.getByRole('heading', { name: 'Event Recap' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'How it went' })).toBeVisible()
   })
 }

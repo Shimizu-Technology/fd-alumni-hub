@@ -1,3 +1,4 @@
+import { classesForTeamName } from './teamNames'
 import type { ClassCohort, Team, TournamentChampion } from './types'
 
 export type ChampionRecord = TournamentChampion
@@ -12,6 +13,8 @@ export function classRouteKey(value?: string | null) {
 }
 
 export function classKeyFromRoute(value?: string | null) {
+  const classes = classesForTeamName(value)
+  if (classes) return classes.map((year) => year.slice(-2)).join('/')
   return canonicalClassKey(value?.replaceAll('-', '/'))
 }
 

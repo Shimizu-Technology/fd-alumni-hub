@@ -16,6 +16,7 @@ import {
   type SiteModeSettings,
   type SiteSection,
 } from '../../lib/siteMode'
+import { headerLinks, quickLinks } from '../../lib/siteNav'
 
 const modeDescriptions: Record<SiteModeName, string> = {
   fundraising: 'Highlights the host class, fundraising progress, and upcoming events.',
@@ -325,7 +326,7 @@ function SiteModeEditor({
           <>
             <div className={`season-preview${phone ? ' season-preview-phone' : ''}`} inert>
               <nav aria-label="Preview navigation">
-                {(phone ? preview.previewSiteMode.mobileBottomNav : preview.previewSiteMode.navItems).map(({ label }) => <span key={label}>{label}</span>)}
+                {(phone ? [...quickLinks(preview.previewSiteMode), { label: 'Menu' }] : headerLinks(preview.previewSiteMode)).map(({ label }) => <span key={label}>{label}</span>)}
               </nav>
               <SiteModeHomePreview previewSiteMode={preview.previewSiteMode} />
             </div>
