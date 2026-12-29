@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { offlineSiteMode, type SiteModeName } from '../src/lib/siteMode'
+import { useLocalPhotos } from './photos'
 
 const MOBILE_VIEWPORT = { width: 390, height: 844 }
 const DESKTOP_VIEWPORT = { width: 1440, height: 900 }
@@ -369,6 +370,7 @@ test.describe('Home layout, overflow, CLS, and off-season states', () => {
   for (const { mode, viewport } of HOME_LAYOUT_CASES) {
     test(`home renders with zero horizontal overflow and CLS < 0.1 in ${mode} mode at ${viewport.width}x${viewport.height}`, async ({ browser }) => {
       const context = await browser.newContext({ viewport, serviceWorkers: 'block' })
+      await useLocalPhotos(context)
       const page = await context.newPage()
       const { pageErrors, consoleErrors } = attachErrorCollectors(page)
 
@@ -454,6 +456,7 @@ test.describe('Home layout, overflow, CLS, and off-season states', () => {
   test('recap mode with zero champion records still opens the season it can show at 390x844 and 1440x900', async ({ browser }) => {
     for (const viewport of [MOBILE_VIEWPORT, DESKTOP_VIEWPORT]) {
       const context = await browser.newContext({ viewport, serviceWorkers: 'block' })
+      await useLocalPhotos(context)
       const page = await context.newPage()
       const { pageErrors, consoleErrors } = attachErrorCollectors(page)
 
@@ -487,6 +490,7 @@ test.describe('Home layout, overflow, CLS, and off-season states', () => {
   test('home page text stays 14px or larger with a whole wordmark at 320px, 390px, and 1440px', async ({ browser }) => {
     for (const viewport of [{ width: 320, height: 568 }, MOBILE_VIEWPORT, { width: 1440, height: 900 }]) {
       const context = await browser.newContext({ viewport, serviceWorkers: 'block' })
+      await useLocalPhotos(context)
       const page = await context.newPage()
       const { pageErrors, consoleErrors } = attachErrorCollectors(page)
 
@@ -535,6 +539,7 @@ test.describe('Home layout, overflow, CLS, and off-season states', () => {
 
   test('off-season routes render clean alumni empty states with zero overflow at 390x844', async ({ browser }) => {
     const context = await browser.newContext({ viewport: MOBILE_VIEWPORT, serviceWorkers: 'block' })
+    await useLocalPhotos(context)
     const page = await context.newPage()
     const { pageErrors, consoleErrors } = attachErrorCollectors(page)
 
@@ -569,6 +574,7 @@ test.describe('Home layout, overflow, CLS, and off-season states', () => {
 
       for (const path of routes) {
         const context = await browser.newContext({ viewport: MOBILE_VIEWPORT, serviceWorkers: 'block' })
+        await useLocalPhotos(context)
         const page = await context.newPage()
         const { pageErrors, consoleErrors } = attachErrorCollectors(page)
 

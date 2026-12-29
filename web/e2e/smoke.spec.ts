@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { offlineSiteMode } from '../src/lib/siteMode'
+import { useLocalPhotos } from './photos'
 
 function attachErrorCollectors(page: import('@playwright/test').Page, { ignoreOfflineNetwork = false } = {}) {
   const pageErrors: string[] = []
@@ -45,6 +46,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
   ]) {
     test(`offline routes and admin finance degrade cleanly (${viewport.name})`, async ({ browser }) => {
       const context = await browser.newContext({ viewport, serviceWorkers: 'block' })
+      await useLocalPhotos(context)
       const page = await context.newPage()
       const { pageErrors, consoleErrors } = attachErrorCollectors(page, { ignoreOfflineNetwork: true })
 
@@ -70,6 +72,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
 
   test('the phone menu opens, closes and gives focus back, and nothing is pinned over the page', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+    await useLocalPhotos(context)
     const page = await context.newPage()
     const { pageErrors, consoleErrors } = attachErrorCollectors(page, { ignoreOfflineNetwork: true })
 
@@ -103,6 +106,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
 
   test('online mocked /host-year renders campaign meter and admin enforces auth gate', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' })
+    await useLocalPhotos(context)
     const page = await context.newPage()
     const { pageErrors, consoleErrors } = attachErrorCollectors(page)
 
@@ -171,6 +175,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
 
   test('online mocked /tickets renders stale badge fallback and shows the quick links when live', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+    await useLocalPhotos(context)
     const page = await context.newPage()
     const { pageErrors, consoleErrors } = attachErrorCollectors(page)
 
@@ -250,6 +255,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
 
   test('Tonight and Bracket keep game-night controls and matchups usable from phone to desktop', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' })
+    await useLocalPhotos(context)
     const page = await context.newPage()
     const { pageErrors, consoleErrors } = attachErrorCollectors(page)
 
@@ -494,6 +500,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
 })
 
 test('published teams can be searched, filtered and opened from the desktop season navigation', async ({ page }) => {
+  await useLocalPhotos(page)
   await page.setViewportSize({ width: 1024, height: 768 })
   const tournament = { id: '1', year: 2027, name: 'Alumni Tournament', startDate: '2027-07-03', endDate: '2027-07-24', status: 'upcoming' }
   const links = [

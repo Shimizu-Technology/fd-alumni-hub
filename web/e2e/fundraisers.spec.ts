@@ -1,9 +1,11 @@
 import { expect, test } from '@playwright/test'
 import { offlineSiteMode } from '../src/lib/siteMode'
+import { useLocalPhotos } from './photos'
 import { campaign, completedEvent, hafapass, hostYear, tournament, upcomingEvent } from '../src/test/fundraiserFixtures'
 
 for (const width of [320, 390, 1440]) {
   test(`home, host class page, detail links and recap lightbox at ${width}px`, async ({ page }) => {
+    await useLocalPhotos(page)
     await page.setViewportSize({ width, height: 800 })
     const siteMode = { ...offlineSiteMode, tournament, sections: { ...offlineSiteMode.sections, fundraisers: true } }
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'x-fd-voter-token' }
