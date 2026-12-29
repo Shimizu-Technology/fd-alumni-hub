@@ -441,6 +441,7 @@ body:has(.site-shell) { background: #fff; }
 
 /* Not yet, info, sponsors */
 .not-yet, .info-grid { display: grid; gap: 2rem; }
+.not-yet .fd-actions { margin-top: 1.5rem; }
 .not-yet .fd-photo, .info-grid .fd-photo { border-radius: var(--radius); }
 .rule-groups { display: grid; gap: 2.25rem; }
 .rule-groups .fd-h3 { margin-bottom: .9rem; }
