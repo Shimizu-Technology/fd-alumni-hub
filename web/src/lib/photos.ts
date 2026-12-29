@@ -120,3 +120,14 @@ export function sourceName(source?: string | null) {
   if (/guampdn|pacific\s*daily/i.test(value)) return 'Pacific Daily News'
   return value
 }
+
+/** Some old stories only kept a 200px copy of their picture. */
+export function isThumbnail(url?: string | null) {
+  return (photoNote(url)?.w || 1000) <= 300
+}
+
+/** The pictures for a wall: thumbnails stay beside their stories unless they are all there is. */
+export function wallPhotos<T extends { imageUrl?: string | null }>(photos: T[]) {
+  const large = photos.filter((photo) => !isThumbnail(photo.imageUrl))
+  return large.length ? large : photos
+}

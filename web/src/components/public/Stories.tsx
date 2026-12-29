@@ -10,7 +10,9 @@ import { Photo } from './Photo'
 
 /** Imported rows carry a filler line instead of a real excerpt. */
 function realExcerpt(value?: string | null) {
-  return value && !/^historical fd alumni coverage/i.test(value) ? value : null
+  // An old theme left its layout codes in some excerpts: "[sixcol_five_last]".
+  const text = value?.replace(/\[\/?[a-z]+_[a-z_]+[^\]]*\]/g, '').trim()
+  return text && !/^historical fd alumni coverage/i.test(text) ? text : null
 }
 
 export function StoryList({ articles, step = 12, showYear = false, without }: {

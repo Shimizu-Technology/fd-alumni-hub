@@ -127,6 +127,11 @@ describe('organizer shorthand', () => {
     expect(plainStats('35 pts, 16 reb, 11-11 inside the arc')).toBe('35 points, 16 rebounds, 11 of 11 inside the arc')
   })
 
+  it('spells out halves and threes', () => {
+    expect(plainStats('Christian Leon Guerrero 20 pts in 1st half, six 3s')).toBe('Christian Leon Guerrero 20 points in the first half, six threes')
+    expect(plainStats('Frankie Perez (26 pts, three 2nd-half 3s)')).toBe('Frankie Perez (26 points, three second-half threes)')
+  })
+
   it('says a place is not set, never "(TBA)"', () => {
     expect(venueName('Guam Golf Course (TBA)')).toBe('Course to be announced')
     expect(venueName('Antigu Brewery, Hagåtña')).toBe('Antigu Brewery, Hagåtña')

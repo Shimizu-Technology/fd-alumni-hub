@@ -15,7 +15,7 @@ import { graduationYearForClassKey } from '../../lib/classes'
 import { hasResult, isPlaceholderTeam, teamName } from '../../lib/gameView'
 import { classDisplayLabel, classKeyFromRoute } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
-import { classPhotos } from '../../lib/photos'
+import { classPhotos, wallPhotos } from '../../lib/photos'
 import { tournamentPhase } from '../../lib/season'
 import type { Team } from '../../lib/types'
 
@@ -81,7 +81,7 @@ export function ClassProfilePage() {
       {next.length > 0 && <Band tone="wall" title="Next games"><div className="game-list game-list--grid">{next.slice(0, 6).map((game) => <GameRow key={game.id} game={game} showDate="year" />)}</div></Band>}
       {photos.length > 0 && (
         <Band tone="night" title="Photos">
-          <PhotoWall label="photo" step={9} lead={photos.length > 3} photos={photos.map((note) => ({ url: note.url, caption: note.alt || `${name}, ${note.year}`, credit: note.credit }))} />
+          <PhotoWall label="photo" step={9} lead={photos.length > 3} photos={wallPhotos(photos.map((note) => ({ ...note, imageUrl: note.url }))).map((note) => ({ url: note.url, caption: note.alt || `${name}, ${note.year}`, credit: note.credit }))} />
         </Band>
       )}
       {recent.length > 0 && (

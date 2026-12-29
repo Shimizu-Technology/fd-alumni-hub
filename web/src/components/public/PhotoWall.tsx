@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { photoNote, photoSrcSet } from '../../lib/photos'
+import { isThumbnail, photoNote, photoSrcSet } from '../../lib/photos'
 import { IconClose } from '../Icons'
 import { Photo } from './Photo'
 
@@ -45,17 +45,19 @@ export function PhotoWall({ photos, label, step = 12, lead: wantLead = false, wh
   if (!photos.length) return null
   // A big first photo keeps an odd number of tiles from leaving a hole.
   const odd = Math.min(step, photos.length) % 2 === 1 && photos.length > 1
-  const lead = odd && !whole && (wantLead || photos.length < step)
+  // Thumbnails show at their own size, square and uncut.
+  const small = !whole && photos.every((item) => isThumbnail(item.url))
+  const lead = odd && !whole && !small && (wantLead || photos.length < step)
   const more = lead ? step - 1 : step
   const credits = [...new Set(photos.slice(0, count).flatMap((item) => item.credit?.replace(/^photos?(?: by|:)\s*/i, '') || []))]
   return (
     <>
-      <ul className={`photo-wall${lead ? ' photo-wall--lead' : ''}${photos.length === 1 ? ' photo-wall--one' : ''}${whole ? ' photo-wall--whole' : ''}${whole && photos.length < 5 ? ' photo-wall--few' : ''}`}>
+      <ul className={`photo-wall${lead ? ' photo-wall--lead' : ''}${photos.length === 1 ? ' photo-wall--one' : ''}${small ? ' photo-wall--small' : ''}${whole ? ' photo-wall--whole' : ''}${whole && photos.length < 5 ? ' photo-wall--few' : ''}`}>
         {photos.slice(0, count).map((item, position) => (
           <li key={`${item.url}-${position}`}>
             <button type="button" aria-label={`Open ${label} ${position + 1}${item.caption ? `, ${item.caption}` : ''}`}
               onClick={(event) => { opener.current = event.currentTarget; setIndex(position) }}>
-              <Photo url={item.url} alt="" ratio={whole ? ownShape(item.url) : '3 / 2'} sizes={whole ? '(min-width: 900px) 33vw, 92vw' : lead && position === 0 ? '(min-width: 900px) 50vw, 100vw' : '(min-width: 900px) 25vw, 50vw'}
+              <Photo url={item.url} alt="" ratio={whole ? ownShape(item.url) : small ? '1 / 1' : '3 / 2'} sizes={whole ? '(min-width: 900px) 33vw, 92vw' : lead && position === 0 ? '(min-width: 900px) 50vw, 100vw' : '(min-width: 900px) 25vw, 50vw'}
                 fallback={<span className="photo-gone">Photo no longer available</span>} />
             </button>
           </li>

@@ -5,7 +5,7 @@ import { SelectField } from '../../components/public/SelectField'
 import { VideoCards } from '../../components/public/Videos'
 import { api } from '../../lib/api'
 import { useAsync } from '../../lib/hooks'
-import { isFlyer, isHomeTagged, isRealPhoto, photoCredit, photoNote } from '../../lib/photos'
+import { isFlyer, isHomeTagged, isRealPhoto, photoCredit, photoNote, wallPhotos } from '../../lib/photos'
 import type { MediaAsset } from '../../lib/types'
 import { safeHttpsHref } from '../../lib/urls'
 import { photoCaption } from './HistoryDetailPage'
@@ -19,7 +19,7 @@ export function GalleryPage() {
   const assets = data?.mediaAssets || []
   const years = [...new Set(assets.flatMap((asset) => assetYear(asset) ?? []))].sort((a, b) => b - a)
   const inYear = assets.filter((asset) => !year || assetYear(asset) === Number(year))
-  const photos = onePerPicture(inYear.filter(isRealPhoto)).sort((a, b) => Number(isHomeTagged(b)) - Number(isHomeTagged(a)))
+  const photos = wallPhotos(onePerPicture(inYear.filter(isRealPhoto))).sort((a, b) => Number(isHomeTagged(b)) - Number(isHomeTagged(a)))
   const videos = inYear.filter((asset) => asset.mediaType === 'video')
   const flyers = onePerPicture(inYear.filter(isFlyer)).sort((a, b) => (assetYear(b) || 0) - (assetYear(a) || 0))
   const hasFlyers = assets.some(isFlyer)
@@ -64,5 +64,5 @@ function caption(asset: MediaAsset) {
 }
 
 function onePerPicture(assets: MediaAsset[]) {
-  return [...new Map(assets.map((asset) => [asset.imageUrl, asset])).values()]
+  return [...new Map(assets.filter((asset) => !photoNote(asset.imageUrl)?.same).map((asset) => [asset.imageUrl, asset])).values()]
 }

@@ -76,7 +76,7 @@ export function publicStatusNote(note?: string | null) {
 export function plainStats(text: string) {
   return text
     .replace(/\bpts\b/g, 'points').replace(/\breb\b/g, 'rebounds').replace(/\bast\b/g, 'assists').replace(/\bstl\b/g, 'steals')
-    .replace(/\b(\d+)\/(\d+) 3PT\b/g, '$1 of $2 threes').replace(/\b3PM\b/g, 'threes').replace(/\b2nd-half 3s\b/g, 'second-half threes')
+    .replace(/\b(\d+)\/(\d+) 3PT\b/g, '$1 of $2 threes').replace(/\b3PM\b/g, 'threes').replace(/\b2nd-half\b/g, 'second-half').replace(/\bin 1st half\b/g, 'in the first half').replace(/\b3s\b/g, 'threes')
     .replace(/\b(\d+)-(\d+) inside the arc\b/g, '$1 of $2 inside the arc')
 }
 

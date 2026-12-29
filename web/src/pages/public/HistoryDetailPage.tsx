@@ -17,7 +17,7 @@ import { formatTournamentWindow } from '../../lib/games'
 import { gameView, hasResult, withoutFilledSlots } from '../../lib/gameView'
 import { publicSourceLabel } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
-import { isRealPhoto, photoCredit, photoNote } from '../../lib/photos'
+import { isRealPhoto, photoCredit, photoNote, wallPhotos } from '../../lib/photos'
 import { staticChampionRecords, staticChampionsForYear } from '../../lib/staticChampions'
 import { softenShoutedTitle } from '../../lib/titleCase'
 import type { Article, Game, MediaAsset, Tournament, TournamentChampion } from '../../lib/types'
@@ -92,7 +92,7 @@ export function HistoryDetailPage() {
   const uniquePhotos = photos.filter((photo, index) => !photoNote(photo.imageUrl)?.same && photos.findIndex((other) => other.imageUrl === photo.imageUrl) === index)
   const cover = yearCover(uniquePhotos)
   // The page already opens on the cover, so the wall below shows the others.
-  const wall = uniquePhotos.length > 1 ? uniquePhotos.filter((photo) => photo !== cover) : uniquePhotos
+  const wall = wallPhotos(uniquePhotos).filter((photo) => photo !== cover || uniquePhotos.length === 1)
   // A table built from some of the scores contradicts the games listed above it, so only a complete one shows.
   const { scoredPoolGames: scoredPool = 0 } = archive?.coverage || {}
   const poolGames = games.filter((game) => game.phase === 'pool')
@@ -107,7 +107,7 @@ export function HistoryDetailPage() {
         back={back}
         title={yearTitle(numericYear, champions, main)}
         lead={yearLead(tournament, main?.status === 'cancelled')}
-        media={cover && <Photo url={cover.imageUrl} ratio="3 / 2" eager sizes="(min-width: 900px) 46vw, 100vw" credit={photoCredit(cover)} />}
+        media={cover && <Photo url={cover.imageUrl} ratio={isWide(cover) ? '16 / 9' : '3 / 2'} eager sizes="(min-width: 900px) 46vw, 100vw" credit={photoCredit(cover)} />}
       />
       {Boolean(archive?.failed.length) && <StaleNote onRetry={reload}>Some of this page didn’t load: {archive!.failed.join(', ')}.</StaleNote>}
 
@@ -136,7 +136,7 @@ export function HistoryDetailPage() {
         </Band>
       )}
 
-      {uniquePhotos.length > 0 && (
+      {wall.length > 0 && (
         <Band tone={games.length ? 'night' : 'wall'} title="Photos">
           <PhotoWall label="photo" step={9} lead photos={wall.map((asset) => ({ url: asset.imageUrl!, caption: photoCaption(asset), credit: photoCredit(asset), href: safeHttpsHref(asset.articleUrl) }))} />
         </Band>
@@ -148,7 +148,7 @@ export function HistoryDetailPage() {
         </Band>
       )}
 
-      {videos.length > 0 && <Band tone={uniquePhotos.length > 0 && !played.length ? 'paint' : 'night'} title="Video"><VideoCards videos={videos} /></Band>}
+      {videos.length > 0 && <Band tone={!played.length && (wall.length > 0 || !games.length) ? 'paint' : 'night'} title="Video"><VideoCards videos={videos} /></Band>}
 
       {stories.length > 0 && (
         <Band tone="wall" title="Stories"><StoryList articles={stories} step={6} without={cover?.imageUrl} /></Band>
@@ -206,6 +206,12 @@ function yearCover(photos: MediaAsset[]) {
   return usable.find((asset) => photoNote(asset.imageUrl)?.kind === 'team')
     || usable.find((asset) => ['action', 'crowd'].includes(photoNote(asset.imageUrl)?.kind || ''))
     || null
+}
+
+/** A wide team photo keeps the players at both ends. */
+function isWide(asset: MediaAsset) {
+  const note = photoNote(asset.imageUrl)
+  return Boolean(note?.w && note.h) && note!.w! / note!.h! > 1.7
 }
 
 function isTall(asset: MediaAsset) {
