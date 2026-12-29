@@ -31,7 +31,7 @@ export function NewsPage() {
         {error && !data ? <Trouble title="Stories didn’t load" onRetry={reload} />
           : loading && !data ? <Loading label="Loading stories" />
           : !articles.length ? <Empty title={year ? `No stories from ${year} yet` : 'No stories yet'}>Links to coverage show up here as they’re added.</Empty>
-          : <StoryList key={year ?? 'all'} articles={articles} step={12} showYear />}
+          : <><p className="news-note">Headlines come from the paper or site that ran each story.</p><StoryList key={year ?? 'all'} articles={articles} step={12} showYear /></>}
       </Band>
     </>
   )

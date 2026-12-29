@@ -621,8 +621,8 @@ body:has(.site-shell) { background: #fff; }
 @media (min-width: 700px) {
   .photo-wall { grid-template-columns: repeat(3, 1fr); margin-inline: 0 !important; }
   /* Four or eight fill rows of four, and two share one. */
-  .photo-wall:not(.photo-wall--lead):has(> :nth-child(4):last-child, > :nth-child(8):last-child) { grid-template-columns: repeat(4, 1fr); }
-  .photo-wall:not(.photo-wall--lead):has(> :nth-child(2):last-child) { grid-template-columns: 1fr 1fr; }
+  .photo-wall:not(.photo-wall--lead, .photo-wall--small):has(> :nth-child(4):last-child, > :nth-child(8):last-child) { grid-template-columns: repeat(4, 1fr); }
+  .photo-wall:not(.photo-wall--lead, .photo-wall--small):has(> :nth-child(2):last-child) { grid-template-columns: 1fr 1fr; }
   .photo-wall--lead > :first-child { grid-column: span 2; grid-row: span 2; }
   .photo-wall--lead > :first-child :is(button, .fd-photo) { height: 100%; }
   .photo-wall--lead { grid-template-columns: repeat(4, 1fr); }
@@ -794,3 +794,4 @@ body:has(.site-shell) { background: #fff; }
 .site-shell .photo-wall--small { grid-template-columns: repeat(3, minmax(0, 12.5rem)); margin-inline: 0 !important; }
 @media (max-width: 599px) { .site-shell .photo-wall--small:not(:has(> :nth-child(3))) { grid-template-columns: repeat(2, minmax(0, 12.5rem)); } }
 .site-shell .photo-wall--small > * { grid-column: auto !important; }
+.news-note { margin-bottom: 1rem; }
