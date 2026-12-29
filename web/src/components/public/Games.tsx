@@ -81,6 +81,7 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
   const Heading = heading
   // Looking back, the day is enough. On the night, the time is.
   const played = !showDate && (view.tone === 'final' || view.tone === 'live' || view.tone === 'off') && !game.dateOnly ? formatGuamTime(game.startTime) : null
+  const leaders = game.topPerformers || []
   const decided = game.status === 'final' && game.officialWinnerTeamId ? gameResultLabel(game) : null
 
   return (
@@ -96,9 +97,10 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
         <TeamSide game={game} side="away" lit={big} />
         <TeamSide game={game} side="home" lit={big} />
       </div>
-      {(decided || game.statusNote || tickets || stream || boxScore) && (
+      {(decided || leaders.length > 0 || game.statusNote || tickets || stream || boxScore) && (
         <div className="game-extra">
           {decided && <span>{decided}</span>}
+          {leaders.length > 0 && <span>{leaders.join(', ')}</span>}
           {game.statusNote && <span>{game.statusNote}</span>}
           <GameBoxScoreButton game={game} />
           {stream && <Out href={stream}>{over ? 'Watch the replay' : 'Watch'}</Out>}

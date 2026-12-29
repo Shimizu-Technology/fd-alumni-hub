@@ -9,7 +9,7 @@ afterEach(() => {
 })
 
 describe('GalleryPage', () => {
-  it('replaces broken external photo URLs with an FD placeholder on error', async () => {
+  it('says so when a photo is gone from its source', async () => {
     vi.spyOn(api, 'publicMedia').mockResolvedValue({
       tournament: null,
       mediaAssets: [
@@ -32,16 +32,16 @@ describe('GalleryPage', () => {
       ],
     })
 
-    const { container } = render(
+    render(
       <MemoryRouter>
         <GalleryPage />
       </MemoryRouter>,
     )
 
-    const img = await screen.findByRole('img', { name: 'Archived photo' })
-    fireEvent.error(img)
+    const tile = await screen.findByRole('button', { name: /Open photo 1, .*2015/ })
+    fireEvent.error(tile.querySelector('img')!)
 
-    expect(screen.queryByRole('img', { name: 'Archived photo' })).toBeNull()
-    expect(container.querySelector('.gallery-card .image-placeholder')).toHaveTextContent('FD')
+    expect(tile).toHaveTextContent('Photo no longer available')
+    expect(tile.querySelector('img')).toBeNull()
   })
 })

@@ -35,12 +35,12 @@ describe('PublicLayout', () => {
       </MemoryRouter>,
     )
 
-    expect(screen.getByText(/Live tournament services are currently paused or unreachable/i)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Retry connection/i }))
+    expect(screen.getByText(/Live scores and schedules aren’t loading right now/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(retry).toHaveBeenCalledTimes(1)
   })
 
-  it('opens and closes the mobile site menu drawer via More button and Escape', () => {
+  it('opens and closes the site menu with the Menu button and Escape', () => {
     vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockReturnValue({
       status: 'available',
       isUnavailable: false,
@@ -60,7 +60,7 @@ describe('PublicLayout', () => {
       </MemoryRouter>,
     )
 
-    const moreBtn = screen.getByRole('button', { name: /Open more menu/i })
+    const moreBtn = screen.getByRole('button', { name: 'Menu' })
     fireEvent.click(moreBtn)
     expect(screen.getByRole('dialog', { name: /Site menu/i })).toBeInTheDocument()
 
@@ -68,7 +68,7 @@ describe('PublicLayout', () => {
     expect(screen.queryByRole('dialog', { name: /Site menu/i })).not.toBeInTheDocument()
   })
 
-  it('renders both full and compact mobile header wordmarks while preserving the accessible brand name', () => {
+  it('links the crest and name home', () => {
     vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockReturnValue({
       status: 'available',
       isUnavailable: false,
@@ -78,7 +78,7 @@ describe('PublicLayout', () => {
       reportAvailable: vi.fn(),
     })
 
-    const { container } = render(
+    render(
       <MemoryRouter initialEntries={['/']}>
         <Routes>
           <Route element={<PublicLayout />}>
@@ -88,10 +88,8 @@ describe('PublicLayout', () => {
       </MemoryRouter>,
     )
 
-    const brandLink = screen.getByRole('link', { name: 'FD Alumni Basketball Hub' })
+    const brandLink = screen.getByRole('link', { name: 'FD Alumni Basketball' })
     expect(brandLink).toHaveAttribute('href', '/')
-    expect(container.querySelector('.brand-wordmark-full')).toHaveTextContent('FD Alumni Basketball Hub')
-    expect(container.querySelector('.brand-wordmark-short')).toHaveTextContent('FD Alumni Hub')
   })
 })
 
@@ -152,9 +150,11 @@ describe('seasonal navigation', () => {
     }
     const primary = within(screen.getByRole('navigation', { name: 'Primary navigation' }))
     expect(primary.getAllByRole('link').map((entry) => entry.textContent)).toEqual(desktop)
-    const mobile = within(screen.getByRole('navigation', { name: 'Mobile quick navigation' }))
-    expect(mobile.getAllByRole('link').map((entry) => entry.textContent)).toEqual(bottom)
-    expect(mobile.getByRole('button', { name: 'Open more menu' })).toBeInTheDocument()
+    const quick = screen.queryByRole('navigation', { name: 'Tournament quick links' })
+    // Off season the menu is enough, so the extra row only shows once there are games.
+    if (mode === 'fundraising') expect(quick).toBeNull()
+    else expect(within(quick!).getAllByRole('link').map((entry) => entry.textContent)).toEqual(bottom)
+    expect(screen.getByRole('button', { name: 'Menu' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Organizer sign in' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /GuamTime/i })).not.toBeInTheDocument()
@@ -175,12 +175,12 @@ describe('seasonal navigation', () => {
       </MemoryRouter>,
     )
     await act(async () => {})
-    const footerNav = within(screen.getByRole('navigation', { name: 'More tournament pages' }))
+    const footerNav = within(screen.getByRole('navigation', { name: 'All pages' }))
     expect(footerNav.getByRole('link', { name: 'News' })).toBeInTheDocument()
     expect(footerNav.queryByRole('link', { name: 'Schedule' })).not.toBeInTheDocument()
     expect(footerNav.queryByRole('link', { name: 'Bracket' })).not.toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('button', { name: /Open more menu/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
     const drawer = within(screen.getByRole('dialog', { name: /Site menu/i }))
     expect(drawer.getByRole('link', { name: 'History' })).toBeInTheDocument()
     expect(drawer.getByRole('link', { name: 'Sponsors' })).toBeInTheDocument()

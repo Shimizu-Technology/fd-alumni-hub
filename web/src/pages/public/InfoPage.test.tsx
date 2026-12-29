@@ -21,9 +21,9 @@ it('renders the requested season, venue, rules and current ticket source', async
   })
   render(<MemoryRouter initialEntries={['/info?year=2032']}><InfoPage /></MemoryRouter>)
 
-  expect(await screen.findByText('2032 · FD Alumni Cup')).toBeInTheDocument()
+  expect(await screen.findByText('Venue, tickets and rules for 2032.')).toBeInTheDocument()
   expect(request).toHaveBeenCalledWith(expect.objectContaining({ year: '2032' }))
-  expect(screen.getByRole('heading', { name: 'West Gym' })).toBeInTheDocument()
+  expect(screen.getByText('West Gym')).toBeInTheDocument()
   expect(screen.getByText('Use a stop clock.')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Tournament tickets' })).toHaveAttribute('href', '/tickets')
   expect(screen.queryByText(/2026|GuamTime/)).not.toBeInTheDocument()
@@ -32,7 +32,7 @@ it('renders the requested season, venue, rules and current ticket source', async
 it('keeps general guidance and the tickets route available offline', async () => {
   vi.spyOn(api, 'publicInfo').mockRejectedValue(new Error('Offline'))
   render(<MemoryRouter><InfoPage /></MemoryRouter>)
-  expect(await screen.findByRole('status')).toHaveTextContent('general tournament guidance')
+  expect(await screen.findByRole('status')).toHaveTextContent('Here is the general guide')
   expect(screen.getByRole('link', { name: 'Tournament tickets' })).toHaveAttribute('href', '/tickets')
   expect(screen.queryByText(/2026|GuamTime/)).not.toBeInTheDocument()
 })

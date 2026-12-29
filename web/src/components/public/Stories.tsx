@@ -4,7 +4,7 @@ import { sourceName } from '../../lib/photos'
 import { softenShoutedTitle } from '../../lib/titleCase'
 import { safeHttpsHref } from '../../lib/urls'
 import type { Article } from '../../lib/types'
-import { isRealArticleImage } from '../ArticleThumb'
+import { isRealArticleImage } from '../../lib/articles'
 import { IconExternal } from '../Icons'
 import { Photo } from './Photo'
 

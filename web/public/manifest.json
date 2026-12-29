@@ -1,7 +1,7 @@
 {
   "name": "FD Alumni Basketball Tournament",
   "short_name": "FD Hub",
-  "description": "The Father Duenas alumni basketball tournament in The Jungle: dates, schedule, scores, every class’s titles, photos and ways to help the host class.",
+  "description": "The Father Duenas alumni basketball tournament in The Jungle: dates, schedule, scores, every class’s titles, photos and the host class’s fundraisers.",
   "id": "/",
   "start_url": "/",
   "display": "standalone",

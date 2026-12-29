@@ -5,7 +5,7 @@ import { SITE_URL } from '../lib/site'
 
 export const SITE_NAME = 'FD Alumni Basketball'
 const DEFAULT_IMAGE = `${SITE_URL}/og-image.png`
-const DEFAULT_DESCRIPTION = 'The Father Duenas alumni basketball tournament in The Jungle: dates, schedule, scores, every class’s titles, photos and ways to help the host class.'
+const DEFAULT_DESCRIPTION = 'The Father Duenas alumni basketball tournament in The Jungle: dates, schedule, scores, every class’s titles, photos and the host class’s fundraisers.'
 
 type SeoRoute = {
   title: string
@@ -26,7 +26,7 @@ const routeSeo: Record<string, SeoRoute> = {
   },
   '/host-year': {
     title: `Host class fundraisers | ${SITE_NAME}`,
-    description: 'Fundraisers from the class hosting this year’s FD Alumni Basketball Tournament, how much they’ve raised and how to help.',
+    description: 'Fundraisers from the class hosting this year’s FD Alumni Basketball Tournament, what they’ve raised so far and what’s coming up.',
   },
   '/today': {
     title: `Tonight in The Jungle | ${SITE_NAME}`,
@@ -74,7 +74,7 @@ const routeSeo: Record<string, SeoRoute> = {
   },
   '/sponsors': {
     title: `Sponsors | ${SITE_NAME}`,
-    description: 'How to sponsor the FD Alumni Basketball Tournament, and who has.',
+    description: 'The businesses behind the FD Alumni Basketball Tournament.',
   },
 }
 

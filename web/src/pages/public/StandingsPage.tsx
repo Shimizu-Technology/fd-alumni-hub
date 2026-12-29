@@ -62,7 +62,7 @@ export function StandingsPage() {
           ) : flat.length ? <StandingsTable standings={flat} label="Standings" /> : <Empty title="No standings match">Try another division.</Empty>}
         </Band>
       )}
-      {data?.tournament && !offSeason && <StatLeaders tournamentId={data.tournament.id} division={division} />}
+      {data?.tournament?.enablePlayerStats && !offSeason && <StatLeaders tournamentId={data.tournament.id} division={division} />}
     </>
   )
 }

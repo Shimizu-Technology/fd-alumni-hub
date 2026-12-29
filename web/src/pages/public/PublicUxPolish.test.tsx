@@ -1,16 +1,16 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../../lib/api'
 import { publicSourceLabel } from '../../lib/history'
 import { offlineSiteMode } from '../../lib/siteMode'
-import { SiteModeProvider } from '../../contexts/SiteModeContext'
+import * as siteModeContext from '../../contexts/SiteModeContext'
 import * as backendHook from '../../hooks/useBackendAvailability'
-import { HostYearShowcase } from '../../components/HostYearShowcase'
 import { ClassProfilePage } from './ClassProfilePage'
 import { GalleryPage } from './GalleryPage'
 import { HistoryDetailPage } from './HistoryDetailPage'
 import { NewsPage } from './NewsPage'
+import { HostYearPage } from './HostYearPage'
 import { SponsorsPage } from './SponsorsPage'
 import { TicketsPage } from './TicketsPage'
 import type { HostYearResponse, MediaAsset, PublicTicketFundraiserItem, TournamentChampion } from '../../lib/types'
@@ -29,7 +29,7 @@ describe('publicSourceLabel', () => {
   })
 })
 
-describe('HostYearShowcase deduplication', () => {
+describe('HostYearPage', () => {
   const baseHostYear: HostYearResponse = {
     campaign: {
       id: '1',
@@ -97,42 +97,58 @@ describe('HostYearShowcase deduplication', () => {
     hafapass: { available: false, stale: false, fetchedAt: null, allTicketsUrl: null, events: [] },
   }
 
-  it('hides duplicate rendered event flyer in posts while keeping unrendered recap photo and hides empty donate box', () => {
-    const { container } = render(
-      <MemoryRouter>
-        <HostYearShowcase data={baseHostYear} />
-      </MemoryRouter>,
-    )
-    expect(container.querySelector('.host-donate-panel')).toBeNull()
-    const postImages = Array.from(container.querySelectorAll('.host-post-media img')).map((el) => el.getAttribute('src'))
-    expect(postImages).toEqual(['https://cdn.example.com/recap-only.jpg'])
+  const open = async (data: HostYearResponse) => {
+    vi.spyOn(api, 'publicHostYear').mockResolvedValue(data)
+    render(<MemoryRouter><HostYearPage /></MemoryRouter>)
+    await screen.findByRole('heading', { level: 1, name: /Class of 2017/ })
+  }
+
+  it('splits what is coming from what is done, and keeps every update', async () => {
+    await open({ ...baseHostYear, events: [...baseHostYear.events, { ...baseHostYear.events[0], id: '11', title: 'Golf 2090', status: 'planned', startsAt: null, dateLabel: 'Target May 2090', raisedDisplay: null, recapPhotos: [] }] })
+    const coming = screen.getByRole('heading', { name: 'Coming up' }).closest('section')!
+    const earlier = screen.getByRole('heading', { name: 'Earlier fundraisers' }).closest('section')!
+    expect(coming).toHaveTextContent('Golf 2090')
+    expect(coming).not.toHaveTextContent('Two Pints')
+    expect(earlier).toHaveTextContent('$6,205+ net raised')
+    expect(screen.getByRole('heading', { name: 'Duplicate flyer post' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Give online' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Golf tournament site' })).toHaveAttribute('href', expect.stringMatching(/^https:\/\/fd-golf\.shimizu-technology\.com\/?$/))
   })
 
-  it('keeps a post image shared with an upcoming fundraiser whose row has no image', () => {
-    const data: HostYearResponse = {
-      ...baseHostYear,
-      events: baseHostYear.events.map((event) => ({ ...event, status: 'planned' })),
-    }
-    const { container } = render(<MemoryRouter><HostYearShowcase data={data} /></MemoryRouter>)
-    expect(screen.getByRole('heading', { name: /Upcoming fundraisers/i })).toBeInTheDocument()
-    expect(container.querySelector('.fund-list--upcoming .fund-media')).toBeNull()
-    const postImages = Array.from(container.querySelectorAll('.host-post-media img')).map((el) => el.getAttribute('src'))
-    expect(postImages).toEqual(['https://cdn.example.com/flyer.jpg', 'https://cdn.example.com/recap-only.jpg'])
+  it('says so plainly when nothing is scheduled', async () => {
+    await open(baseHostYear)
+    expect(screen.getByText(/Nothing is scheduled right now/)).toBeInTheDocument()
   })
 })
 
 describe('Public UX polish pages', () => {
-  it('uses generic tournament and host-class wording when sponsorship metadata is absent', async () => {
+  const openGiving = (donationUrl: string | null) => {
+    const actual = { siteMode: { ...offlineSiteMode, sections: { ...offlineSiteMode.sections, fundraisers: true }, hostCampaign: { donationUrl } as never } }
+    vi.spyOn(siteModeContext, 'useSiteMode').mockReturnValue(actual as never)
+  }
+
+  it('doesn’t ask for sponsors while giving is paused', async () => {
+    openGiving(null)
     vi.spyOn(api, 'publicSponsors').mockResolvedValue({ tournament: null, sponsors: [] })
     render(<MemoryRouter><SponsorsPage /></MemoryRouter>)
-    expect(await screen.findByRole('heading', { name: /Partner with the FD Alumni Tournament/i })).toBeInTheDocument()
-    expect(screen.getByText(/as packages are finalized/)).toHaveTextContent('connect with the host class board')
-    expect(screen.getByText('Sponsorship levels for the coming tournament. Packages are being finalized.')).toBeInTheDocument()
-    expect(screen.getByText('Title & Diamond')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /View Host Year Hub/i })).toHaveAttribute('href', '/')
+    expect(await screen.findByRole('heading', { name: 'Sponsoring isn’t open right now' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'See the fundraisers' })).toHaveAttribute('href', '/host-year')
+    expect(screen.queryByText(/Put your business|Talk to anyone|packages/i)).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Sponsor levels' })).toBeNull()
+  })
+
+  it('uses generic tournament and host-class wording when sponsorship metadata is absent', async () => {
+    openGiving('https://give.example.com')
+    vi.spyOn(api, 'publicSponsors').mockResolvedValue({ tournament: null, sponsors: [] })
+    render(<MemoryRouter><SponsorsPage /></MemoryRouter>)
+    expect(await screen.findByText('Talk to anyone in the host class. Packages are being finalized, so ask what each level costs and includes.')).toBeInTheDocument()
+    expect(screen.getByText('Put your business behind the tournament.')).toBeInTheDocument()
+    expect(within(screen.getByRole('list', { name: 'Sponsor levels' })).getAllByRole('listitem').length).toBeGreaterThan(3)
+    expect(screen.queryByText(/\$\d/)).toBeNull()
   })
 
   it('uses the published tournament year and host class in the sponsor invitation', async () => {
+    openGiving('https://give.example.com')
     vi.spyOn(api, 'publicSponsors').mockResolvedValue({
       tournament: {
         id: '2030', name: 'FD Alumni', year: 2030, startDate: '2030-06-20',
@@ -141,11 +157,10 @@ describe('Public UX polish pages', () => {
       sponsors: [],
     })
     render(<MemoryRouter><SponsorsPage /></MemoryRouter>)
-    expect(await screen.findByText(/as 2030 packages are finalized/)).toHaveTextContent('Class of 2020 board')
-    expect(screen.getByText(/Sponsorship levels for 2030/)).toBeInTheDocument()
+    expect(await screen.findByText(/The 2030 packages are being finalized/)).toHaveTextContent('Talk to anyone in the Class of 2020.')
   })
 
-  it('sorts underscore schedule graphics after action photos in GalleryPage', async () => {
+  it('keeps schedule graphics apart from the photos in GalleryPage', async () => {
     const assets: MediaAsset[] = [
       { id: '1', tournamentId: '1', gameId: null, title: '2027 tournament', source: 'FDAA', mediaType: 'photo', imageUrl: 'https://cdn.example.com/2027_schedule.png', articleUrl: null, caption: null, takenAt: null, tags: null, tagList: [] },
       { id: '2', tournamentId: '1', gameId: null, title: 'Maroon Championship Dunk', source: 'GSPN', mediaType: 'photo', imageUrl: 'https://cdn.example.com/dunk.jpg', articleUrl: null, caption: null, takenAt: null, tags: null, tagList: [] },
@@ -155,8 +170,10 @@ describe('Public UX polish pages', () => {
       mediaAssets: assets,
     })
     render(<MemoryRouter><GalleryPage /></MemoryRouter>)
-    const headings = await screen.findAllByRole('heading', { level: 2 })
-    expect(headings.map((h) => h.textContent)).toEqual(['Maroon Championship Dunk', '2027 tournament'])
+    expect(await screen.findByRole('button', { name: 'Open photo 1, Maroon Championship Dunk' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /2027 tournament/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Flyers' }))
+    expect(screen.getByRole('button', { name: 'Open flyer 1, 2027 tournament' })).toBeInTheDocument()
   })
 
   it('uses tournament year on TicketsPage and skips internal detail links for HåfaPass-only hp- items', async () => {
@@ -180,16 +197,17 @@ describe('Public UX polish pages', () => {
     })
     render(
       <MemoryRouter>
-        <SiteModeProvider>
+        <siteModeContext.SiteModeProvider>
           <TicketsPage />
-        </SiteModeProvider>
+        </siteModeContext.SiteModeProvider>
       </MemoryRouter>,
     )
-    expect(await screen.findByRole('heading', { name: '2026 Fundraisers & Tournament Tickets' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '2026 tickets' })).toBeInTheDocument()
+    // Only what someone can still buy is on the ticket page. Finished nights live on the host-year page.
     const cards = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
-    expect(cards).toEqual(['Hafapass Snapshot Event', 'Past Night'])
+    expect(cards).toEqual(['Hafapass Snapshot Event'])
+    expect(screen.getByRole('link', { name: 'Buy tickets' })).toHaveAttribute('href', 'https://hafapass.com/e/99')
     expect(screen.queryByRole('link', { name: /Event details/i })).not.toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /View recap/i })).toHaveAttribute('href', '/fundraisers/10')
   })
 
   it('loads available archive years on NewsPage and fetches selected year articles', async () => {
@@ -206,7 +224,7 @@ describe('Public UX polish pages', () => {
       })
     render(<MemoryRouter><NewsPage /></MemoryRouter>)
     expect(await screen.findByText('2026 Title Game')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '2025' }))
+    fireEvent.change(screen.getByLabelText('Year'), { target: { value: '2025' } })
     expect(await screen.findByText('2025 Recap')).toBeInTheDocument()
     expect(spy).toHaveBeenLastCalledWith({ year: 2025, limit: 200 })
   })
@@ -252,11 +270,11 @@ describe('Public UX polish pages', () => {
         <Routes><Route path="/history/:year" element={<HistoryDetailPage />} /></Routes>
       </MemoryRouter>,
     )
-    expect(await screen.findByText(/Show 1 archived schedule slot without recorded scores/i)).toBeInTheDocument()
+    expect(await screen.findByText('1 of 2 games have a score on record.')).toBeInTheDocument()
     expect(screen.queryByText(/WhatsApp confirmation/i)).not.toBeInTheDocument()
   })
 
-  it('omits duplicate combined-class panel on ClassProfilePage when solo titles already cover the records', async () => {
+  it('lists a class’s title once on ClassProfilePage', async () => {
     const title: TournamentChampion = {
       id: 'c1',
       tournamentId: 't24',
@@ -289,8 +307,8 @@ describe('Public UX polish pages', () => {
         <Routes><Route path="/classes/:classKey" element={<ClassProfilePage />} /></Routes>
       </MemoryRouter>,
     )
-    expect(await screen.findByRole('heading', { name: 'Title history' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Combined class context' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Class of 2017' })).toBeInTheDocument()
+    expect(screen.getAllByText(/^Won the title/)).toHaveLength(1)
     expect(screen.queryByText(/WhatsApp confirmation/i)).not.toBeInTheDocument()
   })
 })

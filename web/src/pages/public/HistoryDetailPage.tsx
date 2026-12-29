@@ -7,6 +7,7 @@ import { Band, Loading, More, PageTop, StaleNote, Trouble } from '../../componen
 import { Photo } from '../../components/public/Photo'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { StoryList } from '../../components/public/Stories'
+import { ordinal } from './HomePage'
 import { SponsorLogos } from './SponsorsPage'
 import { StandingsTable } from './StandingsPage'
 import { api } from '../../lib/api'
@@ -18,7 +19,7 @@ import { useAsync } from '../../lib/hooks'
 import { isRealPhoto, photoCredit, photoNote } from '../../lib/photos'
 import { staticChampionRecords, staticChampionsForYear } from '../../lib/staticChampions'
 import { softenShoutedTitle } from '../../lib/titleCase'
-import type { Article, MediaAsset, TournamentChampion } from '../../lib/types'
+import type { Article, MediaAsset, Tournament, TournamentChampion } from '../../lib/types'
 import { safeHttpsHref } from '../../lib/urls'
 import { Out } from '../../components/public/kit'
 
@@ -98,7 +99,7 @@ export function HistoryDetailPage() {
       <PageTop
         back={back}
         title={yearTitle(numericYear, champions, main)}
-        lead={[tournament && tournament.status !== 'cancelled' && main?.status !== 'cancelled' && formatTournamentWindow(tournament), tournament?.hostClassLabel && `Hosted by the ${tournament.hostClassLabel}`].filter(Boolean).join('. ') || undefined}
+        lead={yearLead(tournament, main?.status === 'cancelled')}
         media={cover && <Photo url={cover.imageUrl} ratio="3 / 2" eager sizes="(min-width: 900px) 46vw, 100vw" credit={photoCredit(cover)} />}
       />
       {Boolean(archive?.failed.length) && <StaleNote onRetry={reload}>Some of this page didn’t load: {archive!.failed.join(', ')}.</StaleNote>}
@@ -169,6 +170,18 @@ function yearTitle(year: number, records: TournamentChampion[], main?: Tournamen
   const editions = records.filter((record) => record.editionLabel)
   if (editions.length > 1) return `${year}: ${editions.length} tournaments in one year`
   return `${year} tournament`
+}
+
+/** "The 43rd. Jul 3–30, 2026. Hosted by the Class of 2016, “Summer of Sixteen”." */
+function yearLead(tournament: Tournament | null, cancelled: boolean) {
+  if (!tournament) return undefined
+  const host = tournament.hostClassLabel && `Hosted by the ${tournament.hostClassLabel}`
+  const parts = [
+    !cancelled && tournament.editionNumber && `The ${ordinal(tournament.editionNumber)} alumni tournament`,
+    !cancelled && tournament.status !== 'cancelled' && formatTournamentWindow(tournament),
+    [host, tournament.theme && `“${tournament.theme}”`].filter(Boolean).join(', '),
+  ].filter(Boolean)
+  return parts.length ? `${parts.join('. ')}.` : undefined
 }
 
 /** A team or crowd picture first; any real photo otherwise. */

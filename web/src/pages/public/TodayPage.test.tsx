@@ -28,20 +28,19 @@ const payload: TonightPayload = {
   }],
 }
 
-it('places alerts and predictions above the companion sections on mobile', async () => {
+it('puts alerts first, then food, events and notes, votes and the host class', async () => {
   vi.spyOn(api, 'publicToday').mockResolvedValue(payload)
   render(<MemoryRouter initialEntries={[`/today?date=${date}`]}><TodayPage /></MemoryRouter>)
 
   await screen.findByText('Chicken plate')
   const alerts = screen.getByRole('alert')
   const hierarchy = [
-    alerts, screen.getByRole('heading', { name: 'Fan Predictions' }), screen.getByRole('heading', { name: 'Host Class Spotlight' }),
-    screen.getByRole('heading', { name: 'Food & Drink Menu' }), screen.getByRole('heading', { name: /Special Events/ }),
-    screen.getByRole('heading', { name: 'Organizer Updates' }),
+    alerts, screen.getByRole('heading', { name: 'Food and drinks' }), screen.getByRole('heading', { name: 'Also tonight' }),
+    screen.getByRole('heading', { name: 'Good to know' }), screen.getByRole('heading', { name: 'Who wins?', level: 2 }),
+    screen.getByRole('heading', { name: 'Tonight’s hosts' }),
   ]
   hierarchy.slice(1).forEach((section, index) => expect(hierarchy[index].compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy())
   expect(screen.getByText('Sold out')).toBeInTheDocument()
-  expect(screen.getByText('$12')).toBeInTheDocument()
   expect(screen.getByText('Father-Son Night')).toBeInTheDocument()
   expect(screen.queryByText('Legacy BBQ')).not.toBeInTheDocument()
 })
@@ -54,10 +53,10 @@ it('jumps from a rest day to the next dated guide and falls back to the legacy m
       : { ...payload, gameDayNote: null, updates: [], predictionPolls: [] }
   ))
   render(<MemoryRouter initialEntries={[`/today?date=${date}`]}><TodayPage /></MemoryRouter>)
-  expect(await screen.findByRole('heading', { name: 'Rest day at The Jungle' })).toBeInTheDocument()
-  expect(screen.queryByRole('heading', { name: 'Organizer Updates' })).not.toBeInTheDocument()
-  expect(screen.queryByRole('heading', { name: /Special Events/ })).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: /Next scheduled night/ }))
+  expect(await screen.findByRole('heading', { name: 'Rest day. No games tonight.' })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Good to know' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Also tonight' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: /Next game night/ }))
   await waitFor(() => expect(fetch).toHaveBeenLastCalledWith(expect.objectContaining({ date: next }), expect.anything()))
   expect(await screen.findByText('Legacy BBQ')).toBeInTheDocument()
   expect(screen.queryByText('Parking update')).not.toBeInTheDocument()
@@ -74,11 +73,11 @@ it('shows the rest-day empty state when a published note has no populated fields
     },
   })
   render(<MemoryRouter initialEntries={[`/today?date=${date}`]}><TodayPage /></MemoryRouter>)
-  expect(await screen.findByRole('heading', { name: 'Rest day at The Jungle' })).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: /Next scheduled night/ })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Rest day. No games tonight.' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /Next game night/ })).toBeInTheDocument()
 })
 
-it('renders per-row away/home scores with winner emphasis and hides pending ticket/stream chips', async () => {
+it('shows each side’s score, marks the winner and lists only links that exist', async () => {
   const finalGame = {
     id: 'g-final',
     tournamentId: '1',
@@ -115,30 +114,23 @@ it('renders per-row away/home scores with winner emphasis and hides pending tick
   })
 
   const { container } = render(<MemoryRouter initialEntries={[`/today?date=${date}`]}><TodayPage /></MemoryRouter>)
-  await screen.findByRole('heading', { name: 'Tip-offs & Live Scores' })
+  await screen.findByRole('heading', { name: 'Games' })
 
-  const cards = container.querySelectorAll('.today-game-card')
-  expect(cards).toHaveLength(2)
+  // The game being played comes first, with only the links that exist.
+  const [live, finished] = [...container.querySelectorAll('.game-row')]
+  expect(live).toHaveTextContent('Live')
+  expect(live.querySelector('a[href="https://hafapass.com/e/fd-game"]')).not.toBeNull()
+  expect(live.querySelector('a[href="https://youtube.com/watch?v=live123"]')).not.toBeNull()
 
-  // First card: final game with per-row scores, winner emphasis on home row, no combined score strip, no pending chips or empty actions
-  const finalRows = cards[0].querySelectorAll('.today-scoreboard-row')
-  expect(finalRows).toHaveLength(2)
-  expect(finalRows[0]).toHaveTextContent('Class of 2016')
-  expect(finalRows[0]).toHaveTextContent('51')
-  expect(finalRows[0]).not.toHaveClass('today-scoreboard-row--winner')
-  expect(finalRows[1]).toHaveTextContent('Class of 2017')
-  expect(finalRows[1]).toHaveTextContent('54')
-  expect(finalRows[1]).toHaveClass('today-scoreboard-row--winner')
-  expect(cards[0].textContent).not.toContain('51 – 54')
-  expect(cards[0].querySelector('.today-score-strip')).toBeNull()
-  expect(cards[0].querySelector('.game-actions')).toBeNull()
-  expect(screen.queryByText(/Tickets pending/i)).not.toBeInTheDocument()
-  expect(screen.queryByText(/Stream pending/i)).not.toBeInTheDocument()
-
-  // Second card: live game with real ticket and stream links renders those actions
-  expect(cards[1].querySelector('.game-actions')).not.toBeNull()
-  expect(cards[1].querySelector('a[href="https://hafapass.com/e/fd-game"]')).not.toBeNull()
-  expect(cards[1].querySelector('a[href="https://youtube.com/watch?v=live123"]')).not.toBeNull()
+  const sides = finished.querySelectorAll('.game-side')
+  expect(sides[0]).toHaveTextContent('2016')
+  expect(sides[0]).toHaveTextContent('51')
+  expect(sides[0]).not.toHaveClass('is-winner')
+  expect(sides[1]).toHaveTextContent('2017')
+  expect(sides[1]).toHaveTextContent('54')
+  expect(sides[1]).toHaveClass('is-winner')
+  expect(finished.querySelector('.game-extra')).toBeNull()
+  expect(screen.queryByText(/pending/i)).not.toBeInTheDocument()
 })
 
 it('shows an offline saved-scores notice with timestamp when the browser goes offline', async () => {
@@ -150,8 +142,8 @@ it('shows an offline saved-scores notice with timestamp when the browser goes of
   await screen.findByText('Chicken plate')
 
   fireEvent(window, new Event('offline'))
-  expect(await screen.findByRole('status')).toHaveTextContent(/Offline · showing saved scores as of .* Guam time\./)
+  expect(await screen.findByRole('status')).toHaveTextContent('You’re offline. Showing saved scores from 7:42 PM.')
 
   fireEvent(window, new Event('online'))
-  await waitFor(() => expect(screen.queryByText(/Offline · showing saved scores/)).not.toBeInTheDocument())
+  await waitFor(() => expect(screen.queryByText(/You’re offline/)).not.toBeInTheDocument())
 })

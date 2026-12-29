@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { api } from '../../lib/api'
@@ -62,68 +62,57 @@ function mockYearArchive() {
   vi.spyOn(api, 'publicSponsors').mockResolvedValue({ tournament: season, sponsors: [] })
 }
 
-it('shows division titles, source and video links, and explains primary class credits on History', async () => {
-  vi.spyOn(api, 'publicTournaments').mockResolvedValue({ activeTournament: season, tournaments: [season] })
+it('lists each year’s champions with a link to that year', async () => {
   vi.spyOn(api, 'publicChampions').mockResolvedValue({ championRecords: champions, titleCounts: staticTitleCounts(), entryTitleCounts: [] })
   openArchive('/history')
 
-  const timeline = (await screen.findByRole('heading', { name: 'Tournament champions' })).closest('.panel')! as HTMLElement
-  const gold = within(timeline).getByText('2026 Gold').closest('article')!
-  expect(within(gold).getByText('Gold')).toBeInTheDocument()
-  expect(within(gold).getByRole('link', { name: /highlight video/i })).toHaveAttribute('href', '/history/2026#archive-video-33')
-  const platinum = within(timeline).getByText('2026 Platinum').closest('article')!
-  expect(within(platinum).getByText(/Luis Cruz/)).toBeInTheDocument()
-  expect(within(platinum).getByRole('link', { name: /source/i })).toHaveAttribute('href', expect.stringContaining('guamsportsnetwork.com'))
-  expect(screen.getByText(/Shared-team primary wins/)).toHaveTextContent('Gold and Platinum titles')
+  const gold = await screen.findByRole('link', { name: /2026\s*Gold/ })
+  expect(gold).toHaveAttribute('href', '/history/2026')
+  expect(screen.getByRole('link', { name: /2026\s*Platinum/ })).toHaveTextContent('41–20')
+  expect(screen.getByText(/A shared title counts for each class on the team/)).toHaveTextContent('not Gold or Platinum')
+  expect(screen.getByRole('link', { name: 'Class of 2006, 8 titles' })).toHaveAttribute('href', '/classes/06')
+
+  // The class finder has its own decades, so pick the one in the year list.
+  const decades = screen.getAllByRole('button', { name: '1990s' })
+  fireEvent.click(decades[0])
+  // 1990 has no result on file, so the list says so instead of skipping it.
+  expect(screen.getByText('Not on record')).toBeInTheDocument()
 })
 
-it('shows host details, champion media, categorized coverage and top performers in the year archive', async () => {
+it('shows hosts, theme, scorers, stories and video in the year archive', async () => {
   mockYearArchive()
   vi.spyOn(api, 'publicChampions').mockResolvedValue({ championRecords: champions, titleCounts: [], entryTitleCounts: [] })
   openArchive('/history/2026')
 
-  expect(await screen.findByText('Host Class · Class of 2016')).toBeInTheDocument()
-  expect(screen.getByText('Edition #43')).toBeInTheDocument()
-  expect(screen.getByText('Theme · Summer of Sixteen')).toBeInTheDocument()
+  expect(await screen.findByText(/The 43rd alumni tournament.*Hosted by the Class of 2016, “Summer of Sixteen”\./)).toBeInTheDocument()
   expect(screen.getByText('Noah Tenorio 19 pts')).toBeInTheDocument()
-  expect(screen.getByText('Championship', { exact: true })).toBeInTheDocument()
-  expect(screen.getByText('18 photos')).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Highlight Videos & Broadcasts' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /highlight video/i })).toHaveAttribute('href', '/history/2026#archive-video-33')
+  expect(screen.getByText('Maroon finals recap')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Watch highlights' })).toHaveAttribute('href', '#archive-video-33')
   expect(screen.getByRole('button', { name: /play gold championship broadcast/i })).toBeInTheDocument()
+  expect(screen.getByText(/Luis Cruz/)).toBeInTheDocument()
 })
 
-it('shows the enriched static records even when History and year endpoints fail', async () => {
+it('keeps the saved champions when the server is down', async () => {
   mockYearArchive()
-  vi.spyOn(api, 'publicTournaments').mockRejectedValue(new Error('Offline'))
   vi.spyOn(api, 'publicChampions').mockRejectedValue(new Error('Offline'))
   openArchive('/history')
 
-  expect(await screen.findByText(/preserved offline champion archive/)).toBeInTheDocument()
-  const timeline = screen.getByRole('heading', { name: 'Tournament champions' }).closest('.panel')! as HTMLElement
-  const maroon = within(timeline).getByText('2024 Maroon').closest('article')!
-  expect(within(maroon).getByText(/Leon Shimizu/)).toBeInTheDocument()
-  fireEvent.click(within(maroon).getByRole('link', { name: 'Class of 2016/17' }))
-  expect(await screen.findByText(/preserved offline champion records/)).toBeInTheDocument()
-  expect(screen.getByText('2024 Gold')).toBeInTheDocument()
+  expect(await screen.findByText(/You’re seeing the saved list/)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('link', { name: /2024.*2016\/17/ }))
+  expect(await screen.findByText(/didn’t load: champions/)).toBeInTheDocument()
+  expect(screen.getByText(/Leon Shimizu/)).toBeInTheDocument()
+  expect(screen.getByText('Gold champions')).toBeInTheDocument()
 })
 
-it('filters the cross-year gallery to videos or photos', async () => {
-  const request = vi.spyOn(api, 'publicMedia').mockImplementation(async ({ mediaType } = {}) => ({
-    tournament: null,
-    mediaAssets: mediaType === 'video' ? [video] : mediaType === 'photo' ? [photo] : [video, photo],
-  }))
+it('switches the gallery between photos and videos', async () => {
+  const request = vi.spyOn(api, 'publicMedia').mockResolvedValue({ tournament: null, mediaAssets: [video, photo] })
   openArchive('/gallery')
 
-  expect(await screen.findByText(photo.title)).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: /play gold championship broadcast/i })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: /Open photo 1, Opening Night/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /play gold/i })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Videos' }))
-  expect(await screen.findByText(video.title)).toBeInTheDocument()
-  expect(screen.queryByText(photo.title)).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /play gold championship broadcast/i })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /Open photo/ })).toBeNull()
   expect(screen.getByRole('button', { name: 'Videos' })).toHaveAttribute('aria-pressed', 'true')
-  expect(request).toHaveBeenLastCalledWith({ archive: true, limit: 200, mediaType: 'video' })
-
-  fireEvent.click(screen.getByRole('button', { name: 'Photos' }))
-  expect(await screen.findByText(photo.title)).toBeInTheDocument()
-  expect(screen.queryByText(video.title)).not.toBeInTheDocument()
+  expect(request).toHaveBeenCalledTimes(1)
 })

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { api } from '../../lib/api'
@@ -8,7 +8,11 @@ import type { Game, HomeHostCampaignSummary } from '../../lib/types'
 import { campaign, hostYear, tournament, upcomingEvent } from '../../test/fundraiserFixtures'
 import { HomePage } from './HomePage'
 
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  window.localStorage.clear()
+})
 
 const hostCampaign: HomeHostCampaignSummary = { ...campaign, nextEvent: upcomingEvent }
 
@@ -40,47 +44,62 @@ function makeGame(id: string, status: Game['status'], awayName: string, homeName
   }
 }
 
-it('renders the entire fundraising headquarters from the home request', async () => {
+const main = () => within(document.querySelector<HTMLElement>('.home-hero, .scoreboard')!)
+
+it('opens the off season with dates, the class finder, the host class and the court', async () => {
   const home = mockHome('fundraising', { hostYear })
   const standalone = vi.spyOn(api, 'publicHostYear')
   open()
 
-  expect(await screen.findByRole('heading', { name: 'Alumni Host Year' })).toBeInTheDocument()
-  expect(screen.getByText('Countdown to tip-off')).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Raised $4,200 of $30,000' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Upcoming fundraisers & events' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Completed & past fundraisers' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Event details' })).toHaveAttribute('href', '/fundraisers/20')
-  expect(screen.getByRole('link', { name: 'Buy tickets' })).toHaveAttribute('href', 'https://example.com/tickets')
-  const recapCard = within(screen.getByRole('heading', { name: 'Alumni night' }).closest('li')!)
-  expect(recapCard.getByText('Completed')).toBeInTheDocument()
-  expect(recapCard.getByText('$4,200 raised')).toBeInTheDocument()
-  expect(recapCard.getByRole('link', { name: 'View recap & photos' })).toHaveAttribute('href', '/fundraisers/21')
-  expect(screen.getByRole('heading', { name: 'Alumni night' }).closest('li')?.querySelector('img')).toHaveAttribute('src', 'https://images.example.com/team.jpg')
-  expect(screen.getByRole('heading', { name: 'Ways to donate & sponsor' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Class updates & recaps' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Host class update' })).toBeInTheDocument()
-  expect(screen.getByRole('region', { name: 'Find Your Class' })).toBeInTheDocument()
+  expect(await screen.findByText('$4,200')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/See you in The.Jungle\./)
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'Raised $4,200 of $30,000')
+  expect(screen.getByRole('heading', { name: 'Find your class' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /Alumni dinner/ })).toHaveAttribute('href', '/fundraisers/20')
+  expect(screen.getByRole('link', { name: 'Give online' })).toHaveAttribute('href', 'https://example.com/donate')
+  expect(screen.getByRole('heading', { name: 'Who won it' })).toBeInTheDocument()
   expect(home).toHaveBeenCalledTimes(1)
   expect(standalone).not.toHaveBeenCalled()
 })
 
-it('leads with countdown and schedule in schedule-ready mode, with fundraising secondary', async () => {
-  const game = makeGame('1', 'scheduled', 'Class 2017', 'Class 2018')
-  mockHome('schedule_ready', { schedulePreview: [game] })
-  open()
+it('makes whatever is on sale the main button, and asks for nothing when nothing is', async () => {
+  mockHome('fundraising', { hostYear })
+  const { unmount } = render(<MemoryRouter><HomePage /></MemoryRouter>)
+  expect(await screen.findByText('Open now: Alumni dinner')).toBeInTheDocument()
+  expect(main().getByRole('link', { name: 'Buy tickets' })).toHaveAttribute('href', 'https://example.com/tickets')
+  unmount()
 
-  const hero = within(await screen.findByRole('region', { name: 'Season overview' }))
-  expect(hero.getByRole('heading', { name: '2090 Tournament Schedule' })).toBeInTheDocument()
-  expect(hero.getByText(/days until tip-off/)).toBeInTheDocument()
-  expect(hero.getByRole('link', { name: 'Teams & Rosters' })).toHaveAttribute('href', '/teams')
-  expect(hero.getByRole('link', { name: 'Tickets' })).toHaveAttribute('href', '/tickets')
-  expect(screen.getByRole('link', { name: /Class 2017 at Class 2018/ })).toHaveAttribute('href', '/schedule')
-  expect(screen.getByRole('link', { name: 'Explore fundraisers' })).toHaveAttribute('href', '/host-year/alumni-host-year')
-  expect(screen.queryByText('Raised $4,200 of $30,000')).toBeNull()
+  mockHome('fundraising', { hostYear: { ...hostYear, campaign: { ...campaign, donationUrl: null }, events: [] } })
+  open()
+  await screen.findByText('$4,200')
+  expect(screen.queryByText(/Open now/)).toBeNull()
+  expect(main().getAllByRole('link').map((link) => link.textContent)).toEqual(['Find your class', 'Meet the host class'])
+  cleanup()
+
+  mockHome('fundraising', { hostYear: { ...hostYear, campaign: { ...campaign, donationUrl: null }, events: hostYear.events.map((event) => ({ ...event, status: 'planned' as const, startsAt: null, endsAt: null, externalUrl: null, hafapass: null })) } })
+  open()
+  await screen.findByText('$4,200')
+  expect(main().getAllByRole('link').map((link) => link.textContent)).toEqual(['Find your class', 'See the fundraisers'])
 })
 
-it('leads live mode with the deduplicated scoreboard and Tonight at The Jungle', async () => {
+it('says dates are tentative instead of counting down to them', async () => {
+  mockHome('fundraising', { hostYear: { ...hostYear, campaign: { ...campaign, countdownLabel: 'Tentative tournament dates' } } })
+  open()
+  expect(await screen.findByText('Tentative. FDMSAA sets the final dates.')).toBeInTheDocument()
+  expect(screen.queryByText(/to tip-off/)).toBeNull()
+})
+
+it('leads with the schedule once it is published', async () => {
+  mockHome('schedule_ready', { schedulePreview: [makeGame('1', 'scheduled', 'Class 2017', 'Class 2018')] })
+  open()
+  expect(await screen.findByRole('link', { name: 'See the schedule' })).toHaveAttribute('href', '/schedule')
+  expect(screen.getByRole('link', { name: 'Tickets' })).toHaveAttribute('href', '/tickets')
+  expect(screen.getByText(/days to tip-off/)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: '2017' })).toHaveAttribute('href', '/teams/a-1')
+  expect(screen.getByRole('link', { name: 'See the fundraisers' })).toHaveAttribute('href', '/host-year/alumni-host-year')
+})
+
+it('turns into the scoreboard on game night, one row per game', async () => {
   const liveOne = makeGame('live-1', 'live', 'Class 2006', 'Class 2017')
   const liveTwo = makeGame('live-2', 'live', 'Class 2008', 'Class 2010')
   const todayGames = [liveOne, ...Array.from({ length: 6 }, (_, i) => makeGame(`scheduled-${i}`, 'scheduled', `Class ${2020 + i}`, 'Class 2016'))]
@@ -92,86 +111,58 @@ it('leads live mode with the deduplicated scoreboard and Tonight at The Jungle',
     alerts: [{ id: 'alert-1', tournamentId: '1', severity: 'urgent', title: 'Parking update',
       message: 'Use the west lot.', active: true, startsAt: null, expiresAt: null }],
   })
-
   open()
-  const scoreboard = await screen.findByRole('region', { name: 'The Jungle Scoreboard' })
-  const cards = within(scoreboard).getAllByRole('listitem')
-  expect(cards).toHaveLength(8)
-  expect(cards[0]).toHaveTextContent('LIVE')
-  expect(cards[0]).toHaveTextContent('Class 2006')
-  expect(cards[1]).toHaveTextContent('Class 2008')
-  const tonight = within(scoreboard.nextElementSibling as HTMLElement)
-  expect(tonight.getByRole('heading', { name: 'Tonight at The Jungle' })).toBeInTheDocument()
-  expect(tonight.getByRole('link', { name: /Tonight’s guide/ })).toHaveAttribute('href', '/today')
-  expect(tonight.getByText('BBQ plates')).toBeInTheDocument()
-  expect(tonight.getByText('Class of 2017')).toBeInTheDocument()
-  expect(tonight.getByText('Use the west lot.')).toBeInTheDocument()
-  expect(tonight.getAllByRole('link', { name: /at Class/ })).toHaveLength(6)
-  expect(screen.getByRole('region', { name: 'Find Your Class' })).toBeInTheDocument()
-  expect(screen.queryByText('Raised $4,200 of $30,000')).toBeNull()
+  expect(await screen.findByRole('link', { name: 'Tonight’s full guide' })).toHaveAttribute('href', '/today')
+  const rows = [...document.querySelectorAll('.scoreboard .game-row')]
+  expect(rows).toHaveLength(8)
+  expect(rows[0]).toHaveTextContent('Live')
+  expect(rows[0]).toHaveTextContent('2006')
+  expect(screen.getByRole('alert')).toHaveTextContent('Use the west lot.')
+  expect(screen.getByText('BBQ plates')).toBeInTheDocument()
+  expect(screen.queryByRole('progressbar')).toBeNull()
 })
 
-it('shows recap champions with archive link, class search and the optional handoff banner', async () => {
-  const record = staticChampionRecords().find((champion) => champion.championLabel)!
+it('names the champion after the final and keeps the host class', async () => {
+  const record = { ...staticChampionRecords().find((champion) => champion.year === 2024 && champion.primary)!, year: 2090 }
   const fetch = mockHome('tournament_recap', { championRecords: [record] })
   const payload = await api.publicHome()
   fetch.mockResolvedValue({ ...payload, siteMode: { ...payload.siteMode, recap: {
     headline: 'From tip-off to the trophy', summary: 'A season to remember.', handoffBannerEnabled: true,
   } } })
-  const { container } = render(<MemoryRouter><HomePage /></MemoryRouter>)
-  expect(await screen.findByRole('heading', { name: 'From tip-off to the trophy' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: 'Champions' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /2090 season archive/i })).toHaveAttribute('href', '/history/2090')
-  expect(screen.getByRole('region', { name: 'Find Your Class' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Meet the host class' })).toHaveAttribute('href', '/host-year/alumni-host-year')
-  expect(screen.queryByRole('heading', { name: 'The Jungle Scoreboard' })).toBeNull()
-  expect(container.querySelectorAll('.eyebrow')).toHaveLength(0)
-})
-
-it('renders a Season Archive & Highlights fallback in tournament_recap mode when no champion records exist', async () => {
-  const fetch = mockHome('tournament_recap', { championRecords: [] })
-  const payload = await api.publicHome()
-  fetch.mockResolvedValue({
-    ...payload,
-    siteMode: {
-      ...payload.siteMode,
-      recap: { headline: '2090 Tournament Recap', summary: null, handoffBannerEnabled: false },
-    },
-  })
   open()
-
-  expect(await screen.findByRole('heading', { name: '2090 Tournament Recap' })).toBeInTheDocument()
-  expect(screen.getByRole('heading', { name: '2090 Season Archive' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /2090 Season Archive/i })).toHaveAttribute('href', '/history/2090')
-  expect(screen.getByRole('link', { name: /Tournament History/i })).toHaveAttribute('href', '/history')
-  expect(screen.getByRole('link', { name: /Photo Gallery/i })).toHaveAttribute('href', '/gallery')
-  expect(screen.queryByText(/admin|publish|enter champion/i)).toBeNull()
+  expect(await screen.findByRole('heading', { name: 'From tip-off to the trophy' })).toBeInTheDocument()
+  expect(screen.getByText('2016/17 won it, 58–56 over 2013')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'See the 2090 tournament' })).toHaveAttribute('href', '/history/2090')
+  expect(screen.getByRole('link', { name: 'See the fundraisers' })).toHaveAttribute('href', '/host-year/alumni-host-year')
+  expect(screen.queryByText(/is hosting/)).toBeNull()
 })
 
-it('offers the static champions archive when the API is unreachable', async () => {
+it('makes no claim about a champion that isn’t recorded yet', async () => {
+  mockHome('tournament_recap')
+  open()
+  expect(await screen.findByRole('heading', { name: '2090 tournament is in the books.' })).toBeInTheDocument()
+  expect(screen.queryByText(/won it[.,]/)).toBeNull()
+})
+
+it('still has champions and the class finder when the server is down', async () => {
   vi.spyOn(api, 'publicHome').mockRejectedValue(new Error('Offline'))
   open()
-  await screen.findByRole('heading', { name: 'Recent champions' })
-  expect(screen.getByRole('heading', { name: 'Class of 2017' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: 'Full history' })).toHaveAttribute('href', '/history')
+  expect(await screen.findByRole('heading', { name: 'Who won it' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Find your class' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Champions back to 1985' })).toHaveAttribute('href', '/history')
 })
 
-it('renders Tonight at The Jungle in schedule_ready when explicitly enabled without duplicating inline alerts', async () => {
+it('shows the night’s details early when organizers turn them on', async () => {
   const fetch = mockHome('schedule_ready', {
     gameDayNote: {
       id: 'note-2', tournamentId: '1', date: '2090-07-08', active: true,
       hostClass: null, foodMenu: null, announcement: null, sponsorShoutout: null,
       hostSpotlight: { hostClassLabel: 'Class of 2017' }, menuItems: [{ name: 'Red rice plates' }],
     },
-    alerts: [{
-      id: 'alert-2', tournamentId: '1', severity: 'urgent', title: 'Gate update',
-      message: 'Doors open at 5pm.', active: true, startsAt: null, expiresAt: null,
-    }],
   })
   const payload = await api.publicHome()
   fetch.mockResolvedValue({ ...payload, siteMode: { ...payload.siteMode, sections: { ...payload.siteMode.sections, tonight: true } } })
   open()
-  expect(await screen.findByRole('heading', { name: 'Tonight at The Jungle' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'Game night, July 8' })).toBeInTheDocument()
   expect(screen.getByText('Red rice plates')).toBeInTheDocument()
-  expect(screen.queryByText('Doors open at 5pm.')).toBeNull()
 })

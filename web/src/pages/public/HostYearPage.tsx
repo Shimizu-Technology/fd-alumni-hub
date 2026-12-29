@@ -76,7 +76,7 @@ function HostYear({ data }: { data: HostYearResponse }) {
         ) : <p className="fd-lead">{phase === 'after' ? 'The tournament is over. Thank you to everyone who came out.' : 'Nothing is scheduled right now. New dates are listed here first.'}</p>}
       </Band>
 
-      <MeterBand meter={campaign.meter} donationUrl={campaign.donationUrl} instructions={phase === 'after' ? null : campaign.donationInstructions} over={phase === 'after'} />
+      <MeterBand meter={campaign.meter} donationUrl={campaign.donationUrl} hostName={hostClass?.displayName} fundraisersTo={open.length ? '#upcoming-fundraisers' : null} instructions={phase === 'after' ? null : campaign.donationInstructions} over={phase === 'after'} />
 
       {past.length > 0 && <Band tone="wall" title="Earlier fundraisers"><EventRows events={past} /></Band>}
 

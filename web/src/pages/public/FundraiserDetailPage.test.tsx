@@ -29,15 +29,15 @@ it('shows the full flyer and live purchase link on the alternate detail route', 
   const load = vi.spyOn(api, 'publicFundraiser').mockResolvedValue({ event: upcomingEvent, campaign, hafapass })
   open('/host-year/events/20')
   expect(await screen.findByRole('heading', { name: 'Alumni dinner' })).toBeInTheDocument()
-  await waitFor(() => expect(document.title).toBe('Alumni dinner | FD Alumni Basketball Hub'))
+  await waitFor(() => expect(document.title).toBe('Alumni dinner | FD Alumni Basketball'))
   expect(load).toHaveBeenCalledWith('20')
   expect(screen.getByRole('img', { name: 'Flyer for Alumni dinner' })).toHaveAttribute('src', upcomingEvent.imageUrl)
   expect(screen.getByText('Tickets on sale')).toBeInTheDocument()
-  expect(screen.getByText('Main hall', { exact: false })).toBeInTheDocument()
+  expect(screen.getByText('Main hall')).toBeInTheDocument()
   expect(screen.getByText('Dinner with the host class.')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Buy tickets' })).toHaveAttribute('href', 'https://example.com/tickets')
-  expect(screen.getByRole('link', { name: /Back to fundraisers/ })).toHaveAttribute('href', `/host-year/${campaign.slug}`)
-  expect(screen.queryByRole('heading', { name: 'Event Recap' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'All fundraisers' })).toHaveAttribute('href', `/host-year/${campaign.slug}`)
+  expect(screen.queryByRole('heading', { name: 'How it went' })).toBeNull()
 })
 
 it('suppresses stale on_sale ticket badge while preserving cancelled warnings', async () => {
@@ -49,7 +49,6 @@ it('suppresses stale on_sale ticket badge while preserving cancelled warnings', 
   open('/fundraisers/20')
   expect(await screen.findByRole('heading', { name: 'Alumni dinner' })).toBeInTheDocument()
   expect(screen.queryByText('Tickets on sale')).toBeNull()
-  expect(screen.getByText('Upcoming')).toBeInTheDocument()
 })
 
 it('shows a completed recap and restores photo focus after keyboard and click navigation', async () => {
@@ -57,25 +56,24 @@ it('shows a completed recap and restores photo focus after keyboard and click na
   const dialogPrototype = HTMLDialogElement.prototype
   const showModal = dialogPrototype.showModal
   const close = dialogPrototype.close
-  if (!showModal) dialogPrototype.showModal = function () { this.setAttribute('open', '') }
+  if (!showModal) dialogPrototype.showModal = function () { this.setAttribute('open', ''); this.querySelector<HTMLElement>('[autofocus], button')?.focus() }
   if (!close) dialogPrototype.close = function () { this.removeAttribute('open') }
 
   try {
     vi.spyOn(api, 'publicFundraiser').mockResolvedValue({ event: completedEvent, campaign, hafapass })
     open('/fundraisers/21')
-    expect(await screen.findByRole('heading', { name: 'Event Recap' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'How it went' })).toBeInTheDocument()
     expect(screen.getByText('Completed')).toBeInTheDocument()
     expect(screen.getByText('$4,200 raised')).toBeInTheDocument()
     expect(screen.getByText('Thank you for supporting the court.')).toBeInTheDocument()
     expect(screen.getByText('Alumni scrimmage.')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Buy tickets' })).toBeNull()
-    expect(screen.getByRole('link', { name: /Back to fundraisers/ })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'All fundraisers' })).toHaveAttribute('href', '/host-year/alumni-host-year')
 
-    const thumbnail = screen.getByRole('button', { name: /Open recap photo 1/ })
+    const thumbnail = screen.getByRole('button', { name: /Open picture 1/ })
     fireEvent.click(thumbnail)
-    const dialog = screen.getByRole('dialog', { name: 'Recap Photo Gallery' })
+    const dialog = screen.getByRole('dialog', { name: 'picture' })
     const modal = within(dialog)
-    expect(dialog).toHaveAttribute('aria-modal', 'true')
     expect(modal.getByRole('button', { name: 'Close' })).toHaveFocus()
     expect(modal.getByText('The team')).toBeInTheDocument()
     fireEvent.keyDown(dialog, { key: 'ArrowLeft' })
@@ -86,7 +84,7 @@ it('shows a completed recap and restores photo focus after keyboard and click na
     expect(modal.getByText('First tip-off')).toBeInTheDocument()
     fireEvent.click(modal.getByRole('button', { name: 'Previous' }))
     expect(modal.getByText('The team')).toBeInTheDocument()
-    fireEvent.keyDown(dialog, { key: 'Escape' })
+    fireEvent(dialog, new Event('cancel', { cancelable: true }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(thumbnail).toHaveFocus()
   } finally {
@@ -109,7 +107,7 @@ it('links back to the event campaign slug for archived campaigns even in fundrai
   })
   open('/fundraisers/21')
   expect(await screen.findByRole('heading', { name: 'Alumni night' })).toBeInTheDocument()
-  expect(screen.getByRole('link', { name: /Back to fundraisers/ })).toHaveAttribute('href', '/host-year/2026-class-of-2016')
+  expect(screen.getByRole('link', { name: 'All fundraisers' })).toHaveAttribute('href', '/host-year/2026-class-of-2016')
 })
 
 it('reapplies the event title when navigating between alternate routes for the same fundraiser ID', async () => {
@@ -125,8 +123,8 @@ it('reapplies the event title when navigating between alternate routes for the s
     </MemoryRouter>,
   )
   expect(await screen.findByRole('heading', { name: 'Alumni dinner' })).toBeInTheDocument()
-  await waitFor(() => expect(document.title).toBe('Alumni dinner | FD Alumni Basketball Hub'))
+  await waitFor(() => expect(document.title).toBe('Alumni dinner | FD Alumni Basketball'))
 
   fireEvent.click(screen.getByRole('link', { name: 'Switch route' }))
-  await waitFor(() => expect(document.title).toBe('Alumni dinner | FD Alumni Basketball Hub'))
+  await waitFor(() => expect(document.title).toBe('Alumni dinner | FD Alumni Basketball'))
 })

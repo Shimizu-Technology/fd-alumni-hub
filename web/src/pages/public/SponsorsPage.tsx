@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Band, Loading, More, PageTop, Trouble } from '../../components/public/kit'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
@@ -11,15 +12,23 @@ export function SponsorsPage() {
   const { data, loading, error, reload } = useAsync(() => api.publicSponsors(), [])
   const sponsors = data?.sponsors || []
   const year = data?.tournament?.year || siteMode.tournament?.year
+  // Sponsoring opens with online giving. Until there's a link, the page doesn't ask.
+  const open = Boolean(safeHttpsHref(siteMode.hostCampaign?.donationUrl))
   const host = siteMode.hostCampaign?.hostClass?.displayName || data?.tournament?.hostClassLabel
 
   return (
     <>
-      <PageTop title={sponsors.length ? 'Thank you to our sponsors' : 'Sponsor the tournament'} lead={sponsors.length ? `They’re behind the ${year ? `${year} ` : ''}tournament.` : `Put your business behind ${year ? `the ${year} tournament` : 'the tournament'}.`} />
+      <PageTop title={sponsors.length ? 'Thank you to our sponsors' : open ? 'Sponsor the tournament' : 'Sponsors'} lead={sponsors.length ? `They’re behind the ${year ? `${year} ` : ''}tournament.` : open ? `Put your business behind ${year ? `the ${year} tournament` : 'the tournament'}.` : data ? `No sponsors are listed${year ? ` for ${year}` : ''} yet.` : undefined} />
       {loading && !data ? <Loading label="Loading sponsors" />
         : error && !data ? <Band tone="wall"><Trouble title="Sponsors didn’t load" onRetry={reload} /></Band>
         : sponsors.length > 0 && <Band tone="wall"><SponsorLogos sponsors={sponsors} /></Band>}
-      {(data || error) && (
+      {(data || error) && !open && (
+        <Band tone="paint" title="Sponsoring isn’t open right now">
+          <p className="fd-lead">{siteMode.sections.fundraisers ? `You can still help the ${host || 'host class'} by coming to a fundraiser.` : 'Check back closer to the tournament.'}</p>
+          {siteMode.sections.fundraisers && <div className="fd-actions"><Link className="fd-btn" to="/host-year">See the fundraisers</Link></div>}
+        </Band>
+      )}
+      {(data || error) && open && (
         <Band tone="paint" title={sponsors.length ? 'Add your business' : 'How to sponsor'}>
           <div className="sponsor-ask">
             <p className="fd-lead">Talk to anyone in the {host || 'host class'}. {year ? `The ${year} packages` : 'Packages'} are being finalized, so ask what each level costs and includes.</p>

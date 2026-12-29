@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { eventKindLabel, fundraiserStatus, isClosedFundraiser } from '../../lib/fundraisers'
-import { fundraiserDateStamp } from '../../lib/fundraisers'
+import { eventKindLabel, fundraiserDateStamp, fundraiserStatus, isClosedFundraiser } from '../../lib/fundraisers'
 import { SITE_NAME } from '../../components/SeoManager'
 import { Band, Empty, Loading, Out, PageTop, Prose, Trouble } from '../../components/public/kit'
 import { Photo } from '../../components/public/Photo'

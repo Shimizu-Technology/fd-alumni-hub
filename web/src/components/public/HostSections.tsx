@@ -53,24 +53,46 @@ function ArcEdge() {
   )
 }
 
-export function MeterBand({ meter, donationUrl, instructions, hostName, over = false }: { over?: boolean; hostName?: string; meter: HostCampaignMeter; donationUrl?: string | null; instructions?: string | null }) {
+/**
+ * The court and the total. A donation link is the one sign that giving is open:
+ * without it the page shows the total, says giving is closed, and points to the
+ * fundraisers. It never asks for money or sponsors it can't take.
+ */
+export function MeterBand({ meter, donationUrl, instructions, hostName, fundraisersTo, over = false }: {
+  over?: boolean
+  hostName?: string
+  meter: HostCampaignMeter
+  donationUrl?: string | null
+  instructions?: string | null
+  /** Where the open fundraisers are listed. Leave out when there are none. */
+  fundraisersTo?: string | null
+}) {
   const donate = safeHttpsHref(donationUrl)
   // Without a goal there is nothing to paint, so the court stays off the page.
   const goal = meter.enabled && meter.goalCents > 0 ? meter : null
-  if (!goal && !donate && !instructions) return null
+  if (!goal && !donate) return null
+  const about = goal && !goal.goalReached && !over ? `The court fills in as the ${hostName || 'host class'} gets closer to its host-year goal.` : null
+  const closed = donate || over || goal?.goalReached ? null : `Online giving isn’t open right now.${fundraisersTo ? ' You can help by coming to a fundraiser.' : ''}`
   return (
     <Band tone="paint" className="meter-band">
       <div className="meter-band-grid">
         <div>
-          <h2 className="fd-h2">{!goal ? 'How to help' : goal.goalReached ? 'The floor is painted.' : over ? 'What they raised.' : 'Help paint the floor.'}</h2>
-          {(instructions || (goal && !goal.goalReached && !over && hostName)) && <p className="fd-lead">{instructions || `The court fills in as the ${hostName} gets closer to its host-year goal.`}</p>}
-          <div className="fd-actions">
-            {donate && <Out className="fd-btn" href={donate}>Give online</Out>}
-            <More to="/sponsors">Sponsor the tournament</More>
-          </div>
+          <h2 className="fd-h2">{!goal ? 'How to help' : goal.goalReached ? 'The floor is painted.' : over ? 'What they raised.' : donate ? 'Help paint the floor.' : 'The floor so far.'}</h2>
+          {donate && instructions ? <p className="fd-lead">{instructions}</p> : (about || closed) && <p className="fd-lead">{[about, closed].filter(Boolean).join(' ')}</p>}
+          {donate ? (
+            <div className="fd-actions">
+              <Out className="fd-btn" href={donate}>Give online</Out>
+              <More to="/sponsors">Sponsor the tournament</More>
+            </div>
+          ) : !over && fundraisersTo && <div className="fd-actions"><MoreHere to={fundraisersTo}>See the fundraisers</MoreHere></div>}
         </div>
         {goal && <CourtMeter meter={goal} />}
       </div>
     </Band>
   )
+}
+
+/** A link that also works for a section further up the same page. */
+function MoreHere({ to, children }: { to: string; children: string }) {
+  return to.startsWith('#') ? <a className="fd-link" href={to}>{children}</a> : <More to={to}>{children}</More>
 }

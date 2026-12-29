@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { fundraiserDateStamp } from '../FundraiserList'
-import { pickHomePhoto } from '../HomePhotoBand'
-import { isRealArticleImage } from '../ArticleThumb'
-import type { MediaAsset } from '../../lib/types'
+import { isRealArticleImage } from '../articles'
+import { fundraiserDateStamp } from '../fundraisers'
+import { isHomeTagged, isRealPhoto } from '../photos'
+import type { MediaAsset } from '../types'
 
 describe('fundraiserDateStamp', () => {
   it('uses the Guam day and month when the start is known', () => {
@@ -23,27 +23,21 @@ describe('fundraiserDateStamp', () => {
   })
 })
 
-describe('pickHomePhoto', () => {
+describe('gallery photos', () => {
   const asset = (overrides: Partial<MediaAsset>): MediaAsset => ({
     id: overrides.title || 'x', title: 'Photo', imageUrl: 'https://example.com/a.jpg', caption: null, source: 'guamsportsnetwork.com', mediaType: 'photo', tagList: [],
     ...overrides,
   } as MediaAsset)
 
-  it('skips schedule graphics, placeholders and "featured" archive entries', () => {
-    const picked = pickHomePhoto([
-      asset({ title: '2022 Playoffs Schedule Day 2', imageUrl: 'https://example.com/FD-playoffs2.jpg', caption: 'Photo by someone' }),
-      asset({ title: 'Clutch YouTube (image unavailable)', tagList: ['featured'] }),
-      asset({ title: 'Opening Night - Action Shot 9', caption: 'Photo by Michael Blas' }),
-    ])
-    expect(picked?.title).toBe('Opening Night - Action Shot 9')
+  it('leaves out schedule graphics and dead placeholders', () => {
+    expect(isRealPhoto(asset({ title: '2022 Playoffs Schedule Day 2', imageUrl: 'https://example.com/FD-playoffs2_schedule.jpg' }))).toBe(false)
+    expect(isRealPhoto(asset({ title: 'Clutch YouTube (image unavailable)' }))).toBe(false)
+    expect(isRealPhoto(asset({ title: 'Opening Night - Action Shot 9' }))).toBe(true)
   })
 
-  it('prefers a photo an organizer tagged home', () => {
-    const picked = pickHomePhoto([
-      asset({ title: 'Action', caption: 'Photo by A' }),
-      asset({ title: 'Team photo', tagList: ['home'] }),
-    ])
-    expect(picked?.title).toBe('Team photo')
+  it('knows a photo an organizer tagged home', () => {
+    expect(isHomeTagged(asset({ tagList: ['home'] }))).toBe(true)
+    expect(isHomeTagged(asset({}))).toBe(false)
   })
 })
 
@@ -57,7 +51,7 @@ describe('isRealArticleImage', () => {
 
 describe('softenShoutedTitle', () => {
   it('title-cases all-caps headlines and keeps acronyms and class years', async () => {
-    const { softenShoutedTitle } = await import('../../lib/titleCase')
+    const { softenShoutedTitle } = await import('../titleCase')
     expect(softenShoutedTitle("YOUTH PREVAILS: '25 SNAGS FIRST ALUMNI CROWN")).toBe("Youth Prevails: '25 Snags First Alumni Crown")
     expect(softenShoutedTitle('FD ALUMNI TOURNAMENT TIPS OFF')).toBe('FD Alumni Tournament Tips Off')
     expect(softenShoutedTitle("CLASS OF '91 MAKES FD ALUMNI HOOPS HISTORY")).toBe("Class of '91 Makes FD Alumni Hoops History")

@@ -5,8 +5,6 @@ import { api } from '../../lib/api'
 import { offlineSiteMode } from '../../lib/siteMode'
 import * as backendHook from '../../hooks/useBackendAvailability'
 import { PublicLayout } from '../../components/PublicLayout'
-import { HostYearShowcase } from '../../components/HostYearShowcase'
-import { hostYear } from '../../test/fundraiserFixtures'
 import { SchedulePage } from './SchedulePage'
 import { StandingsPage } from './StandingsPage'
 import { TodayPage } from './TodayPage'
@@ -55,10 +53,9 @@ describe('Off-season unpublished states', () => {
 
     renderInPublicLayout('/schedule', <SchedulePage />)
 
-    expect(await screen.findByRole('heading', { name: /schedule hasn’t been published yet/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Back to Host Year/i })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: /Tournament History/i })).toHaveAttribute('href', '/history')
-    expect(screen.queryByText(/Clear filters/i)).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'No games yet' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Look back at 2026' })).toHaveAttribute('href', '/history/2026')
+    expect(screen.queryByText('Clear')).not.toBeInTheDocument()
     expect(screen.queryByText(/Today at The Jungle/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Open Today/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Playoff bracket/i })).not.toBeInTheDocument()
@@ -77,10 +74,9 @@ describe('Off-season unpublished states', () => {
 
     renderInPublicLayout('/standings', <StandingsPage />)
 
-    expect(await screen.findByRole('heading', { name: /Division standings aren’t posted yet/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Back to Host Year/i })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: /Tournament History/i })).toHaveAttribute('href', '/history')
-    expect(screen.queryByText(/Pool score coverage/i)).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'No standings yet' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Look back at 2026' })).toHaveAttribute('href', '/history/2026')
+    expect(screen.queryByText(/pool games are final/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/recompute job/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/Assign teams/i)).not.toBeInTheDocument()
   })
@@ -99,7 +95,7 @@ describe('Off-season unpublished states', () => {
 
     render(<MemoryRouter><StandingsPage /></MemoryRouter>)
 
-    expect(await screen.findByText('Standings update after pool games go final.')).toBeInTheDocument()
+    expect(await screen.findByText('Records fill in as pool games go final.')).toBeInTheDocument()
     expect(screen.queryByText(/recompute job/i)).not.toBeInTheDocument()
   })
 
@@ -126,10 +122,9 @@ describe('Off-season unpublished states', () => {
 
     renderInPublicLayout('/today', <TodayPage />)
 
-    expect(await screen.findByRole('heading', { name: /Tonight at The Jungle isn’t active yet/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Back to Host Year/i })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: /Tournament History/i })).toHaveAttribute('href', '/history')
-    expect(screen.queryByText(/Other date/i)).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'No games tonight' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Look back at 2026' })).toHaveAttribute('href', '/history/2026')
+    expect(screen.queryByText(/Pick a date/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Full schedule/i })).not.toBeInTheDocument()
   })
 
@@ -143,9 +138,8 @@ describe('Off-season unpublished states', () => {
 
     renderInPublicLayout('/bracket', <BracketPage />)
 
-    expect(await screen.findByRole('heading', { name: /Playoff bracket isn’t published yet/i })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Back to Host Year/i })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: /Tournament History/i })).toHaveAttribute('href', '/history')
+    expect(await screen.findByRole('heading', { name: 'No bracket yet' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Look back at 2026' })).toHaveAttribute('href', '/history/2026')
     expect(screen.queryByRole('link', { name: /Full schedule/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Standings/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /View current standings/i })).not.toBeInTheDocument()
@@ -194,77 +188,16 @@ describe('Off-season unpublished states', () => {
       expect(primary.queryByRole('link', { name: label })).not.toBeInTheDocument()
     }
 
-    const footerNav = within(screen.getByRole('navigation', { name: 'More tournament pages' }))
+    const footerNav = within(screen.getByRole('navigation', { name: 'All pages' }))
     for (const label of ['Today', 'Schedule', 'Teams', 'Standings', 'Bracket', 'Watch']) {
       expect(footerNav.queryByRole('link', { name: label })).not.toBeInTheDocument()
     }
 
-    fireEvent.click(screen.getByRole('button', { name: /Open more menu/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
     const drawer = within(screen.getByRole('dialog', { name: /Site menu/i }))
     for (const label of ['Today', 'Schedule', 'Teams', 'Standings', 'Bracket', 'Watch']) {
       expect(drawer.queryByRole('link', { name: label })).not.toBeInTheDocument()
     }
-  })
-})
-
-describe('HostYearShowcase hero CTA hierarchy and pluralization', () => {
-  it('renders strictly one primary CTA in the hero and uses singular "1 post"', () => {
-    const { container } = render(
-      <MemoryRouter>
-        <HostYearShowcase
-          data={{
-            ...hostYear,
-            campaign: {
-              ...hostYear.campaign,
-              donationUrl: 'https://example.com/donate',
-              golfUrl: 'https://example.com/golf',
-            },
-            hafapass: {
-              ...hostYear.hafapass,
-              allTicketsUrl: 'https://example.com/tickets',
-            },
-          }}
-        />
-      </MemoryRouter>,
-    )
-
-    const hero = container.querySelector('.host-hero-card')!
-    const primaryButtons = hero.querySelectorAll('.btn.primary')
-    expect(primaryButtons).toHaveLength(1)
-    expect(primaryButtons[0]).toHaveTextContent('Support & Donate')
-    expect(within(hero as HTMLElement).getByRole('link', { name: /Alumni Golf/i })).not.toHaveClass('primary')
-    expect(within(hero as HTMLElement).getByRole('link', { name: /Tickets on HåfaPass/i })).not.toHaveClass('primary')
-    expect(screen.getByText('1 post')).toBeInTheDocument()
-    expect(screen.queryByText('1 posts')).not.toBeInTheDocument()
-  })
-
-  it('falls back to #upcoming-fundraisers as the single primary CTA when no external links exist', () => {
-    const { container } = render(
-      <MemoryRouter>
-        <HostYearShowcase
-          data={{
-            ...hostYear,
-            campaign: {
-              ...hostYear.campaign,
-              donationUrl: null,
-              golfUrl: null,
-            },
-            hafapass: {
-              ...hostYear.hafapass,
-              allTicketsUrl: null,
-            },
-          }}
-        />
-      </MemoryRouter>,
-    )
-
-    const hero = container.querySelector('.host-hero-card')!
-    const primaryButtons = hero.querySelectorAll('.btn.primary')
-    expect(primaryButtons).toHaveLength(1)
-    expect(primaryButtons[0]).toHaveAttribute('href', '#upcoming-fundraisers')
-    const anchors = container.querySelectorAll('#upcoming-fundraisers')
-    expect(anchors).toHaveLength(1)
-    expect(within(anchors[0] as HTMLElement).getByRole('heading', { name: /Upcoming fundraisers/i })).toBeInTheDocument()
   })
 })
 
@@ -283,8 +216,8 @@ describe('StandingsPage public copy', () => {
 
     render(<MemoryRouter><StandingsPage /></MemoryRouter>)
 
-    expect(await screen.findByText('Standings update after pool games go final.')).toBeInTheDocument()
-    expect(screen.queryByText(/Pool score coverage/i)).not.toBeInTheDocument()
-    expect(screen.queryByText(/Clear filters/i)).not.toBeInTheDocument()
+    expect(await screen.findByText('Records fill in as pool games go final.')).toBeInTheDocument()
+    expect(screen.queryByText(/pool games are final/i)).not.toBeInTheDocument()
+    expect(screen.queryByText('Clear')).not.toBeInTheDocument()
   })
 })
