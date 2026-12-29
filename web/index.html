@@ -93,6 +93,8 @@
           // saved, open the page again as soon as a new worker is in charge: it has every file.
           var waiting = document.currentScript
           if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('controllerchange', function () { if (waiting.isConnected) location.reload() })
+          // If the new worker couldn't finish either, ask for it again once the phone is back online.
+          window.addEventListener('online', function () { if (waiting.isConnected && navigator.serviceWorker) navigator.serviceWorker.register('/sw.js?v=6').catch(function () {}) })
         })()
       </script>
     </div>

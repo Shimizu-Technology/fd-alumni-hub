@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { WORKER_URL } from '../savedCopy'
 
 type FetchHandler = (event: MockFetchEvent) => void
 type LifecycleHandler = (event: MockExtendableEvent) => void
@@ -571,4 +572,22 @@ describe('public/sw.js offline caching', () => {
     expect(sw.cacheMap.get('fd-alumni-hub-api-v2')).toBeUndefined()
     expect(sw.fetchMock).not.toHaveBeenCalled()
   })
+})
+
+it('a page that never started asks for this same worker again when the phone is back online', () => {
+  const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
+  const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>', html.indexOf('type="module"')))
+  const register = vi.fn(async () => undefined)
+  const heard: Record<string, () => void> = {}
+  const waiting = { isConnected: true }
+  const page = { addEventListener: (name: string, run: () => void) => { heard[name] = run } }
+  new Function('document', 'window', 'navigator', 'location', 'localStorage', script)(
+    { currentScript: waiting, documentElement: { setAttribute: () => undefined } }, page,
+    { serviceWorker: { register, addEventListener: () => undefined } }, { pathname: '/' }, { getItem: () => null },
+  )
+  heard.online()
+  expect(register).toHaveBeenCalledWith(WORKER_URL)
+  waiting.isConnected = false
+  heard.online()
+  expect(register).toHaveBeenCalledTimes(1)
 })

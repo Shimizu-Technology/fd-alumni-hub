@@ -1,12 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { eventKindLabel, eventTitle, listingFacts, ticketStateLabel } from '../../lib/fundraisers'
-import { Band, Loading, More, Out, PageTop, SaleButton, StaleNote, Trouble } from '../../components/public/kit'
+import { Band, Loading, More, Out, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { NotYet } from '../../components/public/NotYet'
+import { payCheck, PayLinks, SaleButton, usePayCheck } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { formatGuamDateTime } from '../../lib/datetime'
-import { PAY_REFRESH_MS, readIsCurrent, readIsStale, useAsync, useRefresh } from '../../lib/hooks'
+import { PAY_REFRESH_MS, readIsStale, useAsync, useRefresh } from '../../lib/hooks'
 import { isListingOnly, listingSale, ownTournament, ticketItemSale } from '../../lib/openNow'
 import { fundraiserOver, tournamentPhase } from '../../lib/season'
 import type { PublicTicketFundraiserItem, PublicTicketsResponse, TicketsDoorInfo } from '../../lib/types'
@@ -48,7 +49,8 @@ export function TicketsPage() {
     const host = siteMode.hostCampaign?.slug === payload?.campaign?.slug ? siteMode.hostCampaign?.hostClass : null
     return tournamentPhase(campaignSlug || year ? payload?.tournament : ownTournament(payload?.tournament, host)) !== 'after'
   }
-  const selling = readIsCurrent(page, data) && seasonOpen(data)
+  const check = payCheck(page, data)
+  const selling = check.current && seasonOpen(data)
   const allTickets = safeHttpsHref(data?.campaign?.allTicketsUrl)
   const { passes = [], gameNights = [], otherEvents = [], fundraiserEvents = [] } = data || {}
   const upcoming = fundraiserEvents.filter((item) => !isClosed(item) && !fundraiserOver(item))
@@ -79,11 +81,11 @@ export function TicketsPage() {
   }, [loading, error, data, hasTournamentListings, listingsAvailable, reload, queryKey])
 
   return (
-    <>
+    <PayLinks check={check}>
       <PageTop
         title={data?.tournament ? `${data.tournament.year} tickets` : 'Tickets'}
         lead={hasTournamentListings ? 'Passes and nightly tickets are sold on HåfaPass.' : undefined}
-        actions={hasTournamentListings && allTickets && <Out className={onSale ? 'fd-btn' : 'fd-link'} href={allTickets}>{onSale ? 'All tickets on HåfaPass' : 'View on HåfaPass'}</Out>}
+        actions={hasTournamentListings && allTickets && <SaleButton sale={{ href: allTickets, buy: onSale, label: onSale ? 'All tickets on HåfaPass' : 'View on HåfaPass' }} />}
       />
       {loading && !data ? <Loading label="Loading tickets" />
         : error && !data ? <Band tone="wall"><Trouble title="Tickets didn’t load" onRetry={reload} action={<Out href={hafapassUrl}>Open HåfaPass</Out>}>{showDoors ? 'The door info below still applies.' : 'Check HåfaPass for tickets.'}</Trouble></Band>
@@ -114,7 +116,7 @@ export function TicketsPage() {
           <div><dt>Coming back in</dt><dd>{doorInfo.reentryNote}</dd></div>
         </dl>
       </Band>}
-    </>
+    </PayLinks>
   )
 }
 
@@ -127,7 +129,8 @@ function plainDate(label?: string | null) {
 
 function FundraiserTicket({ item, open, fallbackHref }: { item: PublicTicketFundraiserItem; open: boolean; fallbackHref: string | null }) {
   const sale = ticketItemSale(item, open, fallbackHref)
-  const { state, price: listed, onSale } = listingFacts(item, { fresh: open && !item.stale })
+  const { confirmed } = usePayCheck()
+  const { state, price: listed, onSale } = listingFacts(item, { fresh: open && confirmed && !item.stale })
   // The list doesn't give the listing's own end for a host class event, so its price stays on its own page.
   const price = isListingOnly(item) ? listed : null
   const { name, partner } = eventTitle(item.title)
@@ -142,7 +145,7 @@ function FundraiserTicket({ item, open, fallbackHref }: { item: PublicTicketFund
       <div className="ticket-buy">
         {price && <strong>{price}</strong>}
         {item.status === 'sold_out' ? <span className="ticket-state">Sold out</span> : state && state !== 'on_sale' && <span className="ticket-state">{ticketStateLabel(state)}</span>}
-        {sale && <SaleButton sale={sale} ready className={onSale ? 'fd-btn' : 'fd-link'} />}
+        {sale && <SaleButton sale={sale} className={onSale ? 'fd-btn' : 'fd-link'} />}
       </div>
     </li>
   )

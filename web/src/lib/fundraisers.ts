@@ -37,14 +37,16 @@ function listingOver({ startsAt, endsAt, isPass }: Listing) {
 
 /**
  * What we may say about a HåfaPass listing. A price or "on sale" needs a fresh
- * answer and a listing that isn't past its end. `over` is for an event with an
- * end of its own on the hub: whichever end comes first counts.
+ * answer and a listing that isn't past its end, and a closed sale has no price.
+ * `over` is for an event with an end of its own on the hub: whichever end comes
+ * first counts.
  */
 export function listingFacts(listing: Listing, { fresh, over = false }: { fresh: boolean; over?: boolean }) {
   const ended = over || listingOver(listing)
   const known = fresh || listing.ticketState === 'cancelled' ? listing.ticketState : null
   const state = known === 'on_sale' && ended ? 'sales_ended' : known
-  const price = fresh && !ended && state !== 'cancelled' ? formatTicketPrice(listing.minAllInPriceCents) : null
+  const closed = state === 'sales_ended' || state === 'sold_out' || state === 'cancelled'
+  const price = fresh && !ended && !closed ? formatTicketPrice(listing.minAllInPriceCents) : null
   return { state, price, onSale: state === 'on_sale' }
 }
 
@@ -70,7 +72,7 @@ export function fundraiserStatus(event: PublicCampaignEvent, current = true): { 
     : facts?.onSale ? 'Tickets on sale'
     : 'Upcoming'
   const tone: FundraiserStatusTone = completed ? 'completed' : cancelled ? 'cancelled' : label === 'Tickets on sale' ? 'live' : 'upcoming'
-  const price = completed || cancelled ? null : facts?.price ?? null
+  const price = completed || cancelled || label === 'Sold out' ? null : facts?.price ?? null
   return { label, tone, price }
 }
 

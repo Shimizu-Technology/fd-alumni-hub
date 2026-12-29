@@ -6,7 +6,8 @@ import type { ClassCohort, HostCampaignMeter, PublicCampaignEvent } from '../../
 import { CourtEnd } from './Court'
 import { CourtMeter } from './CourtMeter'
 import { EventRows, hasOpenDates } from './EventRows'
-import { Band, More, OwnLink } from './kit'
+import { Band, More } from './kit'
+import { OwnLink } from './PayLinks'
 import { Photo } from './Photo'
 
 /** A picture of the host class. `other` asks for a second one, so two pages in a row don't open on the same shot. */
@@ -19,9 +20,9 @@ export function hostPhoto(hostClass?: ClassCohort | null, other = false) {
   return (other && second) || first || null
 }
 
-export function HostBand({ hostClass, title, events, to, recap = false, current = true }: {
-  /** False when the page is a saved copy, so no row says tickets are on sale. */
-  current?: boolean
+export function HostBand({ hostClass, title, events, to, recap = false, selling = true }: {
+  /** False once the host year has closed, so no row says tickets are on sale. */
+  selling?: boolean
   /** The tournament is over, so nobody "is hosting" any more. */
   recap?: boolean
   hostClass?: ClassCohort | null
@@ -40,8 +41,8 @@ export function HostBand({ hostClass, title, events, to, recap = false, current 
       <div className="host-band-copy">
         <h2 className="fd-h2">{!hostClass ? title : recap ? `The ${hostClass.displayName} hosted.` : `The ${hostClass.displayName} is hosting.`}</h2>
         <p className="fd-lead">{recap ? 'See what they put on along the way.' : open.length ? 'Come out to a fundraiser and help them get there.' : 'New fundraiser dates will be listed here.'}</p>
-        {shown.length > 0 && <EventRows events={shown} current={current} />}
-        {shown.length === 0 && last && <EventRows events={[last]} current={current} />}
+        {shown.length > 0 && <EventRows events={shown} open={selling} />}
+        {shown.length === 0 && last && <EventRows events={[last]} open={selling} />}
         {hasOpenDates(shown) && <p className="event-legend">Dashed dates aren’t final yet.</p>}
         <div className="fd-actions"><Link className="fd-btn" to={to}>{open.length > shown.length ? `See all ${open.length} coming up` : 'See the fundraisers'}</Link></div>
       </div>
@@ -64,15 +65,13 @@ function ArcEdge() {
  * without it the page shows the total, says giving isn't open, and points to the
  * fundraisers. It never asks for money or sponsors it can't take.
  */
-export function MeterBand({ meter, donate, ready = false, unchecked = false, instructions, hostName, fundraisersTo, over = false }: {
+export function MeterBand({ meter, donate, unchecked = false, instructions, hostName, fundraisersTo, over = false }: {
   over?: boolean
   /** This copy has a giving link, but it's too old to trust. */
   unchecked?: boolean
   hostName?: string
   meter: HostCampaignMeter
   donate: string | null
-  /** The server has just confirmed `donate`, so it can be followed. */
-  ready?: boolean
   instructions?: string | null
   /** Where the open fundraisers are listed. Leave out when there are none. A `#` means they are already on this page, so no link repeats them. */
   fundraisersTo?: string | null
@@ -90,7 +89,7 @@ export function MeterBand({ meter, donate, ready = false, unchecked = false, ins
           {donate && instructions ? <p className="fd-lead">{instructions}</p> : (about || closed) && <p className="fd-lead">{[about, closed].filter(Boolean).join(' ')}</p>}
           {donate ? (
             <div className="fd-actions">
-              <OwnLink href={donate} ready={ready}>Give online</OwnLink>
+              <OwnLink href={donate}>Give online</OwnLink>
               <More to="/sponsors">Sponsor the tournament</More>
             </div>
           ) : !over && fundraisersTo && !fundraisersTo.startsWith('#') && <div className="fd-actions"><More to={fundraisersTo}>See the fundraisers</More></div>}

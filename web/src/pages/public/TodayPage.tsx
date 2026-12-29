@@ -8,6 +8,7 @@ import { Photo } from '../../components/public/Photo'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { PollCard } from '../../components/public/PollCard'
 import { AlertNotices } from '../../components/PublicLayout'
+import { payCheck, PayLinks } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { formatGuamDate, formatGuamTime, toLocalDateTimeInputValue } from '../../lib/datetime'
@@ -106,7 +107,7 @@ export function TodayPage() {
   const finishedYear = siteMode.mode === 'tournament_recap' && !hasExplicitOverride ? siteMode.tournament?.year || null : null
 
   return (
-    <>
+    <PayLinks check={payCheck(page, result?.payload)}>
       <PageTop title={offSeason || tonight ? <>Tonight in The&nbsp;Jungle</> : formatGuamDate(selectedDate, { weekday: 'long', month: 'long', year: undefined })} lead={offSeason || !data?.date ? undefined : tonight ? `${formatGuamDate(data.date, { weekday: 'long' })}, Guam time` : 'All times are Guam time.'}>
         {!offSeason && (dates.length > 0 || selectedDate !== today) && (
           <div className="night-dates">
@@ -131,7 +132,7 @@ export function TodayPage() {
           </Band>
         </>
       )}
-    </>
+    </PayLinks>
   )
 }
 

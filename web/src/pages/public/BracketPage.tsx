@@ -3,10 +3,11 @@ import { useSearchParams } from 'react-router-dom'
 import { GameRow } from '../../components/public/Games'
 import { Band, Chips, Empty, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { NotYet } from '../../components/public/NotYet'
+import { payCheck, PayLinks } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { gameView, isPlaceholderTeam, teamName } from '../../lib/gameView'
-import { useAsync } from '../../lib/hooks'
+import { PAY_REFRESH_MS, useAsync, useRefresh } from '../../lib/hooks'
 import type { BracketDivisionGroup, Game } from '../../lib/types'
 
 /** Standings don't decide who plays whom, so nothing here points at them. */
@@ -18,7 +19,9 @@ export function BracketPage() {
   const yearParam = search.get('year')
   const year = yearParam && /^\d{4}$/.test(yearParam) ? Number(yearParam) : null
   const [divisionId, setDivisionId] = useState('')
-  const { data, loading, error, reload } = useAsync(() => api.publicBracket({ year }), [year])
+  const page = useAsync(() => api.publicBracket({ year }), [year])
+  const { data, loading, error, reload } = page
+  useRefresh(page, PAY_REFRESH_MS)
   const divisions = data?.divisions || []
   const active = divisions.find(({ division }) => division.id === divisionId) || divisions[0] || null
   const decided = divisions.every(({ rounds }) => rounds.some((round) => isDecider(round.round) && round.games.every((game) => gameView(game).winner)))
@@ -28,7 +31,7 @@ export function BracketPage() {
   )
 
   return (
-    <>
+    <PayLinks check={payCheck(page, data)}>
       <PageTop title={data?.tournament ? `${data.tournament.year} playoffs` : 'Playoff bracket'} lead={offSeason || !divisions.length ? undefined : decided ? 'The titles are settled.' : 'Lose and you’re out. Winners move on as scores go final.'} />
       {offSeason ? (
         <NotYet title="No bracket yet" photo="bracket">{boardSetsIt}</NotYet>
@@ -49,7 +52,7 @@ export function BracketPage() {
           )}
         </Band>
       )}
-    </>
+    </PayLinks>
   )
 }
 

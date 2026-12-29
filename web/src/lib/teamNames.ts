@@ -18,7 +18,8 @@ export function classesForTeamName(name?: string | null) {
  */
 const inStories = known.flatMap(({ label, aliases = [], classes }) => [label, ...aliases]
   .filter((name) => (/[a-z]/i.test(name) && !/pack/i.test(name)) || name === '430-5' || name === '4:30/5')
-  .map((name) => [new RegExp(`(^|[^\\w])${name}(?!\\w| ?[ap]\\.?m)`, 'g'), ` Class of ${classes.join('/')} `] as const))
+  // "4:30/5 p.m." is a time. Only a name that ends in a number can be one, and only before the whole word.
+  .map((name) => [new RegExp(`(^|[^\\w])${name}(?!\\w${/\d$/.test(name) ? '| ?[aApP]\\.?[mM](?!\\w)' : ''})`, 'g'), ` Class of ${classes.join('/')} `] as const))
 
 /** The same text with team names written out as their classes. */
 export function spellOutTeamNames(text: string) {

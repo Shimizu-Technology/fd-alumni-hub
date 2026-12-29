@@ -6,7 +6,8 @@ import { FinalBoard } from '../../components/public/FinalBoard'
 import { GameDays } from '../../components/public/Games'
 import { HomeHero } from '../../components/public/HomeHero'
 import { HostBand, MeterBand } from '../../components/public/HostSections'
-import { Band, More, SaleButton, StaleNote } from '../../components/public/kit'
+import { Band, More, StaleNote } from '../../components/public/kit'
+import { payCheck, PayLinks, SaleButton, usePayCheck } from '../../components/public/PayLinks'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { PollCard } from '../../components/public/PollCard'
 import { Scoreboard } from '../../components/public/Scoreboard'
@@ -19,7 +20,7 @@ import { mergeChampionRecords, recordTag, shortClass, tidyScore } from '../../li
 import { formatGuamDate, guamDayLabel } from '../../lib/datetime'
 import { DEFAULT_GAME_VENUE, isTentativeDateText, longTournamentWindow } from '../../lib/games'
 import { graduationYearFor } from '../../lib/history'
-import { readIsConfirmed, readIsCurrent, readIsStale, useAsync, useRefresh } from '../../lib/hooks'
+import { readIsStale, useAsync, useRefresh } from '../../lib/hooks'
 import { campaignOpen, eventSale, givingHref, givingUnchecked, ownTournament, type SaleLink } from '../../lib/openNow'
 import { pressStories } from '../../lib/articles'
 import { eventTitle } from '../../lib/fundraisers'
@@ -82,10 +83,10 @@ export function HomePage() {
   const hostClass = campaign?.hostClass || hostCampaign?.hostClass || null
   const hostYear = graduationYearFor(hostClass)
   // Payment links need a fresh answer from the server and a host year that is still open.
-  const current = readIsCurrent(page, data)
+  const check = payCheck(page, data)
+  const { current } = check
   const selling = current && campaignOpen(campaign)
   const donate = givingHref(campaign, { current })
-  const ready = readIsConfirmed(page, data)
   const offer = openNow(selling ? data?.hostYear?.events || [] : [], donate)
   const over = mode === 'tournament_recap' || tournamentPhase(tournament) === 'after'
   const lastYear = Math.max(records[0]?.year || 0, (tournament?.year || new Date().getFullYear()) - 1)
@@ -101,7 +102,7 @@ export function HomePage() {
     : []
 
   return (
-    <div key="home-content">
+    <PayLinks check={check}><div key="home-content">
       {isLive ? (
         <>
           {alerts.length > 0 && <AlertNotices alerts={alerts} to="/today" />}
@@ -110,7 +111,7 @@ export function HomePage() {
       ) : mode === 'tournament_recap' ? (
         <RecapHero siteMode={siteMode} tournament={tournament} champion={recapChampions.find((record) => record.primary) || recapChampions[0]} imageUrl={safeHttpsHref(campaign?.heroImageUrl)} />
       ) : (
-        <SeasonOpening siteMode={siteMode} tournament={tournament} failed={Boolean(error && !data)} open={offer} ready={ready} hostName={hostClass?.displayName} hasFundraisers={Boolean(data?.hostYear?.events.some((event) => !fundraiserOver(event)))} dateNote={campaign?.countdownLabel || hostCampaign?.countdownLabel} imageUrl={safeHttpsHref(campaign?.heroImageUrl)} />
+        <SeasonOpening siteMode={siteMode} tournament={tournament} failed={Boolean(error && !data)} open={offer} hostName={hostClass?.displayName} hasFundraisers={Boolean(data?.hostYear?.events.some((event) => !fundraiserOver(event)))} dateNote={campaign?.countdownLabel || hostCampaign?.countdownLabel} imageUrl={safeHttpsHref(campaign?.heroImageUrl)} />
       )}
 
       {readIsStale(page, data) && <StaleNote onRetry={reload}>This page couldn’t refresh. You’re seeing the last copy.</StaleNote>}
@@ -141,11 +142,11 @@ export function HomePage() {
 
       {finder}
 
-      {sections.fundraisers && data?.hostYear && <HostBand current={selling} recap={over} hostClass={hostClass} title={data.hostYear.campaign.title} events={data.hostYear.events} to={hostPath} />}
+      {sections.fundraisers && data?.hostYear && <HostBand selling={selling} recap={over} hostClass={hostClass} title={data.hostYear.campaign.title} events={data.hostYear.events} to={hostPath} />}
       {sections.fundraisers && !data?.hostYear && hostCampaign && !isLive && (mode !== 'tournament_recap' || siteMode.recap.handoffBannerEnabled) && (
-        <HostBand current={current && campaignOpen(hostCampaign, ownTournament(siteMode.tournament, hostCampaign.hostClass))} recap={over} hostClass={hostClass} title={hostCampaign.title} events={hostCampaign.nextEvent ? [hostCampaign.nextEvent] : []} to={hostPath} />
+        <HostBand selling={current && campaignOpen(hostCampaign, ownTournament(siteMode.tournament, hostCampaign.hostClass))} recap={over} hostClass={hostClass} title={hostCampaign.title} events={hostCampaign.nextEvent ? [hostCampaign.nextEvent] : []} to={hostPath} />
       )}
-      {sections.fundraisers && campaign && <MeterBand meter={campaign.meter} donate={donate} ready={ready} unchecked={givingUnchecked(campaign, { current })} instructions={null} fundraisersTo={data?.hostYear?.events.some((event) => !fundraiserOver(event)) ? hostPath : null} over={over} hostName={hostClass?.displayName} />}
+      {sections.fundraisers && campaign && <MeterBand meter={campaign.meter} donate={donate} unchecked={givingUnchecked(campaign, { current })} instructions={null} fundraisersTo={data?.hostYear?.events.some((event) => !fundraiserOver(event)) ? hostPath : null} over={over} hostName={hostClass?.displayName} />}
 
       <Band tone="night" title="Who won it" action={<More to="/history">Champions back to {records[records.length - 1]?.year}</More>}>
         <ChampionsBoard records={mainTitles.slice(0, 6)} openYear={mode === 'tournament_recap' ? null : tournament?.year} />
@@ -160,7 +161,7 @@ export function HomePage() {
       <Band tone="wall" title={`Nights in ${DEFAULT_GAME_VENUE}`} action={<More to="/gallery">All photos and videos</More>}>
         <HomePhotos ready={Boolean(data)} />
       </Band>
-    </div>
+    </div></PayLinks>
   )
 }
 
@@ -196,8 +197,9 @@ export function openNow(events: PublicCampaignEvent[], donate: string | null): O
   return donate ? { href: donate, own: true, buy: true, label: 'Give online', note: null } : null
 }
 
-function SeasonOpening({ siteMode, tournament, failed, open, ready, hostName, hasFundraisers, dateNote, imageUrl }: { ready: boolean; hasFundraisers: boolean; failed: boolean; siteMode: SiteMode; tournament: Tournament | null; open: OpenNow | null; hostName?: string; dateNote?: string | null; imageUrl: string | null }) {
+function SeasonOpening({ siteMode, tournament, failed, open, hostName, hasFundraisers, dateNote, imageUrl }: { hasFundraisers: boolean; failed: boolean; siteMode: SiteMode; tournament: Tournament | null; open: OpenNow | null; hostName?: string; dateNote?: string | null; imageUrl: string | null }) {
   const { sections, mode } = siteMode
+  const { confirmed } = usePayCheck()
   const phase = tournamentPhase(tournament)
   const tentative = phase === 'before' && (isTentativeDateText(dateNote) || isTentativeDateText(tournament?.name))
   const scheduleOpen = mode === 'schedule_ready' && sections.schedule
@@ -225,8 +227,8 @@ function SeasonOpening({ siteMode, tournament, failed, open, ready, hostName, ha
         </>
       ) : (
         <>
-          {open?.note && <p className="home-hero-open">Open now: {eventTitle(open.note).name}</p>}
-          {open && <SaleButton sale={open} ready={ready} />}
+          {open?.note && <p className="home-hero-open">{confirmed && 'Open now: '}{eventTitle(open.note).name}</p>}
+          {open && <SaleButton sale={open} />}
           <a className={open ? 'fd-btn fd-btn--line' : 'fd-btn'} href="#find-your-class">Find your class</a>
           {phase === 'after' ? <Link className="fd-btn fd-btn--line" to="/history">Past champions</Link> : !open && sections.fundraisers && <Link className="fd-btn fd-btn--line" to="/host-year">{hasFundraisers ? 'Fundraisers' : `Meet the ${hostName || 'host class'}`}</Link>}
         </>

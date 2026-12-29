@@ -8,6 +8,7 @@ import { gameResultLabel } from '../../lib/games'
 import { GameBoxScoreButton } from '../GameBoxScoreDrawer'
 import { Out } from './kit'
 import { Led } from './Led'
+import { TicketLink, usePayCheck } from './PayLinks'
 
 function TeamSide({ game, side, lit }: { game: Game; side: 'home' | 'away'; lit?: boolean }) {
   const view = gameView(game)
@@ -75,8 +76,9 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
 }) {
   const view = gameView(game)
   const over = !sellsTickets(game)
+  const { current } = usePayCheck()
   const direct = safeHttpsHref(game.ticketUrl)
-  const tickets = over ? null : direct || safeHttpsHref(ticketUrl)
+  const tickets = over || !current ? null : direct || safeHttpsHref(ticketUrl)
   const stream = safeHttpsHref(game.streamUrl)
   const boxScore = game.status === 'final' && Boolean(game.hasPublishedBoxScore)
   const venue = game.venue && !/\bjungle\b/i.test(game.venue) ? game.venue : null
@@ -117,7 +119,7 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
           {note && <span>{note}</span>}
           <GameBoxScoreButton game={game} />
           {stream && <Out href={stream}>{over ? 'Watch the replay' : 'Watch'}</Out>}
-          {tickets && <Out href={tickets}>{direct ? 'Tickets' : 'Tournament tickets'}</Out>}
+          {tickets && <TicketLink href={tickets}>{direct ? 'Tickets' : 'Tournament tickets'}</TicketLink>}
         </div>
       )}
       {rosters && <Rosters game={game} />}

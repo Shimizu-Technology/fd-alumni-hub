@@ -1,9 +1,10 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { Band, More, Out, PageTop, StaleNote } from '../../components/public/kit'
 import { Photo } from '../../components/public/Photo'
+import { payCheck } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
-import { useAsync } from '../../lib/hooks'
+import { PAY_REFRESH_MS, useAsync, useRefresh } from '../../lib/hooks'
 import { pagePhoto } from '../../lib/photos'
 import type { InfoGuide } from '../../lib/types'
 import { tournamentPhase } from '../../lib/season'
@@ -30,14 +31,17 @@ export function InfoPage() {
   const [search] = useSearchParams()
   const year = search.get('year') || undefined
   const tournamentId = search.get('tournamentId') || undefined
-  const { data, error, reload } = useAsync(async () => ({
+  const page = useAsync(async () => ({
     key: JSON.stringify([year, tournamentId]),
     payload: await api.publicInfo({ year, tournamentId }),
   }), [year, tournamentId])
+  const { data, error, reload } = page
+  useRefresh(page, PAY_REFRESH_MS)
   const season = data?.key === JSON.stringify([year, tournamentId]) ? data.payload : null
   const guide = season?.infoGuide || fallback
   const ticketPath = /^\/(?!\/)[^\\\s]*$/.test(guide.ticketSourceUrl) ? guide.ticketSourceUrl : null
-  const externalTicket = safeHttpsHref(guide.ticketSourceUrl)
+  // An address typed in by organizers. Until the server confirms it, our own tickets page is the way in.
+  const externalTicket = payCheck(page, season).confirmed ? safeHttpsHref(guide.ticketSourceUrl) : null
   const scheduleOpen = siteMode.sections.schedule && !(siteMode.mode === 'fundraising' && !siteMode.schedulePublished)
   // The menu setting doesn't say what is on sale, so before the season this points at the page that knows.
   const ticketsOpen = siteMode.sections.tickets
@@ -50,7 +54,7 @@ export function InfoPage() {
   return (
     <>
       <PageTop title="Before you come" lead={season ? `Venue, tickets and rules for ${season.tournament.year}.` : 'Venue, tickets and rules.'} />
-      {error && <StaleNote onRetry={reload}>This year’s details didn’t load. Here is the general guide.</StaleNote>}
+      {error && <StaleNote onRetry={reload}>{season ? 'This page couldn’t refresh. You’re seeing the last copy.' : 'This year’s details didn’t load. Here is the general guide.'}</StaleNote>}
       <Band tone="wall">
         <div className="info-grid">
           <dl className="fact-list fact-list--big">

@@ -3,12 +3,13 @@ import { Link } from 'react-router-dom'
 import { GameDays, groupByDay } from '../../components/public/Games'
 import { Band, DayPicker, Empty, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { NotYet } from '../../components/public/NotYet'
+import { payCheck, PayLinks } from '../../components/public/PayLinks'
 import { SelectField } from '../../components/public/SelectField'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { guamDayLabel } from '../../lib/datetime'
 import { teamName } from '../../lib/gameView'
-import { useAsync } from '../../lib/hooks'
+import { PAY_REFRESH_MS, useAsync, useRefresh } from '../../lib/hooks'
 import { numericSearchParam } from '../../lib/urls'
 
 export function SchedulePage() {
@@ -18,7 +19,9 @@ export function SchedulePage() {
   const [phase, setPhase] = useState('')
   const [teamId, setTeamId] = useState(() => new URLSearchParams(window.location.search).get('teamId') || '')
   const queryKey = JSON.stringify({ year, division, phase, teamId })
-  const { data: raw, loading, error, reload } = useAsync(async () => ({ queryKey, payload: await api.publicSchedule({ year, division, phase, teamId }) }), [queryKey])
+  const page = useAsync(async () => ({ queryKey, payload: await api.publicSchedule({ year, division, phase, teamId }) }), [queryKey])
+  const { data: raw, loading, error, reload } = page
+  useRefresh(page, PAY_REFRESH_MS)
   const data = raw?.queryKey === queryKey ? raw.payload : null
   const options = raw?.payload || null
   const games = data?.games || []
@@ -40,7 +43,7 @@ export function SchedulePage() {
   const clear = () => { setTeamId(''); setDivision(''); setPhase('') }
 
   return (
-    <>
+    <PayLinks check={payCheck(page, data)}>
       <PageTop
         title={options?.tournament ? `${options.tournament.year} schedule` : 'Schedule'}
         lead={offSeason ? undefined : 'All times are Guam time.'}
@@ -83,7 +86,7 @@ export function SchedulePage() {
           )}
         </Band>
       )}
-    </>
+    </PayLinks>
   )
 }
 

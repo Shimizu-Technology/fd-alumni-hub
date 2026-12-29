@@ -89,7 +89,13 @@ describe('stories', () => {
   it('reads 430-5 and 4:30/5 as the team, never as 2005, and leaves a tip-off time alone', () => {
     const named = (title: string) => [['90', 1990], ['93', 1993], ['94', 1994], ['95', 1995], ['05', 2005], ['30', 1930]].filter(([key, year]) => namesClass(story(title, 2018), String(key), Number(year))).map(([key]) => key)
     for (const name of ['430-5', '4:30/5']) expect(named(`${name} wins`)).toEqual(['90', '93', '94', '95'])
-    for (const time of ['4:30-5', '4:30/5 p.m.', '4:30-5pm']) expect(named(`Doors open ${time}`)).toEqual([])
+    for (const time of ['4:30-5', '4:30/5 p.m.', '4:30-5pm', '4:30/5 PM', '4:30/5am']) expect(named(`Doors open ${time}`)).toEqual([])
+    expect(named('4:30/5 among finalists')).toEqual(['90', '93', '94', '95'])
+  })
+
+  it('takes am or pm for a time only as a whole word after one', () => {
+    for (const title of ['MMX among finalists', 'MMX amazes the gym']) expect(namesClass(story(title, 2013), '10', 2010)).toBe(true)
+    expect(namesClass(story('AD7 amazes the gym', 2013), '87', 1987)).toBe(true)
   })
 
   it('does not take a tournament year, a date or a score for a class', () => {
