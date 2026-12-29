@@ -126,9 +126,12 @@ class Game < ApplicationRecord
 
   # A pool game between divisions may carry either team's division. A label that
   # matches neither team points to a data-entry error, so the game stays out
-  # until someone corrects it.
+  # until someone corrects it. Some games carry the label as text only.
   def division_label_mismatch?
-    division_id.present? && standings_division_ids.exclude?(division_id)
+    return standings_division_ids.exclude?(division_id) if division_id.present?
+
+    label = division.to_s.strip
+    label.present? && [ home_team, away_team ].compact.none? { |team| team.resolved_division.to_s.casecmp?(label) }
   end
 
   def result_placeholder?

@@ -181,8 +181,8 @@ Check constraints & indexes:
   2. `!placeholder?`.
   3. `phase == "pool"` (`"non_pool_phase"` — excludes `playoff`, `fatherson`, `exhibition`).
   4. Both `home_team` and `away_team` are eligible. A pool game between divisions counts for both teams, each in its own division's table (board rule, Dec 30, 2026).
-  5. If `game.division_id.present?`, `game.division_record.counts_for_standings?` is `true` and the label matches at least one team's `division_id` (`"division_mismatch"`).
-- **Information only:** standings never set seeding or the bracket. The tournament board makes the bracket each year, whatever the standings say, and staff enter it by hand or by schedule import. The only automatic step is a finished game that staff linked to a bracket game: its winner moves forward.
+  5. If `game.division_id.present?`, `game.division_record.counts_for_standings?` is `true` and the label matches at least one team's `division_id` (`"division_mismatch"`). A label saved as text only must match a team's division name.
+- **Information only:** standings never set seeding or the bracket. The tournament board makes the bracket each year, whatever the standings say, and staff enter it by hand or by schedule import. The only automatic step is a finished game that staff linked to a next game: its winner moves into that game if it is still scheduled and the slot is open; otherwise the next game is flagged for review.
 - **Full-Scope Concurrency Lock (H3):**
   - `Standings::Recompute#call` executes **both `plan` (all reads) AND `delete_all` + `create!` (all writes) inside `@tournament.with_lock`**, eliminating lost updates when two courts finish simultaneously. Covered by a multi-thread / sequential race regression test.
 - **Canonical Ranking & Tiebreakers (`Standings::Ranker`, persisted to `standings.division_rank`) (M3):**

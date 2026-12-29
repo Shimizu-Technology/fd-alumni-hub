@@ -170,13 +170,15 @@ class StandingsRecomputeTest < ActiveSupport::TestCase
 
     pool_game.call(maroon_a, maroon_b, 50, 40, 3, division_record: maroon)
     pool_game.call(gold_a, gold_b, 45, 40, 3, division_record: gold)
-    # Between divisions: labeled with the home team's division, the away team's division, or not at all.
+    # Between divisions: labeled with the home team's division, the away team's division, or as text only.
     pool_game.call(maroon_b, gold_a, 39, 38, 4, division_record: maroon)
     pool_game.call(maroon_b, gold_b, 60, 50, 5, division_record: gold)
-    pool_game.call(gold_a, maroon_a, 55, 41, 6)
+    pool_game.call(gold_a, maroon_a, 55, 41, 6, division: "gold")
     scheduled = pool_game.call(gold_b, maroon_a, nil, nil, 7, status: "scheduled", division_record: maroon)
     # Still left out: a label that matches neither team, and a playoff game between divisions.
     mislabeled = pool_game.call(maroon_a, gold_a, 90, 10, 8, division_record: platinum)
+    mislabeled_text = pool_game.call(maroon_a, gold_a, 90, 10, 8, division: "Platinum")
+    unlabeled = pool_game.call(maroon_a, gold_a, nil, nil, 9, status: "cancelled")
     special_game = pool_game.call(maroon_a, special_team, 90, 10, 9, division_record: maroon)
     playoff = pool_game.call(maroon_a, gold_a, 90, 10, 20, phase: "playoff", division_record: maroon)
 
@@ -184,6 +186,9 @@ class StandingsRecomputeTest < ActiveSupport::TestCase
 
     assert_equal 5, result.games
     assert_equal "division_mismatch", mislabeled.standings_exclusion_reason
+    assert_equal "division_mismatch", mislabeled_text.standings_exclusion_reason
+    assert_not mislabeled_text.standings_pool_eligible_schedule_game?
+    assert_not unlabeled.division_label_mismatch?
     assert_equal "excluded_away_team", special_game.standings_exclusion_reason
     assert_equal "non_pool_phase", playoff.standings_exclusion_reason
     assert scheduled.standings_pool_eligible_schedule_game?
