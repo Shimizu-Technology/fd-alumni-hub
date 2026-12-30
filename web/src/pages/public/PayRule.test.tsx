@@ -167,6 +167,12 @@ it('Tickets doesn’t take an address for a listing because it looks like HåfaP
   expect(document.querySelector(`a[href="${HP}"]`)).toBeNull()
 })
 
+it('Tickets keeps a planned event, and its details, when its listing is out of date beside game tickets', async () => {
+  open(/\/tickets$/, () => ({ body: { ...tickets, fundraiserEvents: [item({ status: 'planned', stale: true })] } }), <TicketsPage />)
+  expect(await screen.findByRole('link', { name: 'Event details' })).toHaveAttribute('href', '/fundraisers/7')
+  expect(document.querySelector(`a[href="${HP}"]`)).toBeNull()
+})
+
 const openFundraiser = (event: Partial<PublicCampaignEvent>, status = 'active') => open(/\/fundraisers\/20$/, () => ({ body: { event: { ...upcomingEvent, ...event }, campaign: { ...campaign, status }, hafapass } }), <FundraiserDetailPage />, '/fundraisers/20', '/fundraisers/:id')
 
 it.each([
@@ -322,12 +328,16 @@ describe('reading again every two minutes', () => {
     body = after
     await minutes(2.25)
     expect(shown()).toBe(false)
+    if (gone.toString().includes('25')) expect(screen.getByText('From $40')).toBeInTheDocument()
   })
 
-  it('goes on asking after a failed read, so an organizers’ link leaves and comes back by itself', async () => {
+  it.each<[string, RegExp, unknown, ReactElement, string?, string?]>([
+    ['a fundraiser', detail[0], fundraiser(golfer), detail[1], detail[2], detail[3]],
+    ['a host class page with nothing but its golf site', /\/host-year/, { ...hostYear, campaign: { ...closed, golfUrl: door }, events: [] }, <HostYearPage />],
+  ])('goes on asking after a failed read, so an organizers’ link leaves and comes back by itself, on %s', async (_, path, body, page, at, route) => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     let lost = false
-    open(detail[0], () => { if (lost) throw new Error('Gym signal lost'); return { body: fundraiser(golfer) } }, detail[1], detail[2], detail[3])
+    open(path, () => { if (lost) throw new Error('Gym signal lost'); return { body } }, page, at, route)
     await waitFor(() => expect(typedIn()).toBe(1))
     lost = true
     await minutes(2.25)
@@ -341,6 +351,8 @@ describe('reading again every two minutes', () => {
     ['the host class page', /\/host-year/, { ...hostYear, campaign: closed, events: [completedEvent] }, <HostYearPage />],
     ['a fundraiser', /\/fundraisers\/20$/, { event: { ...upcomingEvent, hafapass: { ...hafapassEvent, ticketState: 'sold_out' } }, campaign: closed, hafapass }, <FundraiserDetailPage />, '/fundraisers/20', '/fundraisers/:id'],
     ['Tickets', /\/tickets$/, { ...tickets, passes: [{ ...hafapassEvent, ticketState: 'sold_out' }] }, <TicketsPage />],
+    ['Tickets, past the end of a sale still marked on sale,', /\/tickets$/, { ...tickets, passes: [{ ...hafapassEvent, startsAt: '2026-01-01T09:00:00Z', endsAt: '2026-01-02T09:00:00Z' }] }, <TicketsPage />],
+    ['Tickets, for an event the host class marked sold out,', /\/tickets$/, { ...alone, fundraiserEvents: [item({ status: 'sold_out', ticketState: 'on_sale' })] }, <TicketsPage />],
   ])('%s doesn’t with nothing on sale', async (_, path, body, page, at, route) => {
     const asked = await start(path, body, page, at, route)
     await minutes(5)
@@ -363,13 +375,13 @@ describe('the table on a year in play', () => {
   const season = { ...tournament, startDate: '2020-07-01', status: 'live' }
   const result = (id: string, done: boolean) => ({ ...game, id, startTime: '2026-07-03T19:00:00+10:00', status: done ? 'final' : 'live', homeScore: 50, awayScore: 40 })
   /** `counted` is what the table says, `finals` what the games say. */
-  const now = { finals: 1, counted: 1, table: 'fresh' as 'fresh' | 'saved' | 'lost' }
+  const now = { finals: 1, counted: 1, table: 'fresh' as 'fresh' | 'saved' | 'lost', others: [] as object[] }
   beforeEach(async () => {
-    Object.assign(now, { finals: 1, counted: 1, table: 'fresh' })
+    Object.assign(now, { finals: 1, counted: 1, table: 'fresh', others: [] })
     vi.stubGlobal('fetch', vi.fn(async (input: string) => {
       const standings = /standings/.test(input)
       if (standings && now.table === 'lost') throw new Error('Gym signal lost')
-      const body = /schedule/.test(input) ? { ...schedule, tournament: season, games: [result('1', now.finals > 0), result('2', now.finals > 1)] }
+      const body = /schedule/.test(input) ? { ...schedule, tournament: season, games: [result('1', now.finals > 0), result('2', now.finals > 1), ...now.others] }
         : standings ? { tournament: season, divisions: ['Maroon'], scoreCoverage: { scoredGames: now.counted, totalGames: 2, percent: 50, scoredPoolGames: now.counted, totalPoolGames: 2 }, standings: [{ id: 's', team: game.homeTeam, division: 'Maroon', wins: now.counted, losses: 0, pointDifferential: 10, rank: 1 }] }
         : /champions/.test(input) ? { championRecords: [] } : {}
       return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json', ...(standings && now.table === 'saved' ? { 'X-FD-Saved-Copy': '1' } : {}) } })
@@ -390,6 +402,7 @@ describe('the table on a year in play', () => {
     ['didn’t load', { finals: 2, counted: 2, table: 'lost' as const }],
     ['is a saved copy', { finals: 2, counted: 1, table: 'saved' as const }],
     ['was counted before the last game ended', { finals: 2, counted: 1 }],
+    ['was counted before the last game ended, with another game cancelled,', { finals: 2, counted: 1, others: [{ ...result('3', false), status: 'cancelled' }] }],
   ])('leaves when it %s beside newer games, and Try again brings it back', async (_, change) => {
     Object.assign(now, change)
     await reconnect()

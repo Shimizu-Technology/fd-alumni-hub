@@ -14,7 +14,7 @@ import { api } from '../../lib/api'
 import { pressStories } from '../../lib/articles'
 import { publicNote, recordTag, tidyFeat } from '../../lib/classLegacy'
 import { formatTournamentWindow, hasScore } from '../../lib/games'
-import { gameView, hasResult, withoutFilledSlots } from '../../lib/gameView'
+import { countsInStandings, gameView, hasResult, withoutFilledSlots } from '../../lib/gameView'
 import { publicSourceLabel } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
 import { isFromServer } from '../../lib/savedCopy'
@@ -111,9 +111,11 @@ export function HistoryDetailPage() {
   const poolGames = games.filter((game) => game.phase === 'pool')
   const complete = poolGames.length > 0 && scoredPool === poolGames.length && poolGames.every(hasResult)
   // A final can land between the two reads. Then they disagree, and there is no table until they are read again.
-  const finals = poolGames.filter((game) => game.status === 'final' && (hasScore(game) || (game.resultOutcome === 'forfeit' && Boolean(game.officialWinnerTeamId)))).length
-  const uncounted = poolGames.length - (totalPool ?? 0)
-  const agrees = finished || !totalPool || (uncounted >= 0 && scoredPool <= finals && scoredPool >= finals - uncounted)
+  // The API can leave out a few more games than we can tell, so that many finals may be missing from its count.
+  const counted = poolGames.filter(countsInStandings)
+  const finals = counted.filter((game) => game.status === 'final' && (hasScore(game) || (game.resultOutcome === 'forfeit' && Boolean(game.officialWinnerTeamId)))).length
+  const leftOut = Math.max(0, counted.length - (totalPool ?? 0))
+  const agrees = finished || !totalPool || (scoredPool <= finals && scoredPool >= finals - leftOut)
   const failed = [gamesFailed && 'games', schedule && !(table && agrees) && 'standings', ...(archive?.failed || [])].filter(Boolean)
   const played = agrees && (finished ? complete : scoredPool > 0) ? (archive && table?.standings) || [] : []
   const stories = pressStories(archive?.articles)

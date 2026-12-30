@@ -87,7 +87,7 @@ function HostYear({ data, stale, onRetry }: { data: HostYearResponse; stale: boo
         title={hostClass ? phase === 'after' ? `The ${hostClass.displayName} hosted.` : `The ${hostClass.displayName} is hosting.` : campaign.title}
         lead={tournament ? `${tournament.year} tournament: ${formatTournamentWindow(tournament)}${tentative ? ', tentative' : ''}` : undefined}
         media={cover && <Photo url={cover} ratio="3 / 2" eager sizes="(min-width: 900px) 46vw, 100vw" credit={cover === photo?.url ? photo?.credit : null} />}
-        actions={(donate || (allTickets && phase !== 'after') || (golf && current) || open.length > 0) && (
+        actions={(donate || (allTickets && phase !== 'after') || golf || open.length > 0) && (
           <>
             {donate && <OwnLink href={donate}>Give online</OwnLink>}
             {allTickets && onSale && <SaleButton className={donate ? 'fd-link' : 'fd-btn'} sale={{ href: allTickets, buy: true, label: 'Tickets on HåfaPass' }} />}

@@ -56,7 +56,7 @@ export function TicketsPage() {
   const recap = siteMode.mode === 'tournament_recap'
   const hasTournamentListings = passes.length > 0 || gameNights.length > 0 || otherEvents.length > 0
   // Beside game tickets, only fundraisers with something to buy. Until those are listed, whatever is next.
-  const fundraisers = hasTournamentListings ? upcoming.filter((item) => item.status === 'open' || item.ticketState || ticketItemSale(item, selling, allTickets)) : upcoming.slice(0, 3)
+  const fundraisers = hasTournamentListings ? upcoming.filter((item) => item.status === 'open' || item.ticketState || item.stale || ticketItemSale(item, selling, allTickets)) : upcoming.slice(0, 3)
   const listingsAvailable = Boolean(data?.hafapass?.available)
   const stale = Boolean(data?.hafapass?.stale)
   const onSale = tournamentListings(data).some((event) => listingSale(event, { open: selling, stale: event.stale ?? stale })?.buy)
@@ -130,7 +130,7 @@ function FundraiserTicket({ item, open, fallbackHref }: { item: PublicTicketFund
   const sale = ticketItemSale(item, open, fallbackHref)
   const { confirmed } = usePayCheck()
   // Sold on HåfaPass, listed there alone or matched to a host class event. Either can be called off while someone looks at it.
-  useKeepChecking(open && !isClosed(item) && (isListingOnly(item) || Boolean(item.ticketState || item.stale)) && listingCanChange(item))
+  useKeepChecking(open && !isClosed(item) && item.status !== 'sold_out' && (isListingOnly(item) || Boolean(item.ticketState || item.stale)) && listingCanChange(item))
   const { state, price: listed, onSale } = listingFacts(item, { fresh: open && confirmed && !item.stale })
   // The list doesn't give the listing's own end for a host class event, so its price stays on its own page.
   const price = isListingOnly(item) ? listed : null

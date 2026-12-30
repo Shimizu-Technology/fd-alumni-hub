@@ -135,6 +135,14 @@ export function hasResult(game: Game) {
   return view.scored || Boolean(view.winner)
 }
 
+/** A pool game the standings can count, as far as the game itself says. The same rules as the API's. */
+export function countsInStandings(game: Game) {
+  const teams = [game.homeTeam, game.awayTeam]
+  if (game.phase !== 'pool' || game.status === 'cancelled' || game.placeholder || /^special$/i.test(game.division || '')) return false
+  if (teams.some((team) => !team || isPlaceholderTeam(team) || team.divisionId === null)) return false
+  return !game.divisionId || teams.every((team) => team!.divisionId === undefined) || teams.some((team) => team!.divisionId === game.divisionId)
+}
+
 /** What kind of game it is, when it isn't ordinary pool play. */
 export function gameStage(game: Game) {
   const round = { play_in: 'Play-in', round_of_16: 'Round of 16', quarterfinal: 'Quarterfinal', semifinal: 'Semifinal', final: 'Final', third_place: 'Third place' }[game.bracketRound as string]

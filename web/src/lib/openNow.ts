@@ -1,4 +1,4 @@
-import { listingFacts } from './fundraisers'
+import { listingFacts, listingOver } from './fundraisers'
 import { fundraiserOver, tournamentPhase } from './season'
 import type { ClassCohort, HafapassEventSummary, HostCampaignStatus, PublicCampaignEvent, PublicTicketFundraiserItem, Tournament } from './types'
 import { safeHttpsHref } from './urls'
@@ -87,8 +87,8 @@ export function listingSale(listing: HafapassEventSummary, { open, stale, fallba
  * A listing organizers can still reprice, pause or cancel: before its sale, during
  * it, or when its state is unknown. A page that shows one has to go on checking.
  */
-export function listingCanChange(listing: Pick<HafapassEventSummary, 'ticketState'>) {
-  return !['cancelled', 'sales_ended', 'sold_out'].includes(listing.ticketState || '')
+export function listingCanChange(listing: Parameters<typeof listingOver>[0]) {
+  return !['cancelled', 'sales_ended', 'sold_out'].includes(listing.ticketState || '') && !listingOver(listing)
 }
 
 /** The same for an event on the hub that is sold on HåfaPass. */
