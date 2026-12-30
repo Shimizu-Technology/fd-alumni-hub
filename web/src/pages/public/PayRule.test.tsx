@@ -2,10 +2,11 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import * as siteModeContext from '../../contexts/SiteModeContext'
+import { api } from '../../lib/api'
 import { offlineSiteMode } from '../../lib/siteMode'
 import type { Game, HafapassEventSummary, PublicCampaignEvent } from '../../lib/types'
 import { campaign, completedEvent, hafapass, hafapassEvent, hostYear, tournament, upcomingEvent } from '../../test/fundraiserFixtures'
+import { inSeason } from '../../test/season'
 import { BracketPage } from './BracketPage'
 import { ClassProfilePage } from './ClassProfilePage'
 import { FundraiserDetailPage } from './FundraiserDetailPage'
@@ -49,7 +50,7 @@ const homeWith = (mode: string, more: object) => ({
 const schedule = { tournament, games: [game], teams: [], divisions: [], phases: [] }
 const sale = { hafapass: { ...hostYear.hafapass, allTicketsUrl: goto } }
 const tickets = {
-  tournament, campaign: { ...campaign, allTicketsUrl: goto }, hafapass, passes: [{ ...hafapassEvent, isPass: true }], gameNights: [], otherEvents: [], fundraiserEvents: [],
+  tournament, campaign: { ...campaign, tournamentId: '1', allTicketsUrl: goto }, hafapass, passes: [{ ...hafapassEvent, isPass: true }], gameNights: [], otherEvents: [], fundraiserEvents: [],
   doorInfo: { venue: 'The Jungle', doorsOpenNote: '', paymentNote: '', reentryNote: '', tournamentYear: null },
 }
 
@@ -91,13 +92,6 @@ const gamePages: [string, RegExp, unknown, ReactElement, string?, string?][] = [
   ['a class', /\/classes\/17$/, { titleRecords: [], relatedTitleRecords: [], teams: [], standings: [], games: [game], articles: [] }, <ClassProfilePage />, '/classes/17', '/classes/:classKey'],
   ['Info', /\/info$/, { tournament, infoGuide: { venueName: 'The Jungle', venueAddress: '', ticketSourceName: 'Old checkout', ticketSourceUrl: door, ticketSummary: 'Passes', doorInfo: 'East door', eligibilityHighlights: [], gameRuleHighlights: [], conductHighlights: [], bylawDisclaimer: 'Follow the bylaws.' } }, <InfoPage />],
 ]
-const ignore = () => undefined
-/** What the layout says about the season: which year is on, and that tickets are up. */
-const inSeason = (season: typeof tournament | null = tournament) => {
-  const siteMode = { ...offlineSiteMode, tournament: season, sections: { ...offlineSiteMode.sections, tickets: true } }
-  // The layout asks for this every 45 seconds, so it is never old here.
-  vi.spyOn(siteModeContext, 'useSiteMode').mockImplementation(() => ({ siteMode, siteModeResolved: true, siteModeAt: Date.now(), acceptSiteMode: ignore, setHomeAlertsInline: ignore }) as never)
-}
 const typedIn = () => document.querySelectorAll(`a[href^="${door}"]`).length
 
 describe.each(gamePages)('a ticket address typed in by organizers, on %s', (name, path, body, page, at, route) => {
@@ -242,6 +236,45 @@ describe('golf on the host class page', () => {
     golf({ hafapass: null, hafapassEventId: null })
     await waitFor(() => expect(site()).not.toBeNull())
   })
+
+  const signUp = `${golfSite}fd/register`
+  it.each<[string, Partial<PublicCampaignEvent>, string]>([
+    ['open, with no address of its own', { status: 'open', externalUrl: null }, signUp],
+    ['only planned, beside nothing open', { status: 'planned', externalUrl: null }, ''],
+    ['sold out', { status: 'sold_out', externalUrl: null }, ''],
+  ])('leads to the whole golf address only for an outing that is open: %s', async (_, over, href) => {
+    open(/\/host-year/, () => ({ body: { ...hostYear, campaign: { ...campaign, golfUrl: signUp }, events: [{ ...upcomingEvent, id: '4', kind: 'golf', title: 'Golf day', hafapass: null, hafapassEventId: null, ...over }] } }), <HostYearPage />)
+    await screen.findByRole('link', { name: /Golf day/ })
+    await settle()
+    expect(screen.queryByRole('link', { name: 'Golf tournament site' })?.getAttribute('href') || '').toBe(href)
+  })
+
+  it('links the site’s home page, not a registration page, while no outing is listed', async () => {
+    open(/\/host-year/, () => ({ body: { ...hostYear, campaign: { ...campaign, golfUrl: `${golfSite}register?day=1` }, events: [completedEvent] } }), <HostYearPage />)
+    await waitFor(() => expect(site()).toHaveTextContent('Golf tournament site'))
+    expect(document.querySelector('a[href*="register"]')).toBeNull()
+  })
+})
+
+describe('a golf fundraiser that sells its own places', () => {
+  const show = async (event: Partial<PublicCampaignEvent>, golfUrl: string | null) => {
+    open(/\/fundraisers\/20$/, () => ({ body: { event: { ...upcomingEvent, kind: 'golf', hafapass: null, hafapassEventId: null, externalUrl: `${door}register`, ...event }, campaign: { ...campaign, golfUrl }, hafapass } }), <FundraiserDetailPage />, '/fundraisers/20', '/fundraisers/:id')
+    await screen.findByRole('heading', { name: 'Alumni dinner' })
+    await settle()
+  }
+  const out = () => [...document.querySelectorAll('.event-detail a[href]')].map((link) => [link.textContent?.trim(), link.getAttribute('href')])
+
+  it.each<[string, Partial<PublicCampaignEvent>, string | null, string[][]]>([
+    ['planned', { status: 'planned' }, 'https://golf.example.com/register?day=1', [['Golf tournament site', 'https://golf.example.com/']]],
+    ['planned, with its own button text', { status: 'planned', ctaLabel: 'Register now' }, 'https://golf.example.com', [['Golf tournament site', 'https://golf.example.com/']]],
+    ['planned, and nobody gave the golf site', { status: 'planned' }, null, []],
+    ['open', { status: 'open' }, 'https://golf.example.com', [['Register for golf', `${door}register`]]],
+    ['sold out', { status: 'sold_out' }, 'https://golf.example.com', []],
+    ['open, past its end', { status: 'open', startsAt: '2025-05-01T08:00:00+10:00', endsAt: '2025-05-01T17:00:00+10:00' }, 'https://golf.example.com', []],
+  ])('links its registration only while that is open: %s', async (_, event, golfUrl, links) => {
+    await show(event, golfUrl)
+    expect(out()).toEqual(links)
+  })
 })
 
 describe('reading again every two minutes', () => {
@@ -317,7 +350,7 @@ describe('reading again every two minutes', () => {
   const soon = { ...hafapassEvent, ticketState: 'upcoming' }
   const alone = { ...tickets, passes: [], fundraiserEvents: [] as object[] }
   const listed = (over: object) => ({ ...alone, fundraiserEvents: [item({ id: 'hp-7', ticketState: 'on_sale', minAllInPriceCents: 2500, ...over })] })
-  const fundraiser = (event: object) => ({ event, campaign: closed, hafapass })
+  const fundraiser = (event: object) => ({ event, campaign: { ...closed, golfUrl: door }, hafapass })
   const detail = [/\/fundraisers\/20$/, <FundraiserDetailPage />, '/fundraisers/20', '/fundraisers/:id'] as const
   const withdrawn: [string, RegExp, ReactElement, string | undefined, string | undefined, unknown, unknown, string | RegExp][] = [
     ['planned golf is called off, on its page', detail[0], detail[1], detail[2], detail[3], fundraiser(golfer), fundraiser({ ...golfer, status: 'cancelled' }), /Golf tournament site/],
@@ -483,6 +516,187 @@ it('Info holds the place of its ticket link while it asks', async () => {
   expect(screen.queryByRole('link', { name: 'Tournament tickets' })).toBeNull()
 })
 
+describe('Tickets: whose list it is', () => {
+  // The API gives the list the site's tournament, and the campaign its own.
+  const listing = item({ id: 'hp-7', status: 'open', ticketState: 'on_sale', buyUrl: HP, minAllInPriceCents: 2500 })
+  const list = (season: typeof tournament, tournamentId?: string | null) => ({ ...tickets, tournament: season, campaign: { ...tickets.campaign, tournamentId }, fundraiserEvents: [listing] }) as never
+  const out = () => [HP, goto, hafapassEvent.buyUrl].filter((href) => document.querySelector(`a[href="${href}"]`))
+  const next = { ...tournament, id: '2', year: 2091, startDate: '2091-07-01', endDate: '2091-07-20' }
+
+  it.each<[string, string | null | undefined, number]>([
+    ['this tournament’s', '1', 3],
+    ['another’s', '2', 0],
+    ['nobody’s, from an API that doesn’t say', undefined, 0],
+  ])('shows every row as soon as /tickets answers, and sells only its own: %s', async (_, tournamentId, links) => {
+    vi.spyOn(api, 'publicTickets').mockResolvedValue(list(tournament, tournamentId))
+    const second = vi.spyOn(api, 'publicHostYear').mockImplementation(() => new Promise(() => undefined))
+    render(<MemoryRouter><TicketsPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Passes' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(2)
+    expect(second).not.toHaveBeenCalled()
+    expect(out()).toHaveLength(links)
+    if (!links) expect(claims()).toEqual([])
+    expect(screen.queryByText(/didn’t load|couldn’t refresh/)).toBeNull()
+  })
+
+  it('goes on reading when the site moves to another tournament, through a failed read, and then sells that one', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const asked = vi.spyOn(api, 'publicTickets').mockResolvedValue(list(tournament, '1'))
+    const page = () => <MemoryRouter><TicketsPage /></MemoryRouter>
+    const { rerender } = render(page())
+    await waitFor(() => expect(out()).toHaveLength(3))
+    inSeason(next)
+    rerender(page())
+    await settle()
+    expect(out()).toEqual([])
+    expect(claims()).toEqual([])
+    expect(screen.getByRole('heading', { name: 'Passes' })).toBeInTheDocument()
+
+    asked.mockRejectedValue(new Error('Gym signal lost'))
+    for (let step = 0; step < 8; step += 1) await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+    expect(asked.mock.calls.length).toBeGreaterThan(1)
+    expect(screen.getByRole('heading', { name: 'Passes' })).toBeInTheDocument()
+    asked.mockResolvedValue(list(next, '2'))
+    for (let step = 0; step < 8; step += 1) await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+    expect(out()).toHaveLength(3)
+  })
+})
+
+it('the host class page goes on reading at its usual pace when the site moves on to another tournament', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const asked = vi.spyOn(api, 'publicHostYear').mockResolvedValue(hostYear)
+  const page = () => <MemoryRouter><HostYearPage /></MemoryRouter>
+  const { rerender } = render(page())
+  await screen.findAllByText('$4,200')
+  await settle()
+  inSeason({ ...tournament, id: '2' })
+  rerender(page())
+  await settle()
+  expect(document.querySelector('a[href="https://example.com/donate"]')).toBeNull()
+  for (let step = 0; step < 14; step += 1) await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+  expect(asked).toHaveBeenCalledTimes(3)
+})
+
+it('a host class page with nothing but its golf address goes on reading when the site moves on, through a failed read', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const only = (season: typeof tournament, golfUrl: string) => ({ ...hostYear, campaign: { ...campaign, tournament: season, donationUrl: null, golfUrl }, events: [], posts: [] })
+  const other = { ...tournament, id: '2' }
+  const asked = vi.spyOn(api, 'publicHostYear').mockResolvedValue(only(tournament, 'https://golf-a.example.com/'))
+  const page = () => <MemoryRouter><HostYearPage /></MemoryRouter>
+  const { rerender } = render(page())
+  const site = () => screen.queryByRole('link', { name: 'Golf tournament site' })?.getAttribute('href')
+  await waitFor(() => expect(site()).toBe('https://golf-a.example.com/'))
+  await settle()
+  asked.mockRejectedValueOnce(new Error('Gym signal lost')).mockResolvedValue(only(other, 'https://golf-b.example.com/'))
+  inSeason(other)
+  rerender(page())
+  await settle()
+  expect(site()).toBeUndefined()
+  const minutes = async (count: number) => { for (let step = 0; step < count * 4; step += 1) await act(async () => { await vi.advanceTimersByTimeAsync(15_000) }) }
+  await minutes(1.75)
+  expect(asked).toHaveBeenCalledTimes(2)
+  expect(site()).toBeUndefined()
+  await minutes(1.75)
+  expect(site()).toBe('https://golf-b.example.com/')
+})
+
+describe('Home, when the layout hears about another tournament first', () => {
+  const other = { ...tournament, id: '2' }
+  const pay = () => document.querySelectorAll('a[href^="https://example.com/"]').length
+  const page = () => <MemoryRouter><HomePage /></MemoryRouter>
+  const start = async () => {
+    inSeason(tournament, { siteModeAt: 1 })
+    const asked = vi.spyOn(api, 'publicHome').mockResolvedValue(homeWith('fundraising', {}) as never)
+    const { rerender } = render(page())
+    await waitFor(() => expect(pay()).toBeGreaterThan(0))
+    await settle()
+    return { asked, redraw: async () => { rerender(page()); await settle() } }
+  }
+
+  it('drops every link at once and reads again, once', async () => {
+    const { asked, redraw } = await start()
+    let answer: (value: unknown) => void = () => undefined
+    asked.mockImplementation((() => new Promise((resolve) => { answer = resolve })) as never)
+    inSeason(other, { siteModeAt: Date.now() + 1000 })
+    await redraw()
+    expect(pay()).toBe(0)
+    expect(claims()).toEqual([])
+    await redraw()
+    await redraw()
+    expect(asked).toHaveBeenCalledTimes(2)
+
+    // Its own answer now names the new tournament, and what that one sells is back.
+    inSeason(other, { siteModeAt: Date.now() })
+    const body = homeWith('fundraising', { hostYear: { ...hostYear, campaign: { ...campaign, tournament: other } } })
+    await act(async () => { answer({ ...body, siteMode: { ...body.siteMode, tournament: other } }) })
+    expect(pay()).toBeGreaterThan(0)
+    expect(asked).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows no link of the new tournament either, until its own answer lands', async () => {
+    // Home still says A, and already holds B's host class.
+    const body = homeWith('fundraising', { hostYear: { ...hostYear, campaign: { ...campaign, tournament: other } } })
+    inSeason(tournament, { siteModeAt: 1 })
+    const asked = vi.spyOn(api, 'publicHome').mockResolvedValue(body as never)
+    const { rerender } = render(page())
+    await screen.findAllByText('$4,200')
+    await settle()
+    expect(pay()).toBe(0)
+
+    let answer: (value: unknown) => void = () => undefined
+    asked.mockImplementation((() => new Promise((resolve) => { answer = resolve })) as never)
+    inSeason(other, { siteModeAt: Date.now() + 1000 })
+    // The first draw is the one that could show it, before the read has even begun.
+    const seen: number[] = []
+    const watch = new MutationObserver(() => seen.push(pay()))
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true })
+    rerender(page())
+    seen.push(pay())
+    await settle()
+    watch.disconnect()
+    expect(Math.max(...seen)).toBe(0)
+    expect(claims()).toEqual([])
+
+    inSeason(other, { siteModeAt: Date.now() })
+    await act(async () => { answer({ ...body, siteMode: { ...body.siteMode, tournament: other } }) })
+    expect(pay()).toBeGreaterThan(0)
+    expect(asked).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps its own answer when that is the newer one', async () => {
+    const { asked, redraw } = await start()
+    inSeason(other, { siteModeAt: Date.now() - 60_000 })
+    await redraw()
+    expect(pay()).toBeGreaterThan(0)
+    expect(asked).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('which tournament the site is on is an answer that ages too', () => {
+  const show = async () => {
+    open(/\/host-year/, () => ({ body: hostYear }), <HostYearPage />)
+    await screen.findAllByText('$4,200')
+    await settle()
+  }
+
+  it('has a link while both answers are fresh', async () => {
+    await show()
+    expect(document.querySelectorAll('a[href="https://example.com/donate"]').length).toBeGreaterThan(0)
+  })
+
+  it.each([
+    ['is more than two minutes old', { siteModeAt: Date.now() - 121_000 }, true],
+    ['couldn’t be refreshed', { siteModeStale: true }, false],
+    ['never came', { siteModeResolved: false, siteModeAt: 0 }, false],
+  ])('has none when that answer %s, and doesn’t say giving is closed', async (_, over, checking) => {
+    inSeason(tournament, over)
+    await show()
+    expect(document.querySelector('a[href="https://example.com/donate"]')).toBeNull()
+    expect(document.querySelector('a[aria-disabled="true"]') !== null).toBe(checking)
+    expect(screen.queryByText(/isn’t open right now/)).toBeNull()
+  })
+})
+
 /**
  * The rule itself, on every page that can show one of these links: an open offer
  * of the tournament now selling, and an answer less than two minutes old. Any
@@ -494,7 +708,10 @@ describe('every page, every state, every age', () => {
   const golf = 'https://golf.example.com/'
   const paying = () => [...document.querySelectorAll('a[href]')].map((link) => link.getAttribute('href')!).filter((href) => [door, goto, give, golf, listing].some((address) => href.startsWith(address)))
 
-  type State = 'open' | 'closed' | 'cancelled' | 'postponed' | 'last year'
+  // Open in every way, but not the tournament the site is on. Reached by a year, a host class or an event's own address.
+  const next = { ...tournament, id: '2', year: 2091, startDate: '2091-07-01', endDate: '2091-07-20' }
+
+  type State = 'open' | 'closed' | 'cancelled' | 'postponed' | 'last year' | 'next year'
   type Page = { name: string; path: RegExp; page: ReactElement; at?: string; route?: string; body: Record<State, unknown> }
 
   const gameStates: Record<State, [object, object?]> = {
@@ -504,6 +721,7 @@ describe('every page, every state, every age', () => {
     postponed: [{ status: 'postponed', startTime: '2026-01-02T19:00:00+10:00' }],
     // Left "delayed" with a score, which is what kept a link among the scores on record.
     'last year': [{ tournamentId: '99', status: 'delayed', homeScore: 50, awayScore: 40, startTime: '2025-07-03T19:00:00+10:00' }, past],
+    'next year': [{ tournamentId: '2', startTime: '2091-07-03T19:00:00+10:00' }, next],
   }
   const eachState = (make: (state: State) => unknown) => Object.fromEntries((Object.keys(gameStates) as State[]).map((state) => [state, make(state)])) as Record<State, unknown>
   const withGame = (body: unknown, [change, season]: [object, object?]) => JSON.parse(JSON.stringify(body), (key, value) => (
@@ -511,7 +729,7 @@ describe('every page, every state, every age', () => {
   ))
   const infoStates: Record<State, object> = {
     open: tournament, closed: { ...tournament, startDate: '2025-06-20', endDate: '2025-07-18' }, cancelled: { ...tournament, status: 'cancelled' },
-    postponed: { ...tournament, status: 'cancelled', startDate: '2091-07-01', endDate: '2091-07-20' }, 'last year': past,
+    postponed: { ...tournament, status: 'cancelled', startDate: '2091-07-01', endDate: '2091-07-20' }, 'last year': past, 'next year': next,
   }
 
   const listed = { ...hafapassEvent, isPass: true }
@@ -523,6 +741,7 @@ describe('every page, every state, every age', () => {
     cancelled: { campaign: { ...campaign, golfUrl: null, donationUrl: null }, listing: { ticketState: 'cancelled' }, event: { status: 'cancelled' }, golf: { status: 'cancelled' } },
     postponed: { campaign: { ...campaign, golfUrl: null, donationUrl: null }, listing: { ticketState: 'upcoming' }, event: { status: 'planned' }, golf: { startsAt: null, dateLabel: 'June 2025' } },
     'last year': { campaign: { ...campaign, golfUrl: golf, tournament: past }, listing: {}, event: {}, golf: {} },
+    'next year': { campaign: { ...campaign, golfUrl: golf, tournament: next }, listing: {}, event: {}, golf: {} },
   }
   const sold = (make: (sale: Sale) => unknown) => eachState((state) => make(sales[state]))
   const onHafapass = ({ event, listing }: Sale) => ({ ...upcomingEvent, ...event, hafapass: { ...hafapassEvent, ...listing } })
@@ -540,7 +759,7 @@ describe('every page, every state, every age', () => {
     { name: 'a fundraiser on HåfaPass', ...detail, body: sold((sale) => ({ event: onHafapass(sale), campaign: sale.campaign, hafapass })) },
     { name: 'a fundraiser that sells for itself', ...detail, body: sold((sale) => ({ event: { ...own, ...sale.event }, campaign: sale.campaign, hafapass })) },
     { name: 'planned golf', ...detail, body: sold((sale) => ({ event: { ...own, kind: 'golf', status: 'planned', ...sale.golf }, campaign: sale.campaign, hafapass })) },
-    { name: 'Tickets', path: /\/tickets$/, page: <TicketsPage />, body: sold((sale) => ({ ...tickets, tournament: sale.campaign.tournament, campaign: sale.campaign.status === 'archived' ? null : tickets.campaign, passes: [{ ...listed, ...sale.listing }], fundraiserEvents: [item({ id: 'hp-7', ticketState: 'on_sale', buyUrl: listing, ...sale.listing })] })) },
+    { name: 'Tickets', path: /\/tickets$/, page: <TicketsPage />, body: sold((sale) => ({ ...tickets, tournament: sale.campaign.tournament, campaign: sale.campaign.status === 'archived' ? null : { ...tickets.campaign, tournamentId: sale.campaign.tournament?.id }, passes: [{ ...listed, ...sale.listing }], fundraiserEvents: [item({ id: 'hp-7', ticketState: 'on_sale', buyUrl: listing, ...sale.listing })] })) },
   ]
   const ages: [string, number, boolean][] = [['fresh', 0, true], ['two minutes old', 2, true], ['five minutes old', 5, true], ['offline', 0, false]]
   const cases = pages.flatMap((page) => (Object.keys(gameStates) as State[]).flatMap((state) => ages.map(([age, minutes, online]) => [page.name, state, age, page, minutes, online] as const)))
@@ -562,6 +781,7 @@ describe('every page, every state, every age', () => {
 
     if (state === 'open' && age === 'fresh') return expect(paying()).not.toEqual([])
     expect(paying()).toEqual([])
+    if (state === 'next year') expect(claims()).toEqual([])
     // Only an offer that stood when we last heard is worth checking on.
     const checking = document.querySelectorAll('.is-checking, a[aria-disabled="true"]').length
     if (state === 'open' && online) expect(checking).toBeGreaterThan(0)

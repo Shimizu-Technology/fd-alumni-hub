@@ -23,13 +23,13 @@ export function ownTournament(tournament?: Tournament | null, hostClass?: ClassC
   return tournament?.hostClassCohortId && tournament.hostClassCohortId === hostClass?.id ? tournament : null
 }
 
-/** What everything a host class sells shares: its own tournament, and a year that is still open. */
+/** What everything a host class sells shares: its own tournament, and a year that is still open. The rule compares that tournament with the one the site is on. */
 export type Selling = Pick<Offer, 'season' | 'open'>
 export const sellingFor = (campaign?: Campaign | null): Selling => ({ season: campaign?.tournament, open: campaignOpen(campaign) })
 
 /** Giving online, for the rule in lib/payRule. */
 export function givingOffer(campaign?: (Campaign & { donationUrl: string | null }) | null): Offer {
-  return { ...sellingFor(campaign), href: safeHttpsHref(campaign?.donationUrl) }
+  return { season: campaign?.tournament, open: campaignOpen(campaign), href: safeHttpsHref(campaign?.donationUrl) }
 }
 
 export type SaleLink = Offer & {
@@ -56,9 +56,17 @@ export function eventSale(event: PublicCampaignEvent, { season, open }: Selling)
     const { onSale } = listingFacts(hafapass, { fresh: !hafapass.stale, over: fundraiserOver(event) })
     return { href: safeHttpsHref(hafapass.buyUrl), season, open: open && onSale && event.status !== 'sold_out', buy: true, label: event.ctaLabel || (hafapass.isPass ? 'Get a pass' : 'Buy tickets') }
   }
-  const offer = { href: safeHttpsHref(event.externalUrl), season }
-  if (golf && event.status === 'planned') return { ...offer, open: open && !fundraiserOver(event), buy: false, label: 'Golf tournament site' }
-  return { ...offer, open: open && event.status === 'open' && !fundraiserOver(event), buy: true, label: event.ctaLabel || (golf ? 'Register for golf' : 'Buy tickets') }
+  return { href: safeHttpsHref(event.externalUrl), season, open: open && event.status === 'open' && !fundraiserOver(event), buy: true, label: event.ctaLabel || (golf ? 'Register for golf' : 'Buy tickets') }
+}
+
+/**
+ * The golf tournament's own site. The address on file can be a registration page,
+ * so it is used whole only for an outing that is open (`registering`). Until then
+ * this is the site's home page, as information.
+ */
+export function golfSite(golfUrl: string | null | undefined, { season, open }: Selling, registering = false): SaleLink {
+  const site = safeHttpsHref(golfUrl)
+  return { href: site && (registering ? site : new URL('/', site).href), season, open, buy: false, label: 'Golf tournament site' }
 }
 
 export function listingSale(listing: HafapassEventSummary, { season, open }: Selling, stale: boolean): SaleLink {

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../../lib/api'
 import { publicSourceLabel } from '../../lib/history'
 import { offlineSiteMode } from '../../lib/siteMode'
+import { inSeason } from '../../test/season'
 import * as siteModeContext from '../../contexts/SiteModeContext'
 import * as backendHook from '../../hooks/useBackendAvailability'
 import { ClassProfilePage } from './ClassProfilePage'
@@ -98,6 +99,7 @@ describe('HostYearPage', () => {
   }
 
   const open = async (data: HostYearResponse) => {
+    inSeason(data.campaign.tournament)
     vi.spyOn(api, 'publicHostYear').mockResolvedValue(data)
     render(<MemoryRouter><HostYearPage /></MemoryRouter>)
     await screen.findByRole('heading', { level: 1, name: /Class of 2017/ })
@@ -200,10 +202,10 @@ describe('Public UX polish pages', () => {
       status: 'available', isUnavailable: false, isChecking: false,
       retry: vi.fn(async () => {}), reportUnavailable: vi.fn(), reportAvailable: vi.fn(),
     })
-    vi.spyOn(api, 'publicSiteMode').mockResolvedValue({ siteMode: offlineSiteMode, alerts: [] })
+    vi.spyOn(api, 'publicSiteMode').mockResolvedValue({ siteMode: { ...offlineSiteMode, tournament: { id: '2026', name: 'FD Alumni', year: 2090, startDate: '2090-06-20', endDate: '2090-07-12', status: 'upcoming' } }, alerts: [] })
     vi.spyOn(api, 'publicTickets').mockResolvedValue({
       tournament: { id: '2026', name: 'FD Alumni', year: 2090, startDate: '2090-06-20', endDate: '2090-07-12', status: 'upcoming' },
-      campaign: { slug: 'alumni-host-year', title: 'Alumni Host Year', allTicketsUrl: null },
+      campaign: { slug: 'alumni-host-year', title: 'Alumni Host Year', tournamentId: '2026', allTicketsUrl: null },
       hafapass: { available: false, stale: false, fetchedAt: null },
       passes: [],
       gameNights: [],
@@ -215,7 +217,7 @@ describe('Public UX polish pages', () => {
       doorInfo: { venue: 'Phoenix Center', doorsOpenNote: '', paymentNote: '', reentryNote: '', tournamentYear: 2090 },
     })
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/tickets']}>
         <siteModeContext.SiteModeProvider>
           <TicketsPage />
         </siteModeContext.SiteModeProvider>
@@ -225,7 +227,7 @@ describe('Public UX polish pages', () => {
     // Only what someone can still buy is on the ticket page. Finished nights live on the host-year page.
     const cards = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
     expect(cards).toEqual(['Hafapass Snapshot Event'])
-    expect(screen.getByRole('link', { name: 'Buy tickets' })).toHaveAttribute('href', 'https://hafapass.com/e/99')
+    expect(await screen.findByRole('link', { name: 'Buy tickets' })).toHaveAttribute('href', 'https://hafapass.com/e/99')
     expect(screen.queryByRole('link', { name: /Event details/i })).not.toBeInTheDocument()
   })
 

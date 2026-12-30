@@ -39,6 +39,8 @@ module Api
             campaign: campaign ? {
               slug: campaign.slug,
               title: campaign.title,
+              # Whose list this is. `tournament` above is the site's, which can be another one.
+              tournamentId: campaign.tournament_id.to_s,
               allTicketsUrl: Hafapass::EventsClient.all_tickets_url_for(campaign)
             } : nil,
             hafapass: {

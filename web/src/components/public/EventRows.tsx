@@ -6,10 +6,10 @@ import { IconArrowRight } from '../Icons'
 import { eventCanChange } from '../../lib/openNow'
 import { useKeepChecking, usePayCheck } from './PayLinks'
 
-/** One line per fundraiser: when, what, and only the status that matters. `open` is false for a closed host year. */
-export function EventRows({ events, open = true }: { events: PublicCampaignEvent[]; open?: boolean }) {
+/** One line per fundraiser: when, what, and only the status that matters. `open` is false when nothing here may read as on sale. `watch` keeps the page reading all the same. */
+export function EventRows({ events, open = true, watch = open }: { events: PublicCampaignEvent[]; open?: boolean; watch?: boolean }) {
   const { freshness } = usePayCheck()
-  useKeepChecking(open && events.some(eventCanChange))
+  useKeepChecking(watch && events.some(eventCanChange))
   return (
     <ol className="event-rows">
       {events.map((event) => {

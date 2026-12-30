@@ -9,7 +9,7 @@ import { api } from '../../lib/api'
 import { formatGuamDateTime } from '../../lib/datetime'
 import { readIsStale, useAsync } from '../../lib/hooks'
 import { isListingOnly, listingCanChange, listingSale, ticketItemSale, type Selling } from '../../lib/openNow'
-import { offerStands, seasonOver } from '../../lib/payRule'
+import { offerStands, seasonOver, sellsNow } from '../../lib/payRule'
 import { fundraiserOver } from '../../lib/season'
 import type { PublicTicketFundraiserItem, PublicTicketsResponse, TicketsDoorInfo } from '../../lib/types'
 import { hafapassUrl } from '../../lib/site'
@@ -45,8 +45,9 @@ export function TicketsPage() {
   const { data: rawData, loading, error, reload } = page
   const data = rawData?.queryKey === queryKey ? rawData.payload : null
   const check = usePayLinks(page, data)
-  // The tickets API already leaves out archived host years.
-  const selling: Selling = { season: data?.tournament, open: Boolean(data?.campaign) && !seasonOver(data?.tournament) }
+  // The tickets API already leaves out archived host years. By default it gives the site's tournament, even with a host class
+  // of another one, so the list is this tournament's only when the campaign says so too.
+  const selling: Selling = { season: data?.tournament?.id === data?.campaign?.tournamentId ? data?.tournament : null, open: Boolean(data?.campaign) && !seasonOver(data?.tournament) }
   const allTickets = safeHttpsHref(data?.campaign?.allTicketsUrl)
   const { passes = [], gameNights = [], otherEvents = [], fundraiserEvents = [] } = data || {}
   const upcoming = fundraiserEvents.filter((item) => !isClosed(item) && !fundraiserOver(item))
@@ -56,7 +57,7 @@ export function TicketsPage() {
   const fundraisers = hasTournamentListings ? upcoming.filter((item) => item.status === 'open' || item.ticketState || item.stale) : upcoming.slice(0, 3)
   const listingsAvailable = Boolean(data?.hafapass?.available)
   const stale = Boolean(data?.hafapass?.stale)
-  const onSale = tournamentListings(data).some((event) => offerStands(listingSale(event, selling, event.stale ?? stale)))
+  const onSale = tournamentListings(data).some((event) => offerStands(listingSale(event, selling, event.stale ?? stale), check.selling))
   // Door rules make no sense until there is a ticket to bring.
   const showDoors = hasTournamentListings || (!data && siteMode.sections.tickets)
   const doorInfo = data?.doorInfo || FALLBACK_DOOR_INFO
@@ -125,10 +126,10 @@ function plainDate(label?: string | null) {
 
 function FundraiserTicket({ item, selling }: { item: PublicTicketFundraiserItem; selling: Selling }) {
   const sale = ticketItemSale(item, selling)
-  const { freshness } = usePayCheck()
+  const { freshness, selling: now } = usePayCheck()
   // Sold on HåfaPass, listed there alone or matched to a host class event. Either can be called off while someone looks at it.
   useKeepChecking(selling.open && !isClosed(item) && item.status !== 'sold_out' && (isListingOnly(item) || Boolean(item.ticketState || item.stale)) && listingCanChange(item))
-  const { state, price: listed } = listingFacts(item, { fresh: selling.open && freshness === 'fresh' && !item.stale })
+  const { state, price: listed } = listingFacts(item, { fresh: selling.open && sellsNow(selling.season, now) && freshness === 'fresh' && !item.stale })
   // The list doesn't give the listing's own end for a host class event, so its price stays on its own page.
   const price = isListingOnly(item) ? listed : null
   const { name, partner } = eventTitle(item.title)

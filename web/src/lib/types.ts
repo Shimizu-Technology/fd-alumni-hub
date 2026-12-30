@@ -624,6 +624,8 @@ export type PublicTicketsResponse = {
   campaign: {
     slug: string
     title: string
+    /** The tournament this list belongs to, which can be another one than `tournament`. An API from before December 2026 leaves it out. */
+    tournamentId?: string
     allTicketsUrl: string | null
   } | null
   hafapass: {

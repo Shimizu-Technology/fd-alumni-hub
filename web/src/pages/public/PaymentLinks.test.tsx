@@ -7,6 +7,7 @@ import * as backendHook from '../../hooks/useBackendAvailability'
 import { offlineSiteMode } from '../../lib/siteMode'
 import type { HafapassEventSummary, HostYearResponse, PublicCampaignEvent, PublicTicketsResponse } from '../../lib/types'
 import { campaign, hafapass, hafapassEvent, hostYear, tournament, upcomingEvent } from '../../test/fundraiserFixtures'
+import { inSeason } from '../../test/season'
 import { FundraiserDetailPage } from './FundraiserDetailPage'
 import { HomePage } from './HomePage'
 import { HostYearPage } from './HostYearPage'
@@ -16,7 +17,10 @@ import { TicketsPage } from './TicketsPage'
 /** Every way a page could ask for money when it shouldn't. */
 
 const worker = (value: unknown) => Object.defineProperty(navigator, 'serviceWorker', { value, configurable: true })
-beforeEach(() => window.localStorage.clear())
+beforeEach(() => {
+  window.localStorage.clear()
+  inSeason()
+})
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -113,7 +117,7 @@ const item = (id: string, over: object) => ({
 
 function openTickets(over: object) {
   vi.spyOn(api, 'publicTickets').mockResolvedValue({
-    tournament, campaign, hafapass: { available: true, stale: false, fetchedAt: null }, passes: [], gameNights: [], otherEvents: [],
+    tournament, campaign: { ...campaign, tournamentId: tournament.id }, hafapass: { available: true, stale: false, fetchedAt: null }, passes: [], gameNights: [], otherEvents: [],
     doorInfo: { venue: 'The Jungle', doorsOpenNote: '', paymentNote: '', reentryNote: '', tournamentYear: null }, fundraiserEvents: [], ...over,
   } as unknown as PublicTicketsResponse)
   render(<MemoryRouter><TicketsPage /></MemoryRouter>)
@@ -152,8 +156,8 @@ it('Tickets sells what is only on HåfaPass, until its end', async () => {
   expect(screen.getByText('From $25')).toBeInTheDocument()
 })
 
-function openFundraiser(change: Partial<PublicCampaignEvent>, listing: Partial<HafapassEventSummary> | null, status: 'active' | 'archived' = 'active') {
-  vi.spyOn(api, 'publicFundraiser').mockResolvedValue({ event: { ...upcomingEvent, ctaLabel: 'Buy your seat', ...change, hafapass: listing && { ...hafapassEvent, ...listing } }, campaign: { ...campaign, status }, hafapass })
+function openFundraiser(change: Partial<PublicCampaignEvent>, listing: Partial<HafapassEventSummary> | null, status: 'active' | 'archived' = 'active', golfUrl: string | null = null) {
+  vi.spyOn(api, 'publicFundraiser').mockResolvedValue({ event: { ...upcomingEvent, ctaLabel: 'Buy your seat', ...change, hafapass: listing && { ...hafapassEvent, ...listing } }, campaign: { ...campaign, status, golfUrl }, hafapass })
   render(<MemoryRouter initialEntries={['/fundraisers/20']}><Routes><Route path="/fundraisers/:id" element={<FundraiserDetailPage />} /></Routes></MemoryRouter>)
 }
 
@@ -228,8 +232,9 @@ it.each([
 })
 
 it('keeps the golf site on a planned golf event', async () => {
-  openFundraiser({ ...own, kind: 'golf', status: 'planned' }, null)
-  expect(await screen.findByRole('link', { name: 'Golf tournament site' })).toHaveAttribute('href', 'https://pay.example.com/')
+  openFundraiser({ ...own, kind: 'golf', status: 'planned' }, null, 'active', 'https://golf.example.com')
+  expect(await screen.findByRole('link', { name: 'Golf tournament site' })).toHaveAttribute('href', 'https://golf.example.com/')
+  expect(oldAddress()).toBeNull()
 })
 
 /** A page left open, and what happens to the organizers' payment links after that. */
@@ -253,6 +258,8 @@ const away = async (ms: number) => {
 
 const manual = { ...upcomingEvent, ...own, hafapass: null, externalUrl: 'https://example.com/pay' }
 const sponsors = () => {
+  // This one is about the layout's own reads.
+  vi.restoreAllMocks()
   vi.spyOn(backendHook, 'useBackendAvailabilityContext').mockReturnValue({ status: 'available' } as never)
   vi.spyOn(api, 'publicSponsors').mockResolvedValue({ tournament: null, sponsors: [] } as never)
   const read = vi.spyOn(api, 'publicSiteMode').mockResolvedValue({ siteMode: home.siteMode } as never)

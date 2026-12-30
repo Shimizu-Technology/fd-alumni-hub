@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { api } from '../../lib/api'
 import type { PublicTicketsResponse } from '../../lib/types'
 import { campaign, tournament } from '../../test/fundraiserFixtures'
+import { inSeason } from '../../test/season'
 import { TicketsPage } from './TicketsPage'
 
 afterEach(() => {
@@ -18,8 +19,9 @@ const item = (id: string, title: string, over: object = {}) => ({
 const doorInfo = { venue: 'The Jungle', doorsOpenNote: 'Doors at five.', paymentNote: 'Passes are sold online.', reentryNote: 'Keep your ticket.', tournamentYear: 2027 }
 
 function open(over: object) {
+  inSeason()
   vi.spyOn(api, 'publicTickets').mockResolvedValue({
-    tournament, campaign, hafapass: { available: true, stale: false, fetchedAt: null },
+    tournament, campaign: { ...campaign, tournamentId: tournament.id }, hafapass: { available: true, stale: false, fetchedAt: null },
     passes: [], gameNights: [], otherEvents: [], doorInfo, fundraiserEvents: [], ...over,
   } as unknown as PublicTicketsResponse)
   render(<MemoryRouter><TicketsPage /></MemoryRouter>)
