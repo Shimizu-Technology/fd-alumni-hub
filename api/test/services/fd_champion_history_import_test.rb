@@ -63,4 +63,60 @@ class FdChampionHistoryImportTest < ActiveSupport::TestCase
     assert_includes TournamentChampion.find_by!(slug: "2023-gold").mvp_note, "Frankie Perez"
     assert_includes TournamentChampion.find_by!(slug: "2022-gold").mvp_note, "Romeo Sanchez"
   end
+
+  test "year-only imports audit privately when a later same-year edition is bound" do
+    earliest = Tournament.create!(name: "Earlier Edition", year: 2027,
+      start_date: Date.new(2027, 4, 1), end_date: Date.new(2027, 4, 5))
+    later = Tournament.create!(name: "Later Edition", year: 2027,
+      start_date: Date.new(2027, 7, 1), end_date: Date.new(2027, 7, 5))
+    HafapassTournamentBinding.create!(tournament: later, external_event_id: "p217-later-edition")
+
+    Tempfile.create([ "year-only-champions", ".json" ]) do |file|
+      file.write(JSON.generate([ {
+        year: 2027, slug: "inferred-champion", champion: "Class of 2020", source: "Synthetic archive",
+        mvpName: "  SYNthetic marker  ", mvpNote: "SYNthetic marker", notes: "SYNthetic marker"
+      }, {
+        year: 2060, slug: "no-match", champion: "Class of 2020", source: "Synthetic archive",
+        mvpName: "Unmatched legacy MVP"
+      } ]))
+      file.flush
+      DataImport::FdChampionHistoryImport.call(path: file.path)
+
+      unmatched = TournamentChampion.find_by!(slug: "no-match")
+      assert_nil unmatched.tournament_id
+      assert unmatched.tournament_inferred_from_year?
+      event = AuditEvent.find_by!(record_type: "TournamentChampion", record_id: unmatched.id, action: "create")
+      assert_equal "Unmatched legacy MVP", event.after_json["mvp_name"]
+
+      inferred = TournamentChampion.find_by!(slug: "inferred-champion")
+      assert_equal earliest.id, inferred.tournament_id
+      assert inferred.tournament_inferred_from_year?
+      event = AuditEvent.find_by!(record_type: "TournamentChampion", record_id: inferred.id, action: "create")
+      refute_includes event.api_json.to_json, "SYNthetic marker"
+      assert_equal({ "linked_private" => true }, event.metadata_json)
+
+      # Incidental same-season assignment does not clear inferred provenance; deliberate confirmation does and survives re-import.
+      inferred.update!(tournament_id: earliest.id)
+      assert inferred.reload.tournament_inferred_from_year?
+
+      staff = User.create!(email: "import-confirmer@example.test", first_name: "Import", last_name: "Staff", role: "admin")
+      Audit::Context.with(actor: staff) do
+        inferred.confirm_tournament_association
+        inferred.save!
+      end
+      refute inferred.reload.tournament_inferred_from_year?
+      earlier = Tournament.create!(name: "Earlier archived edition", year: 2027,
+        start_date: Date.new(2027, 2, 1), end_date: Date.new(2027, 2, 5))
+      DataImport::FdChampionHistoryImport.call(path: file.path)
+      assert_equal earlier.id, Tournament.where(year: 2027).order(:start_date, :id).first.id
+      assert_equal earliest.id, inferred.reload.tournament_id
+      refute inferred.tournament_inferred_from_year?
+    end
+
+    explicit = TournamentChampion.create!(tournament: earliest, year: 2027, slug: "explicit-champion",
+      champion_label: "Class of 2020", mvp_name: "Synthetic explicit archive name")
+    event = AuditEvent.find_by!(record_type: "TournamentChampion", record_id: explicit.id, action: "create")
+    assert_equal "Synthetic explicit archive name", event.after_json["mvp_name"]
+    refute explicit.tournament_inferred_from_year?
+  end
 end

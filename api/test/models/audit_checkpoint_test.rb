@@ -1,9 +1,31 @@
 require "test_helper"
+require_relative "../support/p217_migration_schema"
 require Rails.root.join("db/migrate/20261123000002_complete_audit_coverage")
-
 require Rails.root.join("db/migrate/20261123000006_add_gym_results_and_corrections")
 
+module AuditTriggerAssertions
+  private
+
+  def assert_domain_coverage(connection)
+    expected = connection.tables - %w[
+      audit_events audit_checkpoints audit_capture_v9_floor audit_privacy_scopes
+      finance_audit_events schema_migrations ar_internal_metadata score_mutations
+    ]
+    %w[INSERT UPDATE DELETE].each do |operation|
+      assert_equal expected.sort, captured_tables(connection, operation)
+    end
+  end
+
+  def captured_tables(connection, operation = "INSERT")
+    connection.select_values("SELECT event_object_table FROM information_schema.triggers
+      WHERE trigger_schema = current_schema() AND trigger_name IN ('fd_audit_capture', 'fd_audit_capture_delete')
+      AND event_manipulation = #{connection.quote(operation)} ORDER BY event_object_table")
+  end
+end
+
 class AuditCheckpointTest < ActiveSupport::TestCase
+  include AuditTriggerAssertions
+
   test "checkpoints link, verify and are idempotent across sequence gaps" do
     with_signing_key("checkpoint-test-key") do
       create_event
@@ -74,18 +96,16 @@ class AuditCheckpointTest < ActiveSupport::TestCase
     end
   end
 
-  test "migration can roll coverage back and reinstall all domain triggers" do
+  test "expanded schema protects checkpoints and captures all domain tables" do
     connection = AuditEvent.connection
-    migration = CompleteAuditCoverage.new
-    migration.migrate(:down)
-    refute connection.table_exists?(:audit_checkpoints)
-    assert_equal Audit::DatabaseTriggers::ORIGINAL_TABLES.map(&:to_s).sort, captured_tables(connection)
-
-    migration.migrate(:up)
-    assert connection.table_exists?(:audit_checkpoints)
-    expected = connection.tables - %w[audit_events audit_checkpoints finance_audit_events schema_migrations ar_internal_metadata score_mutations]
-    assert_equal Audit::DatabaseTriggers::RECORD_TYPES.size, expected.size
-    assert_equal expected.sort, captured_tables(connection)
+    create_event
+    checkpoint = Audit::CheckpointService.create!
+    connection.transaction(requires_new: true) do
+      assert_raises(ActiveRecord::MigrationError) { CompleteAuditCoverage.new.migrate(:down) }
+      raise ActiveRecord::Rollback
+    end
+    assert_equal checkpoint.id, Audit::CheckpointService.verify![:latest_checkpoint_id]
+    assert_domain_coverage(connection)
   end
 
   test "gym results migration rolls back and restores storage and correction auditing" do
@@ -118,10 +138,23 @@ class AuditCheckpointTest < ActiveSupport::TestCase
   ensure
     ENV["AUDIT_CHECKPOINT_SIGNING_KEY"] = previous
   end
+end
 
-  def captured_tables(connection)
-    connection.select_values("SELECT event_object_table FROM information_schema.triggers
-      WHERE trigger_schema = current_schema() AND trigger_name = 'fd_audit_capture'
-      AND event_manipulation = 'INSERT' ORDER BY event_object_table")
+class HistoricalAuditCoverageMigrationTest < ActiveSupport::TestCase
+  include P217MigrationSchema
+  include AuditTriggerAssertions
+  self.use_transactional_tests = false
+
+  test "complete audit coverage rolls back and reinstalls all domain triggers at its historical stage" do
+    version = 20261123000002
+    with_migrated_schema(version) do |connection, context|
+      ActiveRecord::Migration.suppress_messages { context.run(:down, version) }
+      refute connection.table_exists?(:audit_checkpoints)
+      assert_equal Audit::DatabaseTriggers::ORIGINAL_TABLES.map(&:to_s).sort, captured_tables(connection, "INSERT")
+
+      ActiveRecord::Migration.suppress_messages { context.run(:up, version) }
+      assert connection.table_exists?(:audit_checkpoints)
+      assert_domain_coverage(connection)
+    end
   end
 end

@@ -22,6 +22,25 @@ class AdminTeamsControllerTest < ActionDispatch::IntegrationTest
     @team = @tournament.teams.create!(class_year_label: "2016", display_name: "Class of 2016", division: "Maroon")
   end
 
+  test "legacy name indexes still return the team and roster conflict responses" do
+    @team.update!(hafapass_team_id: "mapped-team")
+    @team.roster_entries.create!(name: "Mapped player", expected_hafapass_player_id: "mapped-player")
+
+    assert_no_difference("Team.count") do
+      post "/api/v1/admin/teams", headers: auth_headers, as: :json,
+        params: { tournamentId: @tournament.id, team: { displayName: @team.display_name, classYearLabel: "2019" } }
+      assert_response :unprocessable_entity
+    end
+    assert_equal [ "Team already exists" ], response.parsed_body.fetch("errors")
+
+    assert_no_difference("RosterEntry.count") do
+      post "/api/v1/admin/roster-entries", headers: auth_headers, as: :json,
+        params: { tournamentId: @tournament.id, rosterEntry: { teamId: @team.id, name: "  MAPPED player " } }
+      assert_response :unprocessable_entity
+    end
+    assert_equal [ "Roster entry already exists" ], response.parsed_body.fetch("errors")
+  end
+
   test "division id stores configured division name" do
     patch "/api/v1/admin/teams/#{@team.id}",
       params: { team: { divisionId: @maroon.id } },

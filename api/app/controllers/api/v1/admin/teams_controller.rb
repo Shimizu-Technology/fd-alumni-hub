@@ -2,6 +2,10 @@ module Api
   module V1
     module Admin
       class TeamsController < BaseController
+        rescue_from ActiveRecord::RecordNotUnique do
+          render json: { errors: [ "Team already exists" ] }, status: :unprocessable_entity
+        end
+
         before_action :require_admin!, only: [ :destroy ]
 
         def index
