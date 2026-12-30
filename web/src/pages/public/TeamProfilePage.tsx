@@ -4,20 +4,23 @@ import { Band, Empty, Loading, More, PageTop, StaleNote, Trouble } from '../../c
 import { ChampionsBoard } from '../../components/public/ChampionsBoard'
 import { StoryList } from '../../components/public/Stories'
 import { pressStories } from '../../lib/articles'
+import { payCheck, PayLinks, usePayRefresh } from '../../components/public/PayLinks'
 import { api } from '../../lib/api'
 import { sortedClassCohorts } from '../../lib/classes'
-import { gameView, hasResult, teamName } from '../../lib/gameView'
+import { gameView, hasResult, offersTickets, teamName } from '../../lib/gameView'
 import { classRouteKey } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
 import type { Game } from '../../lib/types'
 
 export function TeamProfilePage() {
   const { teamId = '' } = useParams()
-  const { data: raw, loading, error, errorStatus, reload } = useAsync(async () => {
+  const page = useAsync(async () => {
     if (!teamId) throw new Error('Team entry profile not found')
     return { teamId, payload: await api.publicTeam(teamId) }
   }, [teamId])
+  const { data: raw, loading, error, errorStatus, reload } = page
   const data = raw?.teamId === teamId ? raw.payload : null
+  usePayRefresh(page, offersTickets(data?.games || [], data?.tournament))
 
   if (!data) {
     return (
@@ -48,7 +51,7 @@ export function TeamProfilePage() {
   const record = poolRecord(team.id, games, standing)
 
   return (
-    <>
+    <PayLinks check={payCheck(page, data)}>
       <PageTop
         title={/^\d/.test(name) ? `Team ${name}` : name}
         back={{ to: `/history/${tournament.year}`, label: `${tournament.year} tournament` }}
@@ -77,7 +80,7 @@ export function TeamProfilePage() {
         <Band tone="night" title={cohorts.length > 1 ? 'Titles won by these classes' : 'Titles won by this class'}><ChampionsBoard records={titleRecords} /></Band>
       )}
       {stories.length > 0 && <Band tone="wall" title="Stories"><StoryList articles={stories} step={5} /></Band>}
-    </>
+    </PayLinks>
   )
 }
 

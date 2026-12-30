@@ -1,13 +1,13 @@
 import { Link, useParams } from 'react-router-dom'
 import { eventKindLabel, eventTitle, fundraiserDateStamp, fundraiserStatus, isClosedFundraiser, plannedFor, venueName } from '../../lib/fundraisers'
-import { Band, Empty, Loading, Out, PageTop, Prose, StaleNote, Trouble } from '../../components/public/kit'
-import { JustClosed, PayButton } from '../../components/public/PayButton'
+import { Band, Empty, Loading, PageTop, Prose, StaleNote, Trouble } from '../../components/public/kit'
+import { payCheck, PayLinks, SaleButton, usePayRefresh } from '../../components/public/PayLinks'
 import { Photo } from '../../components/public/Photo'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { formatGuamDate, formatGuamTime } from '../../lib/datetime'
-import { readIsCurrent, readIsStale, useAskAgain, useAsync, useRefresh } from '../../lib/hooks'
+import { readIsStale, useAsync } from '../../lib/hooks'
 import { campaignOpen, eventSale } from '../../lib/openNow'
 import type { PublicCampaignEvent } from '../../lib/types'
 import { planLapsed } from '../../lib/season'
@@ -23,8 +23,7 @@ function FundraiserDetail({ id }: { id: string }) {
   const { siteMode } = useSiteMode()
   const page = useAsync(() => api.publicFundraiser(id), [id])
   const { data, loading, errorStatus, reload } = page
-  useRefresh(page)
-  const { check, closed: justClosed } = useAskAgain(page)
+  usePayRefresh(page, Boolean(data && eventSale(data.event, campaignOpen(data.campaign))?.buy))
   usePageTitle(data?.event.title)
 
   const slug = data?.campaign.slug || siteMode.hostCampaign?.slug
@@ -45,8 +44,9 @@ function FundraiserDetail({ id }: { id: string }) {
   }
 
   const { event, campaign } = data
-  const selling = readIsCurrent(page, data) && campaignOpen(campaign)
-  const status = fundraiserStatus(event, selling)
+  const check = payCheck(page, data)
+  const selling = check.current && campaignOpen(campaign)
+  const status = fundraiserStatus(event, selling && check.confirmed)
   const cover = safeHttpsHref(event.imageUrl)
   const photos = (event.recapPhotos || []).flatMap((photo) => {
     const url = safeHttpsHref(photo.url)
@@ -55,15 +55,11 @@ function FundraiserDetail({ id }: { id: string }) {
   const showRecap = Boolean(event.recapNotes || event.recapHighlights || event.raisedDisplay)
   const venue = venueName(event.venue || event.hafapass?.venueName)
   const ticket = eventSale(event, selling)
-  const buy = () => check((fresh) => {
-    const sale = eventSale(fresh.event, campaignOpen(fresh.campaign))
-    return sale?.buy ? sale.href : null
-  })
   const { name, partner } = eventTitle(event.title)
   const closed = isClosedFundraiser(event)
 
   return (
-    <>
+    <PayLinks check={check}>
       <PageTop title={name} back={back} lead={partner || `${eventKindLabel(event.kind)}, ${campaign.hostClass?.displayName || campaign.title}`} />
       {readIsStale(page, data) && <StaleNote onRetry={reload}>This page couldn’t refresh. You’re seeing the last copy.</StaleNote>}
       <Band tone="wall">
@@ -78,8 +74,7 @@ function FundraiserDetail({ id }: { id: string }) {
             </dl>
             {event.description && <Prose>{event.description}</Prose>}
             {!closed && event.hafapass?.stale && event.hafapass.availabilityLabel && <p className="ticket-stale">{event.hafapass.availabilityLabel}</p>}
-            <JustClosed show={justClosed} />
-            {ticket && <div className="fd-actions">{ticket.buy ? <PayButton check={buy}>{ticket.label}</PayButton> : <Out className="fd-btn fd-btn--line" href={ticket.href}>{ticket.label}</Out>}</div>}
+            {ticket && <div className="fd-actions"><SaleButton sale={ticket} className={ticket.buy ? 'fd-btn' : 'fd-btn fd-btn--line'} /></div>}
           </div>
           {cover && (
             <figure>
@@ -98,7 +93,7 @@ function FundraiserDetail({ id }: { id: string }) {
         </Band>
       )}
       {photos.length > 0 && <Band tone="wall" title="More pictures"><PhotoWall photos={photos} label="picture" whole /></Band>}
-    </>
+    </PayLinks>
   )
 }
 

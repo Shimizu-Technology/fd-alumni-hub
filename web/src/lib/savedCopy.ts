@@ -3,10 +3,11 @@
  * for scores with a note beside them, never for a payment link, so every page
  * can ask where its data came from.
  */
-const WORKER_VERSION = '?v=5'
+const WORKER_VERSION = '?v=6'
 export const WORKER_URL = `/sw.js${WORKER_VERSION}`
 const SAVED_COPY_HEADER = 'X-FD-Saved-Copy'
 
+const AWAY_MS = 60_000
 let breaks = 0
 const watchers = new Set<() => void>()
 
@@ -20,11 +21,17 @@ if (typeof window !== 'undefined') {
   window.addEventListener('online', connectionBroke)
   // Back from another site, the phone can show the page exactly as it was left.
   window.addEventListener('pageshow', (event) => { if (event.persisted) connectionBroke() })
+  // Back in a tab after a while: whatever it says about money has to be asked again.
+  let leftAt = Date.now()
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') leftAt = Date.now()
+    else if (Date.now() - leftAt >= AWAY_MS) connectionBroke()
+  })
 }
 
 /**
- * Counts the times this phone lost touch: it went offline, came back, or
- * reopened a page it had put away. Anything read before the latest one is too
+ * Counts the times this phone lost touch: it went offline, came back, left the
+ * tab for a while, or reopened a page it had put away. Anything read before the latest one is too
  * old to pay from.
  */
 export const connectionBreaks = () => breaks
@@ -59,8 +66,15 @@ export function isSavedCopy(payload: unknown) {
   return Boolean(payload && typeof payload === 'object' && savedCopies.has(payload))
 }
 
-/** Good enough to put a payment link on: straight from the server, or from a worker that tells us when it isn't. */
+/** Straight from the server, or from a worker that tells us when it isn't. */
+export function isFromServer(payload: unknown) {
+  return Boolean(payload) && !isSavedCopy(payload) && !unvouched.has(payload as object)
+}
+
+/** How many times the connection had broken when this was asked for. */
+export const askedAfter = (payload: unknown) => askedAt.get(payload as object) ?? breaks
+
+/** From the server, and nothing has broken since it was asked for. */
 export function isCurrent(payload: unknown) {
-  if (!payload || isSavedCopy(payload) || unvouched.has(payload as object)) return false
-  return (askedAt.get(payload as object) ?? breaks) === breaks
+  return isFromServer(payload) && askedAfter(payload) === breaks
 }

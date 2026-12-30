@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, us
 import { useLocation } from 'react-router-dom'
 import { useBackendAvailabilityContext } from '../hooks/useBackendAvailability'
 import { api } from '../lib/api'
-import { connectionBreaks, isCurrent, watchConnection } from '../lib/savedCopy'
+import { askedAfter, connectionBreaks, isFromServer, watchConnection } from '../lib/savedCopy'
 import { offlineSiteMode, type SiteMode } from '../lib/siteMode'
 import type { TournamentAlert } from '../lib/types'
 
@@ -29,8 +29,9 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState(false)
   const [accepted, setAccepted] = useState<Payload | null>(null)
   const [acceptedAt, setAcceptedAt] = useState(0)
+  const [asking, setAsking] = useState(false)
   const breaks = useSyncExternalStore(watchConnection, connectionBreaks, connectionBreaks)
-  const stale = failed || Boolean(accepted && (acceptedAt !== breaks || !isCurrent(accepted)))
+  const stale = failed || Boolean(accepted && ((acceptedAt !== breaks && !asking) || !isFromServer(accepted)))
   const staleRef = useRef(stale)
   staleRef.current = stale
   const [settled, setSettled] = useState(false)
@@ -40,7 +41,8 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
     const { siteMode, alerts } = payload
     setFailed(false)
     setAccepted(payload)
-    setAcceptedAt(connectionBreaks())
+    // An answer that was already on its way when the connection broke is as old as the question.
+    setAcceptedAt(askedAfter(payload))
     if (siteMode) setResolved(siteMode)
     if (alerts) setAlerts(alerts)
     setSettled(true)
@@ -84,9 +86,10 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
     let active = true
     const refresh = () => {
       if (document.visibilityState === 'hidden') return
+      setAsking(true)
       api.publicSiteMode().then((payload) => {
         if (active) acceptSiteMode(payload)
-      }).catch(() => { if (active) setFailed(true) })
+      }).catch(() => { if (active) setFailed(true) }).finally(() => setAsking(false))
     }
     // Every page load fires pageshow too. Only a page the phone had put away needs a new answer.
     const reopened = (event: PageTransitionEvent) => { if (event.persisted) refresh() }

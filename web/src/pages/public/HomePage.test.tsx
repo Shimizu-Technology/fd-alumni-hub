@@ -56,7 +56,7 @@ it('opens the off season with dates, the class finder, the host class and the co
   expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuetext', 'Raised $4,200 of $30,000')
   expect(screen.getByRole('heading', { name: 'Find your class' })).toBeInTheDocument()
   expect(screen.getByRole('link', { name: /Alumni dinner/ })).toHaveAttribute('href', '/fundraisers/20')
-  expect(screen.getByRole('link', { name: 'Give online' })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Give online' })).toHaveAttribute('href', 'https://example.com/donate')
   expect(screen.getByRole('heading', { name: 'Who won it' })).toBeInTheDocument()
   expect(home).toHaveBeenCalledTimes(1)
   expect(standalone).not.toHaveBeenCalled()
@@ -66,7 +66,7 @@ it('makes whatever is on sale the main button, and asks for nothing when nothing
   mockHome('fundraising', { hostYear })
   const { unmount } = render(<MemoryRouter><HomePage /></MemoryRouter>)
   expect(await screen.findByText('Open now: Alumni dinner')).toBeInTheDocument()
-  expect(main().getByRole('link', { name: 'Buy tickets' })).toBeInTheDocument()
+  expect(main().getByRole('link', { name: 'Buy tickets' })).toHaveAttribute('href', 'https://example.com/tickets')
   unmount()
 
   mockHome('fundraising', { hostYear: { ...hostYear, campaign: { ...campaign, donationUrl: null }, events: [] } })

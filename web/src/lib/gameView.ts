@@ -1,6 +1,8 @@
 import { formatGuamTime, guamDayLabel } from './datetime'
 import { hasScore } from './games'
-import type { Game, TeamSummary } from './types'
+import { tournamentPhase } from './season'
+import type { Game, TeamSummary, Tournament } from './types'
+import { safeHttpsHref } from './urls'
 
 const DIVISION_BY_LETTER: Record<string, string> = { M: 'Maroon', G: 'Gold', P: 'Platinum' }
 
@@ -109,6 +111,12 @@ function isOpenSlot(game: Game) {
 export function sellsTickets(game: Game) {
   const { tone } = gameView(game)
   return tone !== 'final' && tone !== 'quiet' && game.status !== 'cancelled'
+}
+
+/** Someone could still buy into one of these games. A finished year, or a game left "postponed" long ago, offers nothing. */
+export function offersTickets(games: Game[], tournament?: Pick<Tournament, 'startDate' | 'endDate' | 'status'> | null) {
+  if (tournament?.status === 'completed' || tournamentPhase(tournament) === 'after') return false
+  return games.some((game) => sellsTickets(game) && Boolean(safeHttpsHref(game.ticketUrl)) && !(Date.parse(game.startTime) < Date.now() - 2 * 86_400_000))
 }
 
 export function hasResult(game: Game) {

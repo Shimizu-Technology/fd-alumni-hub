@@ -7,12 +7,13 @@ import { GameRow } from '../../components/public/Games'
 import { Band, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { StoryList } from '../../components/public/Stories'
+import { payCheck, PayLinks, usePayRefresh } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { namesClass, pressStories } from '../../lib/articles'
 import { classLegacy, mergeChampionRecords } from '../../lib/classLegacy'
 import { graduationYearForClassKey } from '../../lib/classes'
-import { hasResult, isPlaceholderTeam, teamName } from '../../lib/gameView'
+import { hasResult, isPlaceholderTeam, offersTickets, teamName } from '../../lib/gameView'
 import { canonicalClassKey, classDisplayLabel, classKeyFromRoute } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
 import { classPhotos, wallPhotos } from '../../lib/photos'
@@ -29,8 +30,10 @@ export function ClassProfilePage() {
   const [everyScore, setEveryScore] = useState<string | null>(null)
   // The server reads "430-5" as two numbers, so a team name we know is asked for by its classes.
   const askFor = classesForTeamName(classKey) ? classKeyFromRoute(classKey).replaceAll('/', '-') : classKey
-  const { data: raw, loading, error, errorStatus, reload } = useAsync(async () => ({ key: classKey, payload: await api.publicClass(askFor) }), [askFor])
+  const page = useAsync(async () => ({ key: classKey, payload: await api.publicClass(askFor) }), [askFor])
+  const { data: raw, loading, error, errorStatus, reload } = page
   const data = raw?.key === classKey ? raw.payload : null
+  usePayRefresh(page, offersTickets(data?.games || []))
   // Every championship, not only the ones this class won, so a lost final shows up too.
   const { data: champions, error: championsFailed, loading: findingChampions, reload: reloadChampions } = useAsync(() => api.publicChampions(), [])
   // The class feed only has stories from years this class has games on file. The full list has the rest.
@@ -86,10 +89,10 @@ export function ClassProfilePage() {
     { what: 'stories', failed: Boolean(storiesFailed) && !findingStories, again: reloadStories },
   ].filter(({ failed }) => failed)
   // Only say there's nothing once the page has loaded and there really is nothing.
-  const nothing = !loading && !findingStories && !storiesFailed && !stories.length && (!error || unknown) && !photos.length && !scored.length && !next.length && !data?.teams.length
+  const nothing = !(loading && !data) && !findingStories && !storiesFailed && !stories.length && (!error || unknown) && !photos.length && !scored.length && !next.length && !data?.teams.length
 
   return (
-    <>
+    <PayLinks check={payCheck(page, data)}>
       <section className={`class-top fd-band--wall${single ? '' : ' class-top--many'}`}>
         <div className="fd-wrap class-top-grid">
           <div className="class-top-banners">
@@ -131,7 +134,7 @@ export function ClassProfilePage() {
           <p className="fd-lead">No scores are on file for the {name} yet. The archive goes back to 1985 and is still being filled in.</p>
         </Band>
       )}
-    </>
+    </PayLinks>
   )
 }
 

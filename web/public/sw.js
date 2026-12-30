@@ -1,6 +1,6 @@
-// Registered as /sw.js?v=5 (src/lib/savedCopy.ts). Raise both numbers together when this file's behavior changes,
+// Registered as /sw.js?v=6 (src/lib/savedCopy.ts). Raise both numbers together when this file's behavior changes,
 // so the page can tell which worker is answering it.
-const SHELL_CACHE = 'fd-alumni-hub-shell-v5';
+const SHELL_CACHE = 'fd-alumni-hub-shell-v6';
 const API_CACHE = 'fd-alumni-hub-api-v2';
 const ALLOWED_CACHES = new Set([SHELL_CACHE, API_CACHE]);
 const OFFLINE_URL = '/offline.html';
@@ -44,6 +44,26 @@ function extractShellAssetUrls(html) {
     match = SHELL_ASSET_TAG_PATTERN.exec(html);
   }
   return Array.from(urls);
+}
+
+/**
+ * The host answers a missing file with the site's own page and a 200, so "ok" isn't enough:
+ * a script has to arrive as a script, and a style as a style.
+ */
+function isRealFile(response, pathname) {
+  if (!response || !response.ok || response.type === 'opaque') return false;
+  const type = (response.headers.get('content-type') || '').toLowerCase();
+  if (/\.m?js$/i.test(pathname)) return /(?:java|ecma)script/.test(type);
+  if (/\.css$/i.test(pathname)) return type.includes('text/css');
+  return !type.includes('text/html') || /\.html$/i.test(pathname);
+}
+
+const pathOf = (address) => new URL(address, self.location.origin).pathname;
+
+/** The saved file, unless what was saved under its name isn't one. */
+async function savedFile(cache, address) {
+  const saved = await cache.match(address);
+  return saved && isRealFile(saved, pathOf(address.url || address)) ? saved : undefined;
 }
 
 async function fetchWithTimeout(input, timeoutMs = NETWORK_TIMEOUT_MS) {
@@ -94,10 +114,9 @@ async function cacheShellWithAssets(cache, htmlResponse, options = {}) {
   await Promise.all(
     assetPaths.map(async (assetPath) => {
       try {
-        const existing = await cache.match(assetPath);
-        if (existing) return;
+        if (await savedFile(cache, assetPath)) return;
         const assetResponse = await fetchWithTimeout(assetPath, timeoutMs);
-        if (assetResponse && assetResponse.ok && assetResponse.type !== 'opaque') {
+        if (isRealFile(assetResponse, pathOf(assetPath))) {
           await cache.put(assetPath, assetResponse.clone());
         }
       } catch {
@@ -108,7 +127,8 @@ async function cacheShellWithAssets(cache, htmlResponse, options = {}) {
   if (!assetPaths.length || !(await hasCompleteShell(cache, htmlResponse))) return false;
   await cache.put('/', htmlResponse.clone());
   if (forcePrune || htmlChanged) {
-    await pruneOldShellAssets(cache, assetPaths);
+    // The last release's files stay until the one after it: a page from it may still be opening.
+    await pruneOldShellAssets(cache, [...assetPaths, ...extractShellAssetUrls(previousHtml)]);
   }
   return true;
 }
@@ -118,13 +138,28 @@ async function hasCompleteShell(cache, shellResponse) {
     const html = await shellResponse.clone().text();
     const requiredAssets = extractShellAssetUrls(html);
     for (const assetPath of requiredAssets) {
-      const cachedAsset = await cache.match(assetPath);
-      if (!cachedAsset) return false;
+      if (!(await savedFile(cache, assetPath))) return false;
     }
     return true;
   } catch {
     return false;
   }
+}
+
+/**
+ * The page to open. A new release is handed over once its files are here, because a page without its script
+ * is blank. If they are slow or lost, the last page that works opens instead, and the download carries on
+ * behind it for next time.
+ */
+async function openPage(event, cache, response) {
+  const previous = await cache.match('/');
+  const saving = cacheShellWithAssets(cache, response.clone(), { timeoutMs: INSTALL_TIMEOUT_MS }).catch(() => false);
+  event.waitUntil(saving);
+  if (!previous || !(await hasCompleteShell(cache, previous.clone()))) return response;
+  let timer;
+  const saved = await Promise.race([saving, new Promise((resolve) => { timer = setTimeout(() => resolve(false), NETWORK_TIMEOUT_MS); })]);
+  clearTimeout(timer);
+  return saved ? response : previous;
 }
 
 async function pruneApiCache(cache) {
@@ -219,9 +254,7 @@ self.addEventListener('fetch', (event) => {
         const response = await fetchWithTimeout(request, NETWORK_TIMEOUT_MS);
         if (response && response.ok && url.origin === self.location.origin && url.pathname !== OFFLINE_URL) {
           const contentType = response.headers?.get?.('content-type') || '';
-          if (!contentType || contentType.includes('text/html')) {
-            event.waitUntil(cacheShellWithAssets(cache, response.clone()).catch(() => undefined));
-          }
+          if (!contentType || contentType.includes('text/html')) return await openPage(event, cache, response);
         }
         return response;
       } catch {
@@ -240,9 +273,9 @@ self.addEventListener('fetch', (event) => {
   if (isSameOriginStaticAsset(request, url)) {
     event.respondWith((async () => {
       const cache = await caches.open(SHELL_CACHE);
-      const cached = await cache.match(request);
+      const cached = await savedFile(cache, request);
       const networkPromise = fetch(request).then(async (response) => {
-        if (response && response.ok && response.type !== 'opaque') {
+        if (isRealFile(response, url.pathname)) {
           await cache.put(request, response.clone());
         }
         return response;
