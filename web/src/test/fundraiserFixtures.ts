@@ -1,7 +1,7 @@
 import type { AdminCampaignEvent, AdminHostCampaign, HafapassEventSummary, HostYearResponse, PublicCampaignEvent, PublicHostCampaign, Tournament } from '../lib/types'
 
 export const tournament: Tournament = {
-  id: '1', name: 'Alumni Tournament', year: 2090, startDate: '2090-07-01', endDate: '2090-07-20', status: 'upcoming',
+  id: '1', name: 'Alumni Tournament', year: 2090, startDate: '2090-07-01', endDate: '2090-07-20', status: 'upcoming', hostClassCohortId: '17',
 }
 
 export const campaign: PublicHostCampaign = {

@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from '../../lib/api'
 import { offlineSiteMode } from '../../lib/siteMode'
 import type { Game, HafapassEventSummary, PublicCampaignEvent } from '../../lib/types'
 import { campaign, completedEvent, hafapass, hafapassEvent, hostYear, tournament, upcomingEvent } from '../../test/fundraiserFixtures'
@@ -501,6 +502,49 @@ it('Info holds the place of its ticket link while it asks', async () => {
   await signal('online')
   expect(document.querySelector('.is-checking')).toHaveTextContent('Checking tickets')
   expect(screen.queryByRole('link', { name: 'Tournament tickets' })).toBeNull()
+})
+
+describe('Tickets when the host class isn’t this tournament’s', () => {
+  // The API gives the list the site's tournament, whichever year the host class belongs to.
+  const listing = item({ id: 'hp-7', ticketState: 'on_sale', buyUrl: HP, minAllInPriceCents: 2500 })
+  const show = async (season: typeof tournament) => {
+    inSeason(season)
+    open(/\/tickets$/, () => ({ body: { ...tickets, tournament: season, fundraiserEvents: [listing] } }), <TicketsPage />)
+    await screen.findByRole('heading', { name: '2090 tickets' })
+    await settle()
+  }
+  const out = () => [HP, goto, hafapassEvent.buyUrl].filter((href) => document.querySelector(`a[href="${href}"]`))
+
+  it('sells its rows when it is', async () => {
+    await show(tournament)
+    expect(claims()).toContain('Buy tickets')
+    expect(out()).toHaveLength(3)
+  })
+
+  it.each([
+    ['another class hosts it', { ...tournament, hostClassCohortId: '18' }],
+    ['nobody set its host class', { ...tournament, hostClassCohortId: null }],
+  ])('sells nothing and shows no price when %s', async (_, season) => {
+    await show(season)
+    expect(out()).toEqual([])
+    expect(claims()).toEqual([])
+  })
+})
+
+it('reads the page again, once, when the site moves on to another tournament', async () => {
+  const asked = vi.spyOn(api, 'publicHostYear').mockResolvedValue(hostYear)
+  // A new element each time, so React draws the page again and it reads what the layout says now.
+  const page = () => <MemoryRouter><HostYearPage /></MemoryRouter>
+  const { rerender } = render(page())
+  await screen.findAllByText('$4,200')
+  await settle()
+  expect(asked).toHaveBeenCalledTimes(1)
+  inSeason({ ...tournament, id: '2' })
+  for (let draws = 0; draws < 2; draws += 1) {
+    rerender(page())
+    await settle()
+  }
+  expect(asked).toHaveBeenCalledTimes(2)
 })
 
 describe('which tournament the site is on is an answer that ages too', () => {

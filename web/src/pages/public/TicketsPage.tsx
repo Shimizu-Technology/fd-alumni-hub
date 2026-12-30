@@ -8,7 +8,7 @@ import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { formatGuamDateTime } from '../../lib/datetime'
 import { readIsStale, useAsync } from '../../lib/hooks'
-import { isListingOnly, listingCanChange, listingSale, ticketItemSale, type Selling } from '../../lib/openNow'
+import { isListingOnly, listingCanChange, listingSale, ownTournament, ticketItemSale, type Selling } from '../../lib/openNow'
 import { offerStands, seasonOver, sellsNow } from '../../lib/payRule'
 import { fundraiserOver } from '../../lib/season'
 import type { PublicTicketFundraiserItem, PublicTicketsResponse, TicketsDoorInfo } from '../../lib/types'
@@ -45,8 +45,11 @@ export function TicketsPage() {
   const { data: rawData, loading, error, reload } = page
   const data = rawData?.queryKey === queryKey ? rawData.payload : null
   const check = usePayLinks(page, data)
-  // The tickets API already leaves out archived host years.
-  const selling: Selling = { season: data?.tournament, open: Boolean(data?.campaign) && !seasonOver(data?.tournament) && sellsNow(data?.tournament, check.selling) }
+  // The tickets API already leaves out archived host years. Asked for no year or class in particular, it gives the list the
+  // site's own tournament, even when the host class belongs to another. Then only the class says whether they go together.
+  const host = siteMode.hostCampaign?.slug === data?.campaign?.slug ? siteMode.hostCampaign?.hostClass : null
+  const ours = campaignSlug || year ? data?.tournament : ownTournament(data?.tournament, host)
+  const selling: Selling = { season: ours, open: Boolean(data?.campaign) && !seasonOver(ours) && sellsNow(ours, check.selling) }
   const allTickets = safeHttpsHref(data?.campaign?.allTicketsUrl)
   const { passes = [], gameNights = [], otherEvents = [], fundraiserEvents = [] } = data || {}
   const upcoming = fundraiserEvents.filter((item) => !isClosed(item) && !fundraiserOver(item))

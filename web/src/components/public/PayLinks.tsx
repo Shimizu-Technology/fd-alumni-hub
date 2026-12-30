@@ -41,6 +41,16 @@ export function usePayLinks(page: Pick<AsyncState<unknown>, 'loading' | 'read' |
   const pace = Math.min(every, showing ? PAY_REFRESH_MS : Infinity)
   useRefresh(page, Number.isFinite(pace) ? pace : undefined)
 
+  // The site moved on to another tournament. What a page shows by default is another answer now.
+  const seasonId = siteModeResolved ? siteMode.tournament?.id : undefined
+  const onSeason = useRef(seasonId)
+  const { reload } = page
+  useEffect(() => {
+    const before = onSeason.current
+    onSeason.current = seasonId ?? before
+    if (selling === undefined && before && seasonId && before !== seasonId) void reload()
+  }, [seasonId, selling, reload])
+
   // Drawn again the moment the answer gets too old, even if nothing else happens.
   const [, draw] = useState(0)
   // Home's own answer says which tournament the site is on. Everywhere else the layout asks, and its answer ages the same way.
