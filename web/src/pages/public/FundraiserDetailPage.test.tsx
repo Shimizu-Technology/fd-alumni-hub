@@ -4,12 +4,12 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { SeoManager } from '../../components/SeoManager'
 import { api, ApiError } from '../../lib/api'
 import { offlineSiteMode, type SiteModeName } from '../../lib/siteMode'
-import { campaign, completedEvent, hafapass, upcomingEvent } from '../../test/fundraiserFixtures'
+import { campaign, completedEvent, hafapass, tournament, upcomingEvent } from '../../test/fundraiserFixtures'
 import { FundraiserDetailPage } from './FundraiserDetailPage'
 
 const mode = vi.hoisted(() => ({ value: 'fundraising' as SiteModeName }))
 vi.mock('../../contexts/SiteModeContext', () => ({
-  useSiteMode: () => ({ siteMode: { ...offlineSiteMode, mode: mode.value } }),
+  useSiteMode: () => ({ siteMode: { ...offlineSiteMode, tournament, mode: mode.value }, siteModeResolved: true, siteModeAt: Date.now() }),
 }))
 
 afterEach(() => {

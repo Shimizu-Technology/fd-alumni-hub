@@ -38,7 +38,7 @@ it('leaves the court off the page when no goal is published', () => {
   expect(container).toBeEmptyDOMElement()
 })
 
-const band = (props: Partial<Parameters<typeof MeterBand>[0]>) => render(<MemoryRouter><PayLinks check={{ freshness: 'fresh' }}><MeterBand meter={meter} hostName="Class of 2017" fundraisersTo="/host-year" instructions="Sponsor or give today." giving={null} {...props} /></PayLinks></MemoryRouter>)
+const band = (props: Partial<Parameters<typeof MeterBand>[0]>) => render(<MemoryRouter><PayLinks check={{ selling: tournament, freshness: 'fresh' }}><MeterBand meter={meter} hostName="Class of 2017" fundraisersTo="/host-year" instructions="Sponsor or give today." giving={null} {...props} /></PayLinks></MemoryRouter>)
 
 it('keeps the total but asks for nothing while there is no donation link', () => {
   band({ giving: { href: null, season: tournament, open: true } })

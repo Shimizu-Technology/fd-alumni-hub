@@ -7,7 +7,7 @@ import { CourtEnd } from './Court'
 import { CourtMeter } from './CourtMeter'
 import { EventRows, hasOpenDates } from './EventRows'
 import { Band, More } from './kit'
-import { PayButton, usePayLink } from './PayLinks'
+import { PayButton, usePayCheck, usePayLink } from './PayLinks'
 import { offerStands, type Offer } from '../../lib/payRule'
 import { Photo } from './Photo'
 
@@ -76,8 +76,9 @@ export function MeterBand({ meter, giving, instructions, hostName, fundraisersTo
   fundraisersTo?: string | null
 }) {
   const donate = usePayLink(giving) !== 'none'
-  // There is a giving link on file, but this copy is too old to trust.
-  const unchecked = !donate && offerStands(giving)
+  const { selling } = usePayCheck()
+  // There is a giving link on file, but this copy is too old to trust, or nobody has said which tournament is on.
+  const unchecked = !donate && offerStands(giving, selling === undefined ? giving?.season : selling)
   // Without a goal there is nothing to paint, so the court stays off the page.
   const goal = meter.enabled && meter.goalCents > 0 ? meter : null
   if (!goal && !donate) return null

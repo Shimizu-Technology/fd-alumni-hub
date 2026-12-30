@@ -9,7 +9,7 @@ export type Season = Pick<Tournament, 'id' | 'status' | 'startDate' | 'endDate'>
 /** Something a page could link to that takes money or gets someone in. */
 export type Offer = {
   href: string | null
-  /** The tournament it belongs to. Null when nobody can say. */
+  /** The tournament it belongs to. Null when nobody can say, and then there is no link. */
   season: Season
   /** The sale itself is on: the event, the game or giving, by its own status and dates. */
   open: boolean
@@ -32,9 +32,14 @@ export function seasonOver(season: Season, now = Date.now()) {
   return called(season) || tournamentPhase(season, now) === 'after'
 }
 
-/** Would there be a link, if we knew it still held? */
-export function offerStands(offer: Offer | null | undefined): offer is Offer & { href: string } {
-  if (!offer?.href || !offer.open || !offer.season) return false
+/** Is this the tournament the site is on, which is the only one that sells? */
+export function sellsNow(season: Season, selling: Season) {
+  return Boolean(season && selling && season.id === selling.id)
+}
+
+/** Would there be a link, if we knew it still held? `selling` is the tournament the site is on. */
+export function offerStands(offer: Offer | null | undefined, selling: Season): offer is Offer & { href: string } {
+  if (!offer?.href || !offer.open || !sellsNow(offer.season, selling)) return false
   return offer.ownDate ? !called(offer.season) : !seasonOver(offer.season)
 }
 
@@ -44,7 +49,7 @@ export function offerStands(offer: Offer | null | undefined): offer is Offer & {
  * answer from the server that is less than two minutes old. While that answer is
  * asked for again the page says it is checking. Otherwise there is no link.
  */
-export function payLink(offer: Offer | null | undefined, freshness: Freshness): 'link' | 'checking' | 'none' {
-  if (!offerStands(offer) || freshness === 'old') return 'none'
+export function payLink(offer: Offer | null | undefined, { freshness, selling }: { freshness: Freshness; selling?: Season }): 'link' | 'checking' | 'none' {
+  if (!offerStands(offer, selling) || freshness === 'old') return 'none'
   return freshness === 'fresh' ? 'link' : 'checking'
 }

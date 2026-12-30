@@ -129,12 +129,12 @@ function gameOpen(game: Game, now = Date.now()) {
 }
 
 /**
- * A game's tickets, for the rule in lib/payRule. Pages can mix years, so the game
- * has to be from the tournament the site is on (`selling`). `season` is what the
- * page itself knows about that tournament, which can be newer.
+ * A game's tickets, for the rule in lib/payRule. Pages can mix years, so the
+ * tournament is looked up by the game's own id: in what the page knows (`season`),
+ * which can be newer, then in what the site is on (`selling`).
  */
 export function gameOffer(game: Game, { selling, season, fallback }: { selling: Season; season?: Season; fallback?: string | null }): Offer {
-  const ours = selling && selling.id === game.tournamentId ? (season?.id === selling.id ? season : selling) : null
+  const ours = [season, selling].find((one) => one?.id === game.tournamentId)
   return { href: safeHttpsHref(game.ticketUrl) || safeHttpsHref(fallback), season: ours, open: gameOpen(game), ownDate: true }
 }
 

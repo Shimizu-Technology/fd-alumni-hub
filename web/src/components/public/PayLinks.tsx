@@ -15,7 +15,7 @@ import { Out } from './kit'
  */
 export type PayCheck = {
   freshness: Freshness
-  /** The tournament the site is on, when the server said so in the last two minutes. */
+  /** The tournament the site is on. Undefined while the server hasn’t said. `freshness` covers this answer too. */
   selling?: Season
   /** The tournament this page's games belong to. */
   season?: Season
@@ -27,7 +27,7 @@ const PAY_REFRESH_MS = PAY_FRESH_MS - 30_000
 
 /** Call it before the page's early returns, so a page that didn't load still reads again after a reconnect. `every` is for pages with a pace of their own. */
 export function usePayLinks(page: Pick<AsyncState<unknown>, 'loading' | 'read' | 'reload'>, payload: unknown, { every = Infinity, season, selling }: { every?: number; season?: Season; selling?: Season } = {}): PayCheck {
-  const { siteMode, siteModeAt = 0, siteModeStale } = useSiteMode()
+  const { siteMode, siteModeResolved, siteModeAt = 0, siteModeStale } = useSiteMode()
   const shown = useRef(0)
   const [showing, setShowing] = useState(false)
   const keep = useCallback(() => {
@@ -43,15 +43,18 @@ export function usePayLinks(page: Pick<AsyncState<unknown>, 'loading' | 'read' |
 
   // Drawn again the moment the answer gets too old, even if nothing else happens.
   const [, draw] = useState(0)
-  const from = page.read?.from
+  // Home's own answer says which tournament the site is on. Everywhere else the layout asks, and its answer ages the same way.
+  const own = selling !== undefined
+  const from = page.read && (own ? page.read.from : Math.min(page.read.from, siteModeAt))
   useEffect(() => {
-    if (from === undefined) return undefined
+    if (from === null) return undefined
     const timer = window.setTimeout(() => draw((count) => count + 1), Math.max(0, from + PAY_FRESH_MS - Date.now()))
     return () => window.clearTimeout(timer)
   }, [from])
 
-  const site = !siteModeStale && Date.now() - siteModeAt < PAY_FRESH_MS ? siteMode.tournament : null
-  return { freshness: readFreshness(page, payload, PAY_FRESH_MS), selling: selling === undefined ? site : selling, season, keep }
+  const answered = readFreshness(page, payload, PAY_FRESH_MS)
+  const site: Freshness = siteModeStale ? 'old' : Date.now() - siteModeAt < PAY_FRESH_MS ? 'fresh' : 'asking'
+  return { freshness: own || answered !== 'fresh' ? answered : site, selling: own ? selling : siteModeResolved ? siteMode.tournament : undefined, season, keep }
 }
 
 // A page that doesn't say how fresh it is gets no payment links.
@@ -79,9 +82,9 @@ export function KeepChecking({ when }: { when: boolean }) {
 
 /** The rule's answer for one offer here and now. Every link goes through this. */
 export function usePayLink(offer: Offer | null | undefined) {
-  const { freshness } = usePayCheck()
-  useKeepChecking(offerStands(offer))
-  return payLink(offer, freshness)
+  const check = usePayCheck()
+  useKeepChecking(offerStands(offer, check.selling))
+  return payLink(offer, check)
 }
 
 /** A button that may take money. It keeps its place, without an address, while the server is asked. */

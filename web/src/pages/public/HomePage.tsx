@@ -27,7 +27,7 @@ import { eventTitle } from '../../lib/fundraisers'
 import { classTeamPhoto, isHomeTagged, isRealPhoto, photoCredit, photoNotes } from '../../lib/photos'
 import type { SiteMode } from '../../lib/siteMode'
 import type { Game, PredictionPoll, PublicCampaignEvent, Tournament, TournamentChampion } from '../../lib/types'
-import { offerStands, type Offer } from '../../lib/payRule'
+import { offerStands, type Offer, type Season } from '../../lib/payRule'
 import { fundraiserOver, rememberedMode, rememberMode, tournamentPhase } from '../../lib/season'
 import { safeHttpsHref } from '../../lib/urls'
 import { readOrCreateVoterToken } from '../../lib/voter'
@@ -84,7 +84,8 @@ export function HomePage() {
   const hostClass = campaign?.hostClass || hostCampaign?.hostClass || null
   const hostYear = graduationYearFor(hostClass)
   const giving = givingOffer(campaign)
-  const offer = check.freshness === 'old' ? null : openNow(data?.hostYear?.events || [], sellingFor(campaign), giving)
+  const selling = sellingFor(campaign, check.selling)
+  const offer = check.freshness === 'old' ? null : openNow(data?.hostYear?.events || [], selling, giving, check.selling)
   const over = mode === 'tournament_recap' || tournamentPhase(tournament) === 'after'
   const lastYear = Math.max(records[0]?.year || 0, (tournament?.year || new Date().getFullYear()) - 1)
   const games = nightGames(data?.liveGames || [], data?.todayGames || [])
@@ -139,7 +140,7 @@ export function HomePage() {
 
       {finder}
 
-      {sections.fundraisers && data?.hostYear && <HostBand selling={campaignOpen(campaign)} recap={over} hostClass={hostClass} title={data.hostYear.campaign.title} events={data.hostYear.events} to={hostPath} />}
+      {sections.fundraisers && data?.hostYear && <HostBand selling={selling.open} recap={over} hostClass={hostClass} title={data.hostYear.campaign.title} events={data.hostYear.events} to={hostPath} />}
       {sections.fundraisers && !data?.hostYear && hostCampaign && !isLive && (mode !== 'tournament_recap' || siteMode.recap.handoffBannerEnabled) && (
         <HostBand selling={campaignOpen(hostCampaign, ownTournament(siteMode.tournament, hostCampaign.hostClass))} recap={over} hostClass={hostClass} title={hostCampaign.title} events={hostCampaign.nextEvent ? [hostCampaign.nextEvent] : []} to={hostPath} />
       )}
@@ -186,12 +187,12 @@ type OpenNow = SaleLink & { note: string | null }
  * The one thing people can act on today, soonest first: a fundraiser anyone can
  * buy into, then online giving. Until then the page asks for nothing.
  */
-export function openNow(events: PublicCampaignEvent[], selling: Selling, giving: Offer): OpenNow | null {
+export function openNow(events: PublicCampaignEvent[], selling: Selling, giving: Offer, now: Season): OpenNow | null {
   for (const event of events) {
     const sale = eventSale(event, selling)
-    if (sale?.buy && offerStands(sale)) return { ...sale, note: event.title }
+    if (sale?.buy && offerStands(sale, now)) return { ...sale, note: event.title }
   }
-  return offerStands(giving) ? { ...giving, buy: false, label: 'Give online', note: null } : null
+  return offerStands(giving, now) ? { ...giving, buy: false, label: 'Give online', note: null } : null
 }
 
 function SeasonOpening({ siteMode, tournament, failed, open, hostName, hasFundraisers, dateNote, imageUrl }: { hasFundraisers: boolean; failed: boolean; siteMode: SiteMode; tournament: Tournament | null; open: OpenNow | null; hostName?: string; dateNote?: string | null; imageUrl: string | null }) {

@@ -9,7 +9,7 @@ import { api } from '../../lib/api'
 import { formatGuamDateTime } from '../../lib/datetime'
 import { readIsStale, useAsync } from '../../lib/hooks'
 import { isListingOnly, listingCanChange, listingSale, ticketItemSale, type Selling } from '../../lib/openNow'
-import { offerStands, seasonOver } from '../../lib/payRule'
+import { offerStands, seasonOver, sellsNow } from '../../lib/payRule'
 import { fundraiserOver } from '../../lib/season'
 import type { PublicTicketFundraiserItem, PublicTicketsResponse, TicketsDoorInfo } from '../../lib/types'
 import { hafapassUrl } from '../../lib/site'
@@ -46,7 +46,7 @@ export function TicketsPage() {
   const data = rawData?.queryKey === queryKey ? rawData.payload : null
   const check = usePayLinks(page, data)
   // The tickets API already leaves out archived host years.
-  const selling: Selling = { season: data?.tournament, open: Boolean(data?.campaign) && !seasonOver(data?.tournament) }
+  const selling: Selling = { season: data?.tournament, open: Boolean(data?.campaign) && !seasonOver(data?.tournament) && sellsNow(data?.tournament, check.selling) }
   const allTickets = safeHttpsHref(data?.campaign?.allTicketsUrl)
   const { passes = [], gameNights = [], otherEvents = [], fundraiserEvents = [] } = data || {}
   const upcoming = fundraiserEvents.filter((item) => !isClosed(item) && !fundraiserOver(item))
@@ -56,7 +56,7 @@ export function TicketsPage() {
   const fundraisers = hasTournamentListings ? upcoming.filter((item) => item.status === 'open' || item.ticketState || item.stale) : upcoming.slice(0, 3)
   const listingsAvailable = Boolean(data?.hafapass?.available)
   const stale = Boolean(data?.hafapass?.stale)
-  const onSale = tournamentListings(data).some((event) => offerStands(listingSale(event, selling, event.stale ?? stale)))
+  const onSale = tournamentListings(data).some((event) => offerStands(listingSale(event, selling, event.stale ?? stale), check.selling))
   // Door rules make no sense until there is a ticket to bring.
   const showDoors = hasTournamentListings || (!data && siteMode.sections.tickets)
   const doorInfo = data?.doorInfo || FALLBACK_DOOR_INFO
