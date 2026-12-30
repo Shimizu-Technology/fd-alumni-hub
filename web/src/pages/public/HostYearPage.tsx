@@ -11,7 +11,7 @@ import { formatGuamDate, formatGuamDateTime } from '../../lib/datetime'
 import { formatTournamentWindow, isTentativeDateText } from '../../lib/games'
 import { readIsStale, useAsync } from '../../lib/hooks'
 import type { HafapassEventSummary, HostYearResponse, PublicCampaignPost } from '../../lib/types'
-import { offerStands } from '../../lib/payRule'
+import { offerStands, sellsNow } from '../../lib/payRule'
 import { fundraiserOver, planLapsed, tournamentPhase } from '../../lib/season'
 import { safeHttpsHref } from '../../lib/urls'
 
@@ -54,12 +54,13 @@ function everyTicket({ events, hafapass }: HostYearResponse, selling: Selling): 
  * The golf site from the campaign's own settings, once people can sign up on it.
  * Golf has its own row on the page. An outing sold on HåfaPass is like any other
  * event there: the row leads to its page, and that to its listing. So the site
- * shows for an open outing that isn't, or when no outing is listed at all.
+ * shows for an open outing that isn't, with the whole address on file, because
+ * that can be the only place to sign up. With no outing listed it is the home page.
  */
 function outingSite({ campaign, events }: HostYearResponse, selling: Selling): SaleLink {
   const outings = events.filter((event) => event.kind === 'golf')
-  const open = !outings.length || outings.some((event) => event.status === 'open' && !fundraiserOver(event) && !soldOnHafapass(event))
-  return golfSite(campaign.golfUrl, { ...selling, open: selling.open && open })
+  const registering = outings.some((event) => event.status === 'open' && !fundraiserOver(event) && !soldOnHafapass(event))
+  return golfSite(campaign.golfUrl, { ...selling, open: selling.open && (registering || !outings.length) }, registering)
 }
 
 function HostYear({ data, stale, onRetry }: { data: HostYearResponse; stale: boolean; onRetry: () => void }) {
@@ -71,7 +72,8 @@ function HostYear({ data, stale, onRetry }: { data: HostYearResponse; stale: boo
   const cover = safeHttpsHref(campaign.heroImageUrl) || photo?.url
   // An archived year is over, whatever its dates say.
   const phase = campaign.status === 'archived' ? 'after' : tournamentPhase(tournament)
-  const selling = sellingFor(campaign, now)
+  const selling = sellingFor(campaign)
+  const onSale = selling.open && sellsNow(selling.season, now)
   // A plan whose month went by without a date waits at the end of the list. After the tournament it drops off.
   const lapsed = events.filter((event) => planLapsed(event))
   const open = events.filter((event) => !fundraiserOver(event) && (phase !== 'after' || fundraiserDateStamp(event).dateTime)).concat(phase === 'after' ? [] : lapsed)
@@ -108,7 +110,7 @@ function HostYear({ data, stale, onRetry }: { data: HostYearResponse; stale: boo
       <Band tone="wall" id="upcoming-fundraisers" title={phase === 'after' && !open.length ? 'That’s a wrap' : 'Coming up'}>
         {open.length ? (
           <>
-            <EventRows events={open} open={selling.open} />
+            <EventRows events={open} open={onSale} watch={selling.open} />
             {hasOpenDates(open) && <p className="event-legend">Dashed dates aren’t final yet. Open a row for details.</p>}
           </>
         ) : <p className="fd-lead">{phase === 'after' ? 'The tournament is over. Thank you to everyone who came out.' : 'Nothing is scheduled right now. New dates are listed here first.'}</p>}
@@ -116,7 +118,7 @@ function HostYear({ data, stale, onRetry }: { data: HostYearResponse; stale: boo
 
       <MeterBand meter={campaign.meter} giving={giving} hostName={hostClass?.displayName} fundraisersTo={open.length ? '#upcoming-fundraisers' : null} instructions={phase === 'after' ? null : campaign.donationInstructions} over={phase === 'after'} />
 
-      {past.length > 0 && <Band tone="wall" id="earlier-fundraisers" title="Earlier fundraisers"><EventRows events={past} open={selling.open} /></Band>}
+      {past.length > 0 && <Band tone="wall" id="earlier-fundraisers" title="Earlier fundraisers"><EventRows events={past} open={onSale} watch={selling.open} /></Band>}
 
       {hafapass.events.length > 0 && (
         <Band tone="paint" title="More on HåfaPass" lead={hafapass.stale ? 'Prices and availability may have changed. HåfaPass has the latest.' : undefined}>
@@ -152,8 +154,8 @@ function Post({ post }: { post: PublicCampaignPost }) {
 
 /** Tickets sold on HåfaPass. Price and state are only shown while they are fresh. */
 export function TicketRows({ events, stale = false, selling }: { events: HafapassEventSummary[]; stale?: boolean; selling: Selling }) {
-  const { freshness } = usePayCheck()
-  const open = selling.open && freshness === 'fresh'
+  const { freshness, selling: now } = usePayCheck()
+  const open = selling.open && sellsNow(selling.season, now) && freshness === 'fresh'
   useKeepChecking(selling.open && events.some(listingCanChange))
   return (
     <ul className="ticket-rows">

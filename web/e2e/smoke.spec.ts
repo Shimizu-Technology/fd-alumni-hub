@@ -194,7 +194,6 @@ test.describe('FD Alumni Hub smoke suite', () => {
         json: { siteMode: { ...offlineSiteMode, mode: 'tournament_live', navItems: links, mobileBottomNav: [...links, { to: null, label: 'More' }] }, alerts: [] },
       })
     })
-    await page.route('**/api/v1/public/host-year*', (route) => route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { campaign: { tournament: { id: '1' } } } }))
     await page.route('**/api/v1/public/tickets*', (route) =>
       route.fulfill({
         status: 200,
@@ -202,7 +201,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
         contentType: 'application/json',
         body: JSON.stringify({
           tournament: { id: '1', name: 'FD Alumni 2027', year: 2027, startDate: '2027-06-25', endDate: '2027-07-16', status: 'live' },
-          campaign: { slug: '2027-class-of-2017', title: 'Class of 2017 Host Year', allTicketsUrl: 'https://hafapass.shimizu-technology.com/go/fd2027' },
+          campaign: { slug: '2027-class-of-2017', title: 'Class of 2017 Host Year', tournamentId: '1', allTicketsUrl: 'https://hafapass.shimizu-technology.com/go/fd2027' },
           hafapass: { available: true, stale: true, fetchedAt: '2027-06-25T05:00:00Z' },
           passes: [
             {

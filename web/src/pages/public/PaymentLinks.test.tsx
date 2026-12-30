@@ -116,9 +116,8 @@ const item = (id: string, over: object) => ({
 })
 
 function openTickets(over: object) {
-  vi.spyOn(api, 'publicHostYear').mockResolvedValue(hostYear)
   vi.spyOn(api, 'publicTickets').mockResolvedValue({
-    tournament, campaign, hafapass: { available: true, stale: false, fetchedAt: null }, passes: [], gameNights: [], otherEvents: [],
+    tournament, campaign: { ...campaign, tournamentId: tournament.id }, hafapass: { available: true, stale: false, fetchedAt: null }, passes: [], gameNights: [], otherEvents: [],
     doorInfo: { venue: 'The Jungle', doorsOpenNote: '', paymentNote: '', reentryNote: '', tournamentYear: null }, fundraiserEvents: [], ...over,
   } as unknown as PublicTicketsResponse)
   render(<MemoryRouter><TicketsPage /></MemoryRouter>)

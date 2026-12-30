@@ -27,7 +27,7 @@ import { eventTitle } from '../../lib/fundraisers'
 import { classTeamPhoto, isHomeTagged, isRealPhoto, photoCredit, photoNotes } from '../../lib/photos'
 import type { SiteMode } from '../../lib/siteMode'
 import type { Game, PredictionPoll, PublicCampaignEvent, Tournament, TournamentChampion } from '../../lib/types'
-import { offerStands, type Offer, type Season } from '../../lib/payRule'
+import { offerStands, sellsNow, type Offer, type Season } from '../../lib/payRule'
 import { fundraiserOver, rememberedMode, rememberMode, tournamentPhase } from '../../lib/season'
 import { safeHttpsHref } from '../../lib/urls'
 import { readOrCreateVoterToken } from '../../lib/voter'
@@ -84,7 +84,7 @@ export function HomePage() {
   const hostClass = campaign?.hostClass || hostCampaign?.hostClass || null
   const hostYear = graduationYearFor(hostClass)
   const giving = givingOffer(campaign)
-  const selling = sellingFor(campaign, check.selling)
+  const selling = sellingFor(campaign)
   const offer = check.freshness === 'old' ? null : openNow(data?.hostYear?.events || [], selling, giving, check.selling)
   const over = mode === 'tournament_recap' || tournamentPhase(tournament) === 'after'
   const lastYear = Math.max(records[0]?.year || 0, (tournament?.year || new Date().getFullYear()) - 1)
@@ -140,7 +140,7 @@ export function HomePage() {
 
       {finder}
 
-      {sections.fundraisers && data?.hostYear && <HostBand selling={selling.open} recap={over} hostClass={hostClass} title={data.hostYear.campaign.title} events={data.hostYear.events} to={hostPath} />}
+      {sections.fundraisers && data?.hostYear && <HostBand selling={selling.open && sellsNow(selling.season, check.selling)} recap={over} hostClass={hostClass} title={data.hostYear.campaign.title} events={data.hostYear.events} to={hostPath} />}
       {sections.fundraisers && !data?.hostYear && hostCampaign && !isLive && (mode !== 'tournament_recap' || siteMode.recap.handoffBannerEnabled) && (
         <HostBand selling={campaignOpen(hostCampaign, ownTournament(siteMode.tournament, hostCampaign.hostClass))} recap={over} hostClass={hostClass} title={hostCampaign.title} events={hostCampaign.nextEvent ? [hostCampaign.nextEvent] : []} to={hostPath} />
       )}

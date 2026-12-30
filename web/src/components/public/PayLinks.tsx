@@ -41,20 +41,16 @@ export function usePayLinks(page: Pick<AsyncState<unknown>, 'loading' | 'read' |
   const pace = Math.min(every, showing ? PAY_REFRESH_MS : Infinity)
   useRefresh(page, Number.isFinite(pace) ? pace : undefined)
 
-  // The site moved on to another tournament. What a page shows by default is another answer now.
-  const seasonId = siteModeResolved ? siteMode.tournament?.id : undefined
-  const onSeason = useRef(seasonId)
+  // Home's own answer says which tournament the site is on. Everywhere else the layout asks, and its answer ages the same way.
+  // When the layout has heard of another one since Home was read, Home's links are off, and it reads again.
+  const site = siteModeResolved ? siteMode.tournament : undefined
+  const overruled = Boolean(selling !== undefined && site !== undefined && page.read && siteModeAt > page.read.at && site?.id !== selling?.id)
+  const own = selling !== undefined && !overruled
   const { reload } = page
-  useEffect(() => {
-    const before = onSeason.current
-    onSeason.current = seasonId ?? before
-    if (selling === undefined && before && seasonId && before !== seasonId) void reload()
-  }, [seasonId, selling, reload])
+  useEffect(() => { if (overruled) void reload() }, [overruled, reload])
 
   // Drawn again the moment the answer gets too old, even if nothing else happens.
   const [, draw] = useState(0)
-  // Home's own answer says which tournament the site is on. Everywhere else the layout asks, and its answer ages the same way.
-  const own = selling !== undefined
   const from = page.read && (own ? page.read.from : Math.min(page.read.from, siteModeAt))
   useEffect(() => {
     if (from === null) return undefined
@@ -63,8 +59,8 @@ export function usePayLinks(page: Pick<AsyncState<unknown>, 'loading' | 'read' |
   }, [from])
 
   const answered = readFreshness(page, payload, PAY_FRESH_MS)
-  const site: Freshness = siteModeStale ? 'old' : Date.now() - siteModeAt < PAY_FRESH_MS ? 'fresh' : 'asking'
-  return { freshness: own || answered !== 'fresh' ? answered : site, selling: own ? selling : siteModeResolved ? siteMode.tournament : undefined, season, keep }
+  const layout: Freshness = siteModeStale ? 'old' : Date.now() - siteModeAt < PAY_FRESH_MS ? 'fresh' : 'asking'
+  return { freshness: own || answered !== 'fresh' ? answered : layout, selling: own ? selling : site, season, keep }
 }
 
 // A page that doesn't say how fresh it is gets no payment links.
@@ -93,7 +89,8 @@ export function KeepChecking({ when }: { when: boolean }) {
 /** The rule's answer for one offer here and now. Every link goes through this. */
 export function usePayLink(offer: Offer | null | undefined) {
   const check = usePayCheck()
-  useKeepChecking(offerStands(offer, check.selling))
+  // By its own tournament: when the site moves on to another one, the page still has to read what that one sells.
+  useKeepChecking(offerStands(offer, offer?.season))
   return payLink(offer, check)
 }
 

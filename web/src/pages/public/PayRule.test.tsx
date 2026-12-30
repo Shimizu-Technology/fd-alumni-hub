@@ -50,7 +50,7 @@ const homeWith = (mode: string, more: object) => ({
 const schedule = { tournament, games: [game], teams: [], divisions: [], phases: [] }
 const sale = { hafapass: { ...hostYear.hafapass, allTicketsUrl: goto } }
 const tickets = {
-  tournament, campaign: { ...campaign, allTicketsUrl: goto }, hafapass, passes: [{ ...hafapassEvent, isPass: true }], gameNights: [], otherEvents: [], fundraiserEvents: [],
+  tournament, campaign: { ...campaign, tournamentId: '1', allTicketsUrl: goto }, hafapass, passes: [{ ...hafapassEvent, isPass: true }], gameNights: [], otherEvents: [], fundraiserEvents: [],
   doorInfo: { venue: 'The Jungle', doorsOpenNote: '', paymentNote: '', reentryNote: '', tournamentYear: null },
 }
 
@@ -61,8 +61,7 @@ function open(path: RegExp, answer: () => Answer | Promise<Answer>, page: ReactE
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     const main = path.test(new URL(input, 'https://fd.example.com').pathname)
     if (main) asked()
-    // Tickets also asks which tournament its host class belongs to.
-    const { body, saved } = main ? await answer() : { body: /\/host-year$/.test(new URL(input, 'https://fd.example.com').pathname) ? hostYear : {}, saved: false }
+    const { body, saved } = main ? await answer() : { body: {}, saved: false }
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json', ...(saved ? { 'X-FD-Saved-Copy': '1' } : {}) } })
   }))
   render(<MemoryRouter initialEntries={[at]}><Routes><Route path={route} element={page} /></Routes></MemoryRouter>)
@@ -238,7 +237,19 @@ describe('golf on the host class page', () => {
     await waitFor(() => expect(site()).not.toBeNull())
   })
 
-  it('links the site’s home page, never a registration page someone typed in', async () => {
+  const signUp = `${golfSite}fd/register`
+  it.each<[string, Partial<PublicCampaignEvent>, string]>([
+    ['open, with no address of its own', { status: 'open', externalUrl: null }, signUp],
+    ['only planned, beside nothing open', { status: 'planned', externalUrl: null }, ''],
+    ['sold out', { status: 'sold_out', externalUrl: null }, ''],
+  ])('leads to the whole golf address only for an outing that is open: %s', async (_, over, href) => {
+    open(/\/host-year/, () => ({ body: { ...hostYear, campaign: { ...campaign, golfUrl: signUp }, events: [{ ...upcomingEvent, id: '4', kind: 'golf', title: 'Golf day', hafapass: null, hafapassEventId: null, ...over }] } }), <HostYearPage />)
+    await screen.findByRole('link', { name: /Golf day/ })
+    await settle()
+    expect(screen.queryByRole('link', { name: 'Golf tournament site' })?.getAttribute('href') || '').toBe(href)
+  })
+
+  it('links the site’s home page, not a registration page, while no outing is listed', async () => {
     open(/\/host-year/, () => ({ body: { ...hostYear, campaign: { ...campaign, golfUrl: `${golfSite}register?day=1` }, events: [completedEvent] } }), <HostYearPage />)
     await waitFor(() => expect(site()).toHaveTextContent('Golf tournament site'))
     expect(document.querySelector('a[href*="register"]')).toBeNull()
@@ -505,58 +516,107 @@ it('Info holds the place of its ticket link while it asks', async () => {
   expect(screen.queryByRole('link', { name: 'Tournament tickets' })).toBeNull()
 })
 
-describe('Tickets when the host class belongs to another tournament', () => {
-  // The API gives the list the site's tournament, whichever year the host class belongs to.
+describe('Tickets: whose list it is', () => {
+  // The API gives the list the site's tournament, and the campaign its own.
   const listing = item({ id: 'hp-7', status: 'open', ticketState: 'on_sale', buyUrl: HP, minAllInPriceCents: 2500 })
-  const hostClass = { id: '17', key: '17', displayName: 'Class of 2017' } as never
-  const show = async (season: typeof tournament | null) => {
-    vi.spyOn(api, 'publicTickets').mockResolvedValue({ ...tickets, fundraiserEvents: [listing] } as never)
-    const asked = vi.spyOn(api, 'publicHostYear').mockResolvedValue({ ...hostYear, campaign: { ...campaign, hostClass, tournament: season } })
-    render(<MemoryRouter><TicketsPage /></MemoryRouter>)
-    await screen.findByRole('heading', { name: '2090 tickets' })
-    await settle()
-    return asked
-  }
+  const list = (season: typeof tournament, tournamentId?: string | null) => ({ ...tickets, tournament: season, campaign: { ...tickets.campaign, tournamentId }, fundraiserEvents: [listing] }) as never
   const out = () => [HP, goto, hafapassEvent.buyUrl].filter((href) => document.querySelector(`a[href="${href}"]`))
+  const next = { ...tournament, id: '2', year: 2091, startDate: '2091-07-01', endDate: '2091-07-20' }
 
-  it('sells when it is this one’s', async () => {
-    const asked = await show(tournament)
-    expect(asked).toHaveBeenCalledWith({ slug: campaign.slug })
-    expect(out()).toHaveLength(3)
+  it.each<[string, string | null | undefined, number]>([
+    ['this tournament’s', '1', 3],
+    ['another’s', '2', 0],
+    ['nobody’s, from an API that doesn’t say', undefined, 0],
+  ])('shows every row as soon as /tickets answers, and sells only its own: %s', async (_, tournamentId, links) => {
+    vi.spyOn(api, 'publicTickets').mockResolvedValue(list(tournament, tournamentId))
+    const second = vi.spyOn(api, 'publicHostYear').mockImplementation(() => new Promise(() => undefined))
+    render(<MemoryRouter><TicketsPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Passes' })).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 3 })).toHaveLength(2)
+    expect(second).not.toHaveBeenCalled()
+    expect(out()).toHaveLength(links)
+    if (!links) expect(claims()).toEqual([])
+    expect(screen.queryByText(/didn’t load|couldn’t refresh/)).toBeNull()
   })
 
-  it.each([
-    ['is another’s, though the same class hosts both', { ...tournament, id: '2' }],
-    ['has no tournament', null],
-  ])('sells nothing and shows no price when it %s', async (_, season) => {
-    await show(season)
+  it('goes on reading when the site moves to another tournament, through a failed read, and then sells that one', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const asked = vi.spyOn(api, 'publicTickets').mockResolvedValue(list(tournament, '1'))
+    const page = () => <MemoryRouter><TicketsPage /></MemoryRouter>
+    const { rerender } = render(page())
+    await waitFor(() => expect(out()).toHaveLength(3))
+    inSeason(next)
+    rerender(page())
+    await settle()
     expect(out()).toEqual([])
     expect(claims()).toEqual([])
-  })
+    expect(screen.getByRole('heading', { name: 'Passes' })).toBeInTheDocument()
 
-  it('asks nobody while there is nothing to sell', async () => {
-    vi.spyOn(api, 'publicTickets').mockResolvedValue({ ...tickets, passes: [], fundraiserEvents: [item({})] } as never)
-    const asked = vi.spyOn(api, 'publicHostYear')
-    render(<MemoryRouter><TicketsPage /></MemoryRouter>)
-    await screen.findByRole('heading', { name: '2090 tickets' })
-    expect(asked).not.toHaveBeenCalled()
+    asked.mockRejectedValue(new Error('Gym signal lost'))
+    for (let step = 0; step < 8; step += 1) await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+    expect(asked.mock.calls.length).toBeGreaterThan(1)
+    expect(screen.getByRole('heading', { name: 'Passes' })).toBeInTheDocument()
+    asked.mockResolvedValue(list(next, '2'))
+    for (let step = 0; step < 8; step += 1) await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+    expect(out()).toHaveLength(3)
   })
 })
 
-it('reads the page again, once, when the site moves on to another tournament', async () => {
+it('the host class page goes on reading at its usual pace when the site moves on to another tournament', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
   const asked = vi.spyOn(api, 'publicHostYear').mockResolvedValue(hostYear)
-  // A new element each time, so React draws the page again and it reads what the layout says now.
   const page = () => <MemoryRouter><HostYearPage /></MemoryRouter>
   const { rerender } = render(page())
   await screen.findAllByText('$4,200')
   await settle()
-  expect(asked).toHaveBeenCalledTimes(1)
   inSeason({ ...tournament, id: '2' })
-  for (let draws = 0; draws < 2; draws += 1) {
-    rerender(page())
+  rerender(page())
+  await settle()
+  expect(document.querySelector('a[href="https://example.com/donate"]')).toBeNull()
+  for (let step = 0; step < 14; step += 1) await act(async () => { await vi.advanceTimersByTimeAsync(15_000) })
+  expect(asked).toHaveBeenCalledTimes(3)
+})
+
+describe('Home, when the layout hears about another tournament first', () => {
+  const other = { ...tournament, id: '2' }
+  const pay = () => document.querySelectorAll('a[href^="https://example.com/"]').length
+  const page = () => <MemoryRouter><HomePage /></MemoryRouter>
+  const start = async () => {
+    inSeason(tournament, { siteModeAt: 1 })
+    const asked = vi.spyOn(api, 'publicHome').mockResolvedValue(homeWith('fundraising', {}) as never)
+    const { rerender } = render(page())
+    await waitFor(() => expect(pay()).toBeGreaterThan(0))
     await settle()
+    return { asked, redraw: async () => { rerender(page()); await settle() } }
   }
-  expect(asked).toHaveBeenCalledTimes(2)
+
+  it('drops every link at once and reads again, once', async () => {
+    const { asked, redraw } = await start()
+    let answer: (value: unknown) => void = () => undefined
+    asked.mockImplementation((() => new Promise((resolve) => { answer = resolve })) as never)
+    inSeason(other, { siteModeAt: Date.now() + 1000 })
+    await redraw()
+    expect(pay()).toBe(0)
+    expect(claims()).toEqual([])
+    await redraw()
+    await redraw()
+    expect(asked).toHaveBeenCalledTimes(2)
+
+    // Its own answer now names the new tournament, and what that one sells is back.
+    inSeason(other, { siteModeAt: Date.now() })
+    const body = homeWith('fundraising', { hostYear: { ...hostYear, campaign: { ...campaign, tournament: other } } })
+    await act(async () => { answer({ ...body, siteMode: { ...body.siteMode, tournament: other } }) })
+    expect(pay()).toBeGreaterThan(0)
+    expect(asked).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps its own answer when that is the newer one', async () => {
+    const { asked, redraw } = await start()
+    inSeason(other, { siteModeAt: Date.now() - 60_000 })
+    await redraw()
+    expect(pay()).toBeGreaterThan(0)
+    expect(asked).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('which tournament the site is on is an answer that ages too', () => {
@@ -646,7 +706,7 @@ describe('every page, every state, every age', () => {
     { name: 'a fundraiser on HåfaPass', ...detail, body: sold((sale) => ({ event: onHafapass(sale), campaign: sale.campaign, hafapass })) },
     { name: 'a fundraiser that sells for itself', ...detail, body: sold((sale) => ({ event: { ...own, ...sale.event }, campaign: sale.campaign, hafapass })) },
     { name: 'planned golf', ...detail, body: sold((sale) => ({ event: { ...own, kind: 'golf', status: 'planned', ...sale.golf }, campaign: sale.campaign, hafapass })) },
-    { name: 'Tickets', path: /\/tickets$/, page: <TicketsPage />, body: sold((sale) => ({ ...tickets, tournament: sale.campaign.tournament, campaign: sale.campaign.status === 'archived' ? null : tickets.campaign, passes: [{ ...listed, ...sale.listing }], fundraiserEvents: [item({ id: 'hp-7', ticketState: 'on_sale', buyUrl: listing, ...sale.listing })] })) },
+    { name: 'Tickets', path: /\/tickets$/, page: <TicketsPage />, body: sold((sale) => ({ ...tickets, tournament: sale.campaign.tournament, campaign: sale.campaign.status === 'archived' ? null : { ...tickets.campaign, tournamentId: sale.campaign.tournament?.id }, passes: [{ ...listed, ...sale.listing }], fundraiserEvents: [item({ id: 'hp-7', ticketState: 'on_sale', buyUrl: listing, ...sale.listing })] })) },
   ]
   const ages: [string, number, boolean][] = [['fresh', 0, true], ['two minutes old', 2, true], ['five minutes old', 5, true], ['offline', 0, false]]
   const cases = pages.flatMap((page) => (Object.keys(gameStates) as State[]).flatMap((state) => ages.map(([age, minutes, online]) => [page.name, state, age, page, minutes, online] as const)))

@@ -292,4 +292,26 @@ class PublicSponsorsAndTicketsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [], body.fetch("gameNights")
     assert_equal [], body.fetch("fundraiserEvents")
   end
+
+  test "public tickets names the campaign's own tournament when the site is on another one" do
+    current = Tournament.create!(
+      name: "FD Alumni 2028", year: 2028, start_date: Date.new(2028, 6, 23), end_date: Date.new(2028, 7, 14), status: "upcoming"
+    )
+    SitePublication.create!(mode: "fundraising", tournament: current, host_campaign: @campaign, version_number: 1, current: true, published_at: Time.current)
+
+    get "/api/v1/public/tickets"
+    assert_response :success
+    body = JSON.parse(response.body)
+    assert_equal current.id.to_s, body.dig("tournament", "id")
+    assert_equal @tournament.id.to_s, body.dig("campaign", "tournamentId")
+
+    # Asked for by its slug or year, the list and the campaign name the same tournament.
+    [ { campaignSlug: @campaign.slug }, { year: 2027 } ].each do |params|
+      get "/api/v1/public/tickets", params: params
+      assert_response :success
+      body = JSON.parse(response.body)
+      assert_equal @tournament.id.to_s, body.dig("tournament", "id")
+      assert_equal @tournament.id.to_s, body.dig("campaign", "tournamentId")
+    end
+  end
 end

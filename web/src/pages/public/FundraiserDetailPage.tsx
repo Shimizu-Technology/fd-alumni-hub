@@ -10,7 +10,7 @@ import { formatGuamDate, formatGuamTime } from '../../lib/datetime'
 import { readIsStale, useAsync } from '../../lib/hooks'
 import { eventCanChange, eventSale, golfSite, sellingFor, soldOnHafapass } from '../../lib/openNow'
 import type { PublicCampaignEvent } from '../../lib/types'
-import { offerStands } from '../../lib/payRule'
+import { offerStands, sellsNow } from '../../lib/payRule'
 import { fundraiserOver, planLapsed } from '../../lib/season'
 import { safeHttpsHref } from '../../lib/urls'
 import { usePageTitle } from '../../lib/usePageTitle'
@@ -45,8 +45,8 @@ function FundraiserDetail({ id }: { id: string }) {
   }
 
   const { event, campaign } = data
-  const selling = sellingFor(campaign, check.selling)
-  const status = fundraiserStatus(event, selling.open && check.freshness === 'fresh')
+  const selling = sellingFor(campaign)
+  const status = fundraiserStatus(event, selling.open && sellsNow(selling.season, check.selling) && check.freshness === 'fresh')
   const cover = safeHttpsHref(event.imageUrl)
   const photos = (event.recapPhotos || []).flatMap((photo) => {
     const url = safeHttpsHref(photo.url)

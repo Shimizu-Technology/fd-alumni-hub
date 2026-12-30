@@ -203,10 +203,9 @@ describe('Public UX polish pages', () => {
       retry: vi.fn(async () => {}), reportUnavailable: vi.fn(), reportAvailable: vi.fn(),
     })
     vi.spyOn(api, 'publicSiteMode').mockResolvedValue({ siteMode: { ...offlineSiteMode, tournament: { id: '2026', name: 'FD Alumni', year: 2090, startDate: '2090-06-20', endDate: '2090-07-12', status: 'upcoming' } }, alerts: [] })
-    vi.spyOn(api, 'publicHostYear').mockResolvedValue({ campaign: { tournament: { id: '2026' } } } as never)
     vi.spyOn(api, 'publicTickets').mockResolvedValue({
       tournament: { id: '2026', name: 'FD Alumni', year: 2090, startDate: '2090-06-20', endDate: '2090-07-12', status: 'upcoming' },
-      campaign: { slug: 'alumni-host-year', title: 'Alumni Host Year', allTicketsUrl: null },
+      campaign: { slug: 'alumni-host-year', title: 'Alumni Host Year', tournamentId: '2026', allTicketsUrl: null },
       hafapass: { available: false, stale: false, fetchedAt: null },
       passes: [],
       gameNights: [],

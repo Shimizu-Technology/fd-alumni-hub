@@ -5,12 +5,11 @@ import { Band, Loading, More, Out, PageTop, StaleNote, Trouble } from '../../com
 import { NotYet } from '../../components/public/NotYet'
 import { PayLinks, SaleButton, useKeepChecking, usePayCheck, usePayLinks } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
-import { api, ApiError } from '../../lib/api'
+import { api } from '../../lib/api'
 import { formatGuamDateTime } from '../../lib/datetime'
 import { readIsStale, useAsync } from '../../lib/hooks'
 import { isListingOnly, listingCanChange, listingSale, ticketItemSale, type Selling } from '../../lib/openNow'
-import { offerStands, seasonOver, sellsNow, type Season } from '../../lib/payRule'
-import { isFromServer } from '../../lib/savedCopy'
+import { offerStands, seasonOver, sellsNow } from '../../lib/payRule'
 import { fundraiserOver } from '../../lib/season'
 import type { PublicTicketFundraiserItem, PublicTicketsResponse, TicketsDoorInfo } from '../../lib/types'
 import { hafapassUrl } from '../../lib/site'
@@ -31,23 +30,6 @@ const isClosed = (item: PublicTicketFundraiserItem) => item.status === 'complete
 
 const tournamentListings = (data: PublicTicketsResponse | null) => [...(data?.passes || []), ...(data?.gameNights || []), ...(data?.otherEvents || [])]
 
-/**
- * Whose tickets these are. The list says which tournament the site is on, even when
- * its host class belongs to another, so the host class is asked. That only happens
- * when something here is sold on HåfaPass, and never for a saved copy, which sells
- * nothing. If it can't be asked, the whole read has failed and is tried again.
- */
-async function hostSeason(payload: PublicTicketsResponse): Promise<Season> {
-  const listed = tournamentListings(payload).length > 0 || payload.fundraiserEvents?.some((item) => isListingOnly(item) || item.ticketState || item.stale)
-  if (!payload.campaign || !listed || !isFromServer(payload)) return null
-  try {
-    return (await api.publicHostYear({ slug: payload.campaign.slug })).campaign?.tournament
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return null
-    throw error
-  }
-}
-
 export function TicketsPage() {
   const { siteMode } = useSiteMode()
   const [searchParams] = useSearchParams()
@@ -57,18 +39,15 @@ export function TicketsPage() {
   const queryKey = JSON.stringify({ campaignSlug, year })
   const retryCountRef = useRef(0)
   const page = useAsync(
-    async () => {
-      const payload = await api.publicTickets({ campaignSlug, year })
-      return { queryKey, payload, season: await hostSeason(payload) }
-    },
+    async () => ({ queryKey, payload: await api.publicTickets({ campaignSlug, year }) }),
     [queryKey],
   )
   const { data: rawData, loading, error, reload } = page
   const data = rawData?.queryKey === queryKey ? rawData.payload : null
   const check = usePayLinks(page, data)
-  // The tickets API already leaves out archived host years. Both have to be the one the site is on: the list's tournament and the host class's.
-  const ours = data && sellsNow(rawData?.season, data.tournament) ? data.tournament : null
-  const selling: Selling = { season: ours, open: Boolean(data?.campaign) && !seasonOver(ours) && sellsNow(ours, check.selling) }
+  // The tickets API already leaves out archived host years. By default it gives the site's tournament, even with a host class
+  // of another one, so the list is this tournament's only when the campaign says so too.
+  const selling: Selling = { season: data?.tournament?.id === data?.campaign?.tournamentId ? data?.tournament : null, open: Boolean(data?.campaign) && !seasonOver(data?.tournament) }
   const allTickets = safeHttpsHref(data?.campaign?.allTicketsUrl)
   const { passes = [], gameNights = [], otherEvents = [], fundraiserEvents = [] } = data || {}
   const upcoming = fundraiserEvents.filter((item) => !isClosed(item) && !fundraiserOver(item))
@@ -147,10 +126,10 @@ function plainDate(label?: string | null) {
 
 function FundraiserTicket({ item, selling }: { item: PublicTicketFundraiserItem; selling: Selling }) {
   const sale = ticketItemSale(item, selling)
-  const { freshness } = usePayCheck()
+  const { freshness, selling: now } = usePayCheck()
   // Sold on HåfaPass, listed there alone or matched to a host class event. Either can be called off while someone looks at it.
   useKeepChecking(selling.open && !isClosed(item) && item.status !== 'sold_out' && (isListingOnly(item) || Boolean(item.ticketState || item.stale)) && listingCanChange(item))
-  const { state, price: listed } = listingFacts(item, { fresh: selling.open && freshness === 'fresh' && !item.stale })
+  const { state, price: listed } = listingFacts(item, { fresh: selling.open && sellsNow(selling.season, now) && freshness === 'fresh' && !item.stale })
   // The list doesn't give the listing's own end for a host class event, so its price stays on its own page.
   const price = isListingOnly(item) ? listed : null
   const { name, partner } = eventTitle(item.title)
