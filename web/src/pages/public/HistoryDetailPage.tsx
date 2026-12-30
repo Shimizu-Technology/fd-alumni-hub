@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { FinalBoard } from '../../components/public/FinalBoard'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { VideoCards } from '../../components/public/Videos'
 import { GameRow } from '../../components/public/Games'
 import { Band, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { Photo } from '../../components/public/Photo'
-import { payCheck, PayLinks, usePayRefresh } from '../../components/public/PayLinks'
+import { PayLinks, usePayLinks } from '../../components/public/PayLinks'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { StoryList } from '../../components/public/Stories'
 import { SponsorLogos } from './SponsorsPage'
@@ -13,10 +13,11 @@ import { poolProgress, StandingsTable } from './StandingsPage'
 import { api } from '../../lib/api'
 import { pressStories } from '../../lib/articles'
 import { publicNote, recordTag, tidyFeat } from '../../lib/classLegacy'
-import { formatTournamentWindow } from '../../lib/games'
-import { gameView, hasResult, offersTickets, withoutFilledSlots } from '../../lib/gameView'
+import { formatTournamentWindow, hasScore } from '../../lib/games'
+import { gameView, hasResult, withoutFilledSlots } from '../../lib/gameView'
 import { publicSourceLabel } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
+import { isFromServer } from '../../lib/savedCopy'
 import { isRealPhoto, photoCredit, photoNote, wallPhotos } from '../../lib/photos'
 import { tournamentPhase } from '../../lib/season'
 import { staticChampionRecords, staticChampionsForYear } from '../../lib/staticChampions'
@@ -35,18 +36,17 @@ export function HistoryDetailPage() {
   const { year = '' } = useParams()
   const numericYear = parseArchiveYear(year)
   // The games are read apart from the rest: a game still to come can have a ticket link, which needs a fresh answer.
-  // The table comes with them, so the two always agree. If only the table fails, the last one stays.
-  const lastTable = useRef<{ year: number; table: Awaited<ReturnType<typeof api.publicStandings>> } | null>(null)
+  // The table comes with them and only shows beside the games it was read with, so the two always agree. If either
+  // one is missing or a saved copy, there is no table until both can be read again.
   const schedulePage = useAsync(async () => {
     if (!numericYear) return null
     const [payload, table] = await Promise.all([api.publicSchedule({ year: numericYear }), api.publicStandings({ year: numericYear }).catch(() => null)])
-    if (table) lastTable.current = { year: numericYear, table }
-    return { year: numericYear, payload, table: lastTable.current?.year === numericYear ? lastTable.current.table : null, tableFailed: !table }
+    return { year: numericYear, payload, table: isFromServer(payload) && isFromServer(table) ? table : null }
   }, [numericYear])
   const table = schedulePage.data?.year === numericYear ? schedulePage.data.table : null
   const schedule = schedulePage.data?.year === numericYear ? schedulePage.data.payload : null
   const gamesFailed = schedulePage.read?.ok === false
-  usePayRefresh(schedulePage, offersTickets(schedule?.games || [], schedule?.tournament))
+  const check = usePayLinks(schedulePage, schedule, { season: schedule?.tournament })
   const { data, error, reload } = useAsync(async () => {
     if (!numericYear) throw new Error('Choose a valid tournament year')
     const [champions, articles, media, sponsors] = await Promise.allSettled([
@@ -91,7 +91,6 @@ export function HistoryDetailPage() {
   const main = champions.find((record) => record.primary && record.status === 'completed') || champions.find((record) => record.status === 'completed') || champions[0]
   const tournament = (archive && (schedule?.tournament || table?.tournament || archive.tournament)) || null
   const games = withoutFilledSlots((archive && schedule?.games) || [])
-  const failed = [gamesFailed && 'games', schedulePage.data?.tableFailed && 'standings', ...(archive?.failed || [])].filter(Boolean)
   const scored = games.filter(hasResult)
   const unscored = games.filter((game) => !hasResult(game))
   const showAll = allGamesYear === numericYear
@@ -111,13 +110,18 @@ export function HistoryDetailPage() {
   const finished = over || phase === 'after'
   const poolGames = games.filter((game) => game.phase === 'pool')
   const complete = poolGames.length > 0 && scoredPool === poolGames.length && poolGames.every(hasResult)
-  const played = (finished ? complete : scoredPool > 0) ? (archive && table?.standings) || [] : []
+  // A final can land between the two reads. Then they disagree, and there is no table until they are read again.
+  const finals = poolGames.filter((game) => game.status === 'final' && (hasScore(game) || (game.resultOutcome === 'forfeit' && Boolean(game.officialWinnerTeamId)))).length
+  const uncounted = poolGames.length - (totalPool ?? 0)
+  const agrees = finished || !totalPool || (uncounted >= 0 && scoredPool <= finals && scoredPool >= finals - uncounted)
+  const failed = [gamesFailed && 'games', schedule && !(table && agrees) && 'standings', ...(archive?.failed || [])].filter(Boolean)
+  const played = agrees && (finished ? complete : scoredPool > 0) ? (archive && table?.standings) || [] : []
   const stories = pressStories(archive?.articles)
   const videos = (archive?.media || []).filter((asset) => asset.mediaType === 'video')
   const empty = archive && !failed.length && main?.status !== 'cancelled' && !games.length && !archive.articles.length && !archive.media.length
 
   return (
-    <PayLinks check={payCheck(schedulePage, schedule)}>
+    <PayLinks check={check}>
       <PageTop
         back={back}
         title={yearTitle(numericYear, champions, main)}

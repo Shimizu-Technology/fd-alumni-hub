@@ -7,7 +7,7 @@ import { CourtEnd } from './Court'
 import { CourtMeter } from './CourtMeter'
 import { EventRows, hasOpenDates } from './EventRows'
 import { Band, More } from './kit'
-import { OwnLink } from './PayLinks'
+import { OwnLink, useKeepChecking } from './PayLinks'
 import { Photo } from './Photo'
 
 /** A picture of the host class. `other` asks for a second one, so two pages in a row don't open on the same shot. */
@@ -76,6 +76,7 @@ export function MeterBand({ meter, donate, unchecked = false, instructions, host
   /** Where the open fundraisers are listed. Leave out when there are none. A `#` means they are already on this page, so no link repeats them. */
   fundraisersTo?: string | null
 }) {
+  useKeepChecking(Boolean(donate) || unchecked)
   // Without a goal there is nothing to paint, so the court stays off the page.
   const goal = meter.enabled && meter.goalCents > 0 ? meter : null
   if (!goal && !donate) return null

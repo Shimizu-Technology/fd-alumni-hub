@@ -4,10 +4,10 @@ import { Band, Empty, Loading, More, PageTop, StaleNote, Trouble } from '../../c
 import { ChampionsBoard } from '../../components/public/ChampionsBoard'
 import { StoryList } from '../../components/public/Stories'
 import { pressStories } from '../../lib/articles'
-import { payCheck, PayLinks, usePayRefresh } from '../../components/public/PayLinks'
+import { PayLinks, usePayLinks } from '../../components/public/PayLinks'
 import { api } from '../../lib/api'
 import { sortedClassCohorts } from '../../lib/classes'
-import { gameView, hasResult, offersTickets, teamName } from '../../lib/gameView'
+import { gameView, hasResult, teamName } from '../../lib/gameView'
 import { classRouteKey } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
 import type { Game } from '../../lib/types'
@@ -20,7 +20,7 @@ export function TeamProfilePage() {
   }, [teamId])
   const { data: raw, loading, error, errorStatus, reload } = page
   const data = raw?.teamId === teamId ? raw.payload : null
-  usePayRefresh(page, offersTickets(data?.games || [], data?.tournament))
+  const check = usePayLinks(page, data, { season: data?.tournament })
 
   if (!data) {
     return (
@@ -51,7 +51,7 @@ export function TeamProfilePage() {
   const record = poolRecord(team.id, games, standing)
 
   return (
-    <PayLinks check={payCheck(page, data)}>
+    <PayLinks check={check}>
       <PageTop
         title={/^\d/.test(name) ? `Team ${name}` : name}
         back={{ to: `/history/${tournament.year}`, label: `${tournament.year} tournament` }}

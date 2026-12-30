@@ -7,7 +7,7 @@ import { GameDays } from '../../components/public/Games'
 import { HomeHero } from '../../components/public/HomeHero'
 import { HostBand, MeterBand } from '../../components/public/HostSections'
 import { Band, More, StaleNote } from '../../components/public/kit'
-import { payCheck, PayLinks, SaleButton, usePayCheck } from '../../components/public/PayLinks'
+import { PayLinks, SaleButton, usePayCheck, usePayLinks } from '../../components/public/PayLinks'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { PollCard } from '../../components/public/PollCard'
 import { Scoreboard } from '../../components/public/Scoreboard'
@@ -20,7 +20,7 @@ import { mergeChampionRecords, recordTag, shortClass, tidyScore } from '../../li
 import { formatGuamDate, guamDayLabel } from '../../lib/datetime'
 import { DEFAULT_GAME_VENUE, isTentativeDateText, longTournamentWindow } from '../../lib/games'
 import { graduationYearFor } from '../../lib/history'
-import { readIsStale, useAsync, useRefresh } from '../../lib/hooks'
+import { readIsStale, useAsync } from '../../lib/hooks'
 import { campaignOpen, eventSale, givingHref, givingUnchecked, ownTournament, type SaleLink } from '../../lib/openNow'
 import { pressStories } from '../../lib/articles'
 import { eventTitle } from '../../lib/fundraisers'
@@ -60,8 +60,8 @@ export function HomePage() {
     return () => setHomeAlertsInline(false)
   }, [data, isLive, setHomeAlertsInline])
 
-  // Until something loads, keep trying at the quick pace.
-  useRefresh(page, data ? refreshIntervalMs : liveRefreshIntervalMs)
+  // Payment links need a fresh answer from the server and a host year that is still open. Until something loads, keep trying at the quick pace.
+  const check = usePayLinks(page, data, { every: data ? refreshIntervalMs : liveRefreshIntervalMs, season: data?.tournament })
 
   const vote = async (poll: PredictionPoll, teamId: string) => {
     setVoteError('')
@@ -82,8 +82,6 @@ export function HomePage() {
   const campaign = data?.hostYear?.campaign || null
   const hostClass = campaign?.hostClass || hostCampaign?.hostClass || null
   const hostYear = graduationYearFor(hostClass)
-  // Payment links need a fresh answer from the server and a host year that is still open.
-  const check = payCheck(page, data)
   const { current } = check
   const selling = current && campaignOpen(campaign)
   const donate = givingHref(campaign, { current })

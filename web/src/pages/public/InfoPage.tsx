@@ -1,9 +1,10 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { Band, More, Out, PageTop, StaleNote } from '../../components/public/kit'
 import { Photo } from '../../components/public/Photo'
-import { payCheck, PayLinks, TicketLink, usePayRefresh } from '../../components/public/PayLinks'
+import { PayLinks, TicketLink, usePayLinks } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
+import { seasonOver } from '../../lib/gameView'
 import { useAsync } from '../../lib/hooks'
 import { pagePhoto } from '../../lib/photos'
 import type { InfoGuide } from '../../lib/types'
@@ -37,14 +38,14 @@ export function InfoPage() {
   }), [year, tournamentId])
   const { data, error, reload } = page
   const season = data?.key === JSON.stringify([year, tournamentId]) ? data.payload : null
+  const check = usePayLinks(page, season)
   const guide = season?.infoGuide || fallback
   const ticketPath = /^\/(?!\/)[^\\\s]*$/.test(guide.ticketSourceUrl) ? guide.ticketSourceUrl : null
-  // An address typed in by organizers. Until the server confirms it, our own tickets page is the way in.
-  const typedIn = ticketPath ? null : safeHttpsHref(guide.ticketSourceUrl)
+  // An address typed in by organizers. Until the server confirms it, and once its year is over, our own tickets page is the way in.
+  const typedIn = ticketPath || seasonOver(season?.tournament) ? null : safeHttpsHref(guide.ticketSourceUrl)
   const scheduleOpen = siteMode.sections.schedule && !(siteMode.mode === 'fundraising' && !siteMode.schedulePublished)
   // The menu setting doesn't say what is on sale, so before the season this points at the page that knows.
   const ticketsOpen = siteMode.sections.tickets
-  usePayRefresh(page, Boolean(ticketsOpen && typedIn && season?.tournament.status !== 'completed' && tournamentPhase(season?.tournament) !== 'after'))
   const rules = [
     { title: 'Who can play', items: guide.eligibilityHighlights },
     { title: 'How games work', items: guide.gameRuleHighlights },
@@ -54,7 +55,7 @@ export function InfoPage() {
   const ourTickets = <Link className="fd-link" to={(ticketsOpen && ticketPath) || '/tickets'}>Tournament tickets</Link>
 
   return (
-    <PayLinks check={payCheck(page, season)}>
+    <PayLinks check={check}>
       <PageTop title="Before you come" lead={season ? `Venue, tickets and rules for ${season.tournament.year}.` : 'Venue, tickets and rules.'} />
       {error && <StaleNote onRetry={reload}>{season ? 'This page couldn’t refresh. You’re seeing the last copy.' : 'This year’s details didn’t load. Here is the general guide.'}</StaleNote>}
       <Band tone="wall">

@@ -637,6 +637,26 @@ describe('a page that never started, back online', () => {
     expect(without.note().hidden).toBe(false)
   })
 
+  it('says so when a file hangs with the phone online all along', () => {
+    vi.useFakeTimers()
+    try {
+      const page = stuckPage(async () => ({ installing: null }))
+      vi.advanceTimersByTime(14_000)
+      expect(page.note().hidden).toBe(true)
+      vi.advanceTimersByTime(2_000)
+      expect(page.note().hidden).toBe(false)
+      page.note().querySelector('button')!.click()
+      expect(page.reload).toHaveBeenCalledOnce()
+
+      const started = stuckPage(async () => ({ installing: null }))
+      started.waiting.isConnected = false
+      vi.advanceTimersByTime(60_000)
+      expect(started.note().hidden).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('leaves a page alone once it has started', () => {
     const page = stuckPage(async () => ({ installing: null }))
     page.waiting.isConnected = false

@@ -128,9 +128,11 @@ it.each([
   ['ended', { ticketState: 'sales_ended', buyUrl: HP }],
   ['out of date', { stale: true, buyUrl: HP }],
   ['on sale, though the list can’t say until when', { ticketState: 'on_sale', buyUrl: HP, minAllInPriceCents: 2500, endsAt: hour(24) }],
-])('Tickets sends a fundraiser that is %s to its HåfaPass page, and promises nothing', async (_, over) => {
+])('Tickets sends a host class event whose listing is %s to its own page, because the address can be another event’s', async (_, over) => {
   openTickets({ fundraiserEvents: [item('7', { status: 'open', ...over })] })
-  expect(await screen.findByRole('link', { name: 'View on HåfaPass' })).toHaveAttribute('href', HP)
+  expect(await screen.findByRole('link', { name: 'Event details' })).toHaveAttribute('href', '/fundraisers/7')
+  expect(screen.queryByRole('link', { name: /HåfaPass/ })).toBeNull()
+  expect(document.querySelector(`a[href="${HP}"]`)).toBeNull()
   expect(asks()).toEqual([])
   expect(screen.queryByText(/\$25/)).toBeNull()
 })

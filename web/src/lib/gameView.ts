@@ -113,10 +113,21 @@ export function sellsTickets(game: Game) {
   return tone !== 'final' && tone !== 'quiet' && game.status !== 'cancelled'
 }
 
-/** Someone could still buy into one of these games. A finished year, or a game left "postponed" long ago, offers nothing. */
-export function offersTickets(games: Game[], tournament?: Pick<Tournament, 'startDate' | 'endDate' | 'status'> | null) {
-  if (tournament?.status === 'completed' || tournamentPhase(tournament) === 'after') return false
-  return games.some((game) => sellsTickets(game) && Boolean(safeHttpsHref(game.ticketUrl)) && !(Date.parse(game.startTime) < Date.now() - 2 * 86_400_000))
+/** Is this tournament done? Nobody gets into it any more, whatever its games were left saying. */
+export function seasonOver(tournament?: Pick<Tournament, 'startDate' | 'endDate' | 'status'> | null) {
+  return tournament?.status === 'completed' || tournament?.status === 'cancelled' || tournamentPhase(tournament) === 'after'
+}
+
+/**
+ * Where to get into this game, or null. A game that never got a new date stays
+ * "postponed" for good, so it sells only while its tournament is still on. One
+ * that runs past the planned last day has its own date, or is live, and does.
+ */
+export function gameTickets(game: Game, season: Parameters<typeof seasonOver>[0], fallback?: string | null) {
+  if (!season || !sellsTickets(game)) return null
+  const { tone } = gameView(game)
+  const extended = season.status !== 'completed' && season.status !== 'cancelled' && (tone === 'live' || tone === 'next')
+  return !seasonOver(season) || extended ? safeHttpsHref(game.ticketUrl) || safeHttpsHref(fallback) : null
 }
 
 export function hasResult(game: Game) {

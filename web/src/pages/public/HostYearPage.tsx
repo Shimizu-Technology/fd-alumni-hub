@@ -1,10 +1,10 @@
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { fundraiserDateStamp, listingFacts, ticketStateLabel, wholeDollars } from '../../lib/fundraisers'
-import { campaignOpen, eventSale, givingHref, givingUnchecked, listingSale, soldOnHafapass } from '../../lib/openNow'
+import { campaignOpen, eventSale, givingHref, givingUnchecked, listingCanChange, listingSale, soldOnHafapass } from '../../lib/openNow'
 import { EventRows, hasOpenDates } from '../../components/public/EventRows'
 import { hostPhoto, MeterBand } from '../../components/public/HostSections'
 import { Band, Empty, Loading, More, PageTop, Prose, StaleNote, Trouble } from '../../components/public/kit'
-import { OwnLink, payCheck, PayLinks, SaleButton, usePayCheck, usePayRefresh } from '../../components/public/PayLinks'
+import { OwnLink, PayLinks, SaleButton, useKeepChecking, usePayCheck, usePayLinks } from '../../components/public/PayLinks'
 import { Photo } from '../../components/public/Photo'
 import { api } from '../../lib/api'
 import { formatGuamDate, formatGuamDateTime } from '../../lib/datetime'
@@ -26,10 +26,10 @@ export function HostYearPage() {
   )
   const { data: rawData, loading, error, errorStatus, reload } = page
   const data = rawData?.queryKey === queryKey ? rawData.payload : null
-  usePayRefresh(page, Boolean(data && (givingHref(data.campaign, { current: true }) || golfSite(data) || listingsOnSale(data, true))))
+  const check = usePayLinks(page, data)
 
   if (loading && !data) return <><PageTop title="Host class and fundraisers" /><Loading label="Loading the host class page" /></>
-  if (data) return <PayLinks check={payCheck(page, data)}><HostYear data={data} stale={readIsStale(page, data)} onRetry={reload} /></PayLinks>
+  if (data) return <PayLinks check={check}><HostYear data={data} stale={readIsStale(page, data)} onRetry={reload} /></PayLinks>
 
   return (
     <>
@@ -43,8 +43,8 @@ export function HostYearPage() {
   )
 }
 
-const listingsOnSale = ({ campaign, events, hafapass }: HostYearResponse, current: boolean) => {
-  const selling = current && campaignOpen(campaign)
+const listingsOnSale = ({ campaign, events, hafapass }: HostYearResponse) => {
+  const selling = campaignOpen(campaign)
   return events.some((event) => eventSale(event, selling)?.buy) || (hafapass?.events || []).some((event) => listingSale(event, { open: selling, stale: event.stale ?? hafapass.stale })?.buy)
 }
 
@@ -69,16 +69,16 @@ function HostYear({ data, stale, onRetry }: { data: HostYearResponse; stale: boo
   const cover = safeHttpsHref(campaign.heroImageUrl) || photo?.url
   // An archived year is over, whatever its dates say.
   const phase = campaign.status === 'archived' ? 'after' : tournamentPhase(tournament)
-  const selling = current && campaignOpen(campaign)
+  const selling = campaignOpen(campaign)
   // A plan whose month went by without a date waits at the end of the list. After the tournament it drops off.
   const lapsed = events.filter((event) => planLapsed(event))
   const open = events.filter((event) => !fundraiserOver(event) && (phase !== 'after' || fundraiserDateStamp(event).dateTime)).concat(phase === 'after' ? [] : lapsed)
   const past = events.filter((event) => fundraiserOver(event) && !lapsed.includes(event)).reverse()
   const tentative = phase !== 'after' && phase !== 'during' && (isTentativeDateText(campaign.countdownLabel) || isTentativeDateText(tournament?.name))
-  const golf = current ? golfSite(data) : null
+  const golf = golfSite(data)
   const allTickets = safeHttpsHref(hafapass.allTicketsUrl)
   const donate = givingHref(campaign, { current })
-  const onSale = listingsOnSale(data, current)
+  const onSale = listingsOnSale(data)
   const { meter } = campaign
 
   return (
@@ -87,7 +87,7 @@ function HostYear({ data, stale, onRetry }: { data: HostYearResponse; stale: boo
         title={hostClass ? phase === 'after' ? `The ${hostClass.displayName} hosted.` : `The ${hostClass.displayName} is hosting.` : campaign.title}
         lead={tournament ? `${tournament.year} tournament: ${formatTournamentWindow(tournament)}${tentative ? ', tentative' : ''}` : undefined}
         media={cover && <Photo url={cover} ratio="3 / 2" eager sizes="(min-width: 900px) 46vw, 100vw" credit={cover === photo?.url ? photo?.credit : null} />}
-        actions={(donate || (allTickets && phase !== 'after') || golf || open.length > 0) && (
+        actions={(donate || (allTickets && phase !== 'after') || (golf && current) || open.length > 0) && (
           <>
             {donate && <OwnLink href={donate}>Give online</OwnLink>}
             {allTickets && onSale && <SaleButton className={donate ? 'fd-link' : 'fd-btn'} sale={{ href: allTickets, buy: true, label: 'Tickets on HåfaPass' }} />}
@@ -151,6 +151,7 @@ function Post({ post }: { post: PublicCampaignPost }) {
 /** Tickets sold on HåfaPass. Price and state are only shown while they are fresh. */
 export function TicketRows({ events, stale = false, open, fallbackHref = null }: { events: HafapassEventSummary[]; stale?: boolean; open: boolean; fallbackHref?: string | null }) {
   const { confirmed } = usePayCheck()
+  useKeepChecking(open && events.some(listingCanChange))
   return (
     <ul className="ticket-rows">
       {events.map((event) => {

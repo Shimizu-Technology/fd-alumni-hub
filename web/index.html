@@ -101,6 +101,8 @@
             note.querySelector('button').onclick = function () { location.reload() }
             note.hidden = false
           }
+          // A file can also just hang, with the phone online all along. By now it would have started.
+          setTimeout(stuck, 15000)
           window.addEventListener('online', function () {
             if (!waiting.isConnected) return
             if (!navigator.serviceWorker) return stuck()

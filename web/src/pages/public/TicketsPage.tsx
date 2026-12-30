@@ -3,12 +3,12 @@ import { useSearchParams } from 'react-router-dom'
 import { eventKindLabel, eventTitle, listingFacts, ticketStateLabel } from '../../lib/fundraisers'
 import { Band, Loading, More, Out, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { NotYet } from '../../components/public/NotYet'
-import { payCheck, PayLinks, SaleButton, usePayCheck, usePayRefresh } from '../../components/public/PayLinks'
+import { PayLinks, SaleButton, useKeepChecking, usePayCheck, usePayLinks } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { formatGuamDateTime } from '../../lib/datetime'
 import { readIsStale, useAsync } from '../../lib/hooks'
-import { isListingOnly, listingSale, ownTournament, ticketItemSale } from '../../lib/openNow'
+import { isListingOnly, listingCanChange, listingSale, ownTournament, ticketItemSale } from '../../lib/openNow'
 import { fundraiserOver, tournamentPhase } from '../../lib/season'
 import type { PublicTicketFundraiserItem, PublicTicketsResponse, TicketsDoorInfo } from '../../lib/types'
 import { hafapassUrl } from '../../lib/site'
@@ -43,14 +43,13 @@ export function TicketsPage() {
   )
   const { data: rawData, loading, error, reload } = page
   const data = rawData?.queryKey === queryKey ? rawData.payload : null
-  // The tickets API already leaves out archived host years. This read has to be fresh, and the host's own tournament not over.
+  // The tickets API already leaves out archived host years. The host's own tournament must not be over either.
   const seasonOpen = (payload: PublicTicketsResponse | null) => {
     const host = siteMode.hostCampaign?.slug === payload?.campaign?.slug ? siteMode.hostCampaign?.hostClass : null
     return tournamentPhase(campaignSlug || year ? payload?.tournament : ownTournament(payload?.tournament, host)) !== 'after'
   }
-  const check = payCheck(page, data)
-  const inSeason = seasonOpen(data)
-  const selling = check.current && inSeason
+  const check = usePayLinks(page, data)
+  const selling = seasonOpen(data)
   const allTickets = safeHttpsHref(data?.campaign?.allTicketsUrl)
   const { passes = [], gameNights = [], otherEvents = [], fundraiserEvents = [] } = data || {}
   const upcoming = fundraiserEvents.filter((item) => !isClosed(item) && !fundraiserOver(item))
@@ -60,9 +59,7 @@ export function TicketsPage() {
   const fundraisers = hasTournamentListings ? upcoming.filter((item) => item.status === 'open' || item.ticketState || ticketItemSale(item, selling, allTickets)) : upcoming.slice(0, 3)
   const listingsAvailable = Boolean(data?.hafapass?.available)
   const stale = Boolean(data?.hafapass?.stale)
-  const offered = tournamentListings(data).some((event) => listingSale(event, { open: inSeason, stale: event.stale ?? stale })?.buy)
-  const onSale = selling && offered
-  usePayRefresh(page, offered || upcoming.some((item) => ticketItemSale(item, inSeason)?.buy))
+  const onSale = tournamentListings(data).some((event) => listingSale(event, { open: selling, stale: event.stale ?? stale })?.buy)
   // Door rules make no sense until there is a ticket to bring.
   const showDoors = hasTournamentListings || (!data && siteMode.sections.tickets)
   const doorInfo = data?.doorInfo || FALLBACK_DOOR_INFO
@@ -132,6 +129,8 @@ function plainDate(label?: string | null) {
 function FundraiserTicket({ item, open, fallbackHref }: { item: PublicTicketFundraiserItem; open: boolean; fallbackHref: string | null }) {
   const sale = ticketItemSale(item, open, fallbackHref)
   const { confirmed } = usePayCheck()
+  // Sold on HåfaPass, listed there alone or matched to a host class event. Either can be called off while someone looks at it.
+  useKeepChecking(open && !isClosed(item) && (isListingOnly(item) || Boolean(item.ticketState || item.stale)) && listingCanChange(item))
   const { state, price: listed, onSale } = listingFacts(item, { fresh: open && confirmed && !item.stale })
   // The list doesn't give the listing's own end for a host class event, so its price stays on its own page.
   const price = isListingOnly(item) ? listed : null
@@ -141,7 +140,7 @@ function FundraiserTicket({ item, open, fallbackHref }: { item: PublicTicketFund
       <div>
         <h3>{name}</h3>
         <p>{[partner || eventKindLabel(item.kind), item.startsAt ? formatGuamDateTime(item.startsAt) : plainDate(item.dateLabel), item.venueName && !/\bTBA\b/i.test(item.venueName) ? item.venueName : null].filter(Boolean).join('. ')}</p>
-        {item.stale && <p className="ticket-stale">Check price and availability on HåfaPass</p>}
+        {item.stale && isListingOnly(item) && <p className="ticket-stale">Check price and availability on HåfaPass</p>}
         {!isListingOnly(item) && <More to={`/fundraisers/${item.id}`}>Event details</More>}
       </div>
       <div className="ticket-buy">

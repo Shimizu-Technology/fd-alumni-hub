@@ -123,6 +123,7 @@ it('shows each side’s score, marks the winner and lists only links that exist'
 
   vi.spyOn(api, 'publicToday').mockResolvedValue({
     ...payload,
+    tournament: { id: '1', name: 'Alumni Tournament', year: 2090, startDate: '2090-07-01', endDate: '2090-07-20', status: 'live' },
     isRestDay: false,
     games: [finalGame, linkedGame],
   })

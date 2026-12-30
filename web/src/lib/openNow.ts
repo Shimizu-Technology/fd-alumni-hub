@@ -1,6 +1,5 @@
 import { listingFacts } from './fundraisers'
 import { fundraiserOver, tournamentPhase } from './season'
-import { hafapassUrl } from './site'
 import type { ClassCohort, HafapassEventSummary, HostCampaignStatus, PublicCampaignEvent, PublicTicketFundraiserItem, Tournament } from './types'
 import { safeHttpsHref } from './urls'
 
@@ -84,24 +83,32 @@ export function listingSale(listing: HafapassEventSummary, { open, stale, fallba
   return hafapassLink(href, onSale ? listing.isPass ? 'Get a pass' : 'Buy tickets' : null)
 }
 
-const hafapassHost = new URL(hafapassUrl).hostname
+/**
+ * A listing organizers can still reprice, pause or cancel: before its sale, during
+ * it, or when its state is unknown. A page that shows one has to go on checking.
+ */
+export function listingCanChange(listing: Pick<HafapassEventSummary, 'ticketState'>) {
+  return !['cancelled', 'sales_ended', 'sold_out'].includes(listing.ticketState || '')
+}
+
+/** The same for an event on the hub that is sold on HåfaPass. */
+export function eventCanChange(event: PublicCampaignEvent) {
+  return Boolean(event.hafapass && listingCanChange(event.hafapass)) && !fundraiserOver(event) && event.status !== 'sold_out'
+}
 
 /** A row that is only on HåfaPass. The rest are the host class's own events. */
 export const isListingOnly = (item: Pick<PublicTicketFundraiserItem, 'id'>) => item.id.startsWith('hp-')
 
 /**
- * The tickets list only gives a host class event a ticket state (or calls it
- * stale) when it found the event's HåfaPass listing. Without one the address may
- * be an old one, and even with one it is the organizers' own when the listing has
- * no address. So the row links out only when both are true: a listing was found,
- * and the address is on HåfaPass. Otherwise it leads to the event's own page. The
- * list doesn't say when that listing ends, so the link promises no sale.
+ * Where a row on the tickets page sells, or null. The list gives a host class
+ * event one address and doesn't say whose it is: when its HåfaPass listing has
+ * none, it is whatever organizers typed in, which can be last year's event. So
+ * only a row that is a HåfaPass listing itself links out. The rest lead to the
+ * event's own page, which knows its listing.
  */
 export function ticketItemSale(item: PublicTicketFundraiserItem, open: boolean, fallbackHref: string | null = null): SaleLink | null {
-  if (item.status === 'completed' || item.status === 'cancelled' || item.ticketState === 'cancelled') return null
-  const listed = isListingOnly(item)
+  if (!isListingOnly(item) || item.status === 'completed' || item.status === 'cancelled' || item.ticketState === 'cancelled') return null
   const address = safeHttpsHref(item.buyUrl)
-  if (!listed) return address && (item.ticketState || item.stale) && new URL(address).hostname === hafapassHost ? hafapassLink(address, null) : null
   const href = address || fallbackHref
   if (!href) return null
   const { onSale } = listingFacts(item, { fresh: open && !item.stale })
