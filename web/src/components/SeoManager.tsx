@@ -77,6 +77,10 @@ const routeSeo: Record<string, SeoRoute> = {
     title: `Sponsors | ${SITE_NAME}`,
     description: 'The businesses behind the FD Alumni Basketball Tournament.',
   },
+  '/privacy': {
+    title: `Privacy | ${SITE_NAME}`,
+    description: 'What the FD Alumni Basketball Tournament site collects, why, who handles it, and how to ask for a correction or removal.',
+  },
 }
 
 /** "/classes/06" is the Class of 2006. */

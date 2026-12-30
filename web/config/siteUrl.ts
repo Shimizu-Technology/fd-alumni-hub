@@ -18,6 +18,7 @@ export const SITEMAP_PATHS = [
   { path: '/gallery', changefreq: 'weekly', priority: '0.75' },
   { path: '/history', changefreq: 'monthly', priority: '0.7' },
   { path: '/sponsors', changefreq: 'weekly', priority: '0.7' },
+  { path: '/privacy', changefreq: 'monthly', priority: '0.3' },
 ]
 
 export function normalizeSiteUrl(rawValue?: string | null): string {
