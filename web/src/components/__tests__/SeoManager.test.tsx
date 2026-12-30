@@ -25,6 +25,7 @@ describe('SeoManager', () => {
     '/teams/42',
     '/sponsors',
     '/info',
+    '/privacy',
   ]
 
   it('provides indexable titles for every active public route', () => {

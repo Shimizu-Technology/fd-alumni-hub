@@ -243,6 +243,7 @@ function PublicShell() {
             <a href={externalHref(import.meta.env.VITE_CLUTCH_URL || 'https://www.clutchguam.com') || undefined} target="_blank" rel="noreferrer">Clutch Guam</a>
             <a href="https://guamsportsnetwork.com/" target="_blank" rel="noreferrer">Guam Sports Network</a>
             <NavLink to="/admin">Organizer sign in</NavLink>
+            <NavLink to="/privacy">Privacy</NavLink>
           </div>
           <p className="site-credit">Built by <a href="https://shimizu-technology.com" target="_blank" rel="noreferrer">Shimizu Technology</a></p>
         </div>

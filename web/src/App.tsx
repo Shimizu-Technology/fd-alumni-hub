@@ -20,6 +20,7 @@ import { InfoPage } from './pages/public/InfoPage'
 import { TeamsPage } from './pages/public/TeamsPage'
 import { TeamProfilePage } from './pages/public/TeamProfilePage'
 import { ClassProfilePage } from './pages/public/ClassProfilePage'
+import { PrivacyPage } from './pages/public/PrivacyPage'
 import { NotFoundPage } from './pages/public/NotFoundPage'
 
 const AdminRoutesApp = lazy(() => import('./AdminRoutesApp'))
@@ -61,6 +62,7 @@ export function App() {
           <Route path="teams/:teamId" element={<TeamProfilePage />} />
           <Route path="sponsors" element={<SponsorsPage />} />
           <Route path="info" element={<InfoPage />} />
+          <Route path="privacy" element={<PrivacyPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route
