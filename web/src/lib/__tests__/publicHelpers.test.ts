@@ -93,6 +93,14 @@ describe('stories', () => {
     expect(named('4:30/5 among finalists')).toEqual(['90', '93', '94', '95'])
   })
 
+  it('reads 4:30/5 with points beside it as the team’s score, and two tip-off times as times', () => {
+    const named = (title: string) => [['90', 1990], ['95', 1995], ['87', 1987], ['89', 1989], ['05', 2005], ['72', 1972], ['30', 1930]].filter(([key, year]) => namesClass(story(title, 2018), String(key), Number(year))).map(([key]) => key)
+    for (const title of ['Final 4:30/5:72, AD7:68', 'Final: AD7:49 – 4:30/5:55', 'Final 4:30/5:55, AD7:49']) expect(named(title)).toEqual(['90', '95', '87'])
+    for (const title of ['Semis: 4:30/5:101', '4:30/5:55 vs. 02/04:51', '4:30/5:55, 12 Pack:51', '’02/’04:51, 4:30/5:55']) expect(named(title)).toEqual(['90', '95'])
+    expect(named('4:30/5:55, 1989:37')).toEqual(['90', '95', '89'])
+    for (const title of ['Doors 4:30/5:30', 'Doors 4:30/5:30, tip-off 6:00', 'Doors 4:30/5:30, finals at 6:00 p.m.', 'Games 4:30/5:30/6:30', 'Doors 4:30/5:55 p.m.', '4:30/5:30 and 7:15']) expect(named(title)).toEqual([])
+  })
+
   it('takes am or pm for a time only as a whole word after one', () => {
     for (const title of ['MMX among finalists', 'MMX amazes the gym']) expect(namesClass(story(title, 2013), '10', 2010)).toBe(true)
     expect(namesClass(story('AD7 amazes the gym', 2013), '87', 1987)).toBe(true)

@@ -1,7 +1,7 @@
 import { formatGuamTime, guamDayLabel } from './datetime'
 import { hasScore } from './games'
-import { tournamentPhase } from './season'
-import type { Game, TeamSummary, Tournament } from './types'
+import type { Offer, Season } from './payRule'
+import type { Game, TeamSummary } from './types'
 import { safeHttpsHref } from './urls'
 
 const DIVISION_BY_LETTER: Record<string, string> = { M: 'Maroon', G: 'Gold', P: 'Platinum' }
@@ -113,10 +113,29 @@ export function sellsTickets(game: Game) {
   return tone !== 'final' && tone !== 'quiet' && game.status !== 'cancelled'
 }
 
-/** Someone could still buy into one of these games. A finished year, or a game left "postponed" long ago, offers nothing. */
-export function offersTickets(games: Game[], tournament?: Pick<Tournament, 'startDate' | 'endDate' | 'status'> | null) {
-  if (tournament?.status === 'completed' || tournamentPhase(tournament) === 'after') return false
-  return games.some((game) => sellsTickets(game) && Boolean(safeHttpsHref(game.ticketUrl)) && !(Date.parse(game.startTime) < Date.now() - 2 * 86_400_000))
+const DAY_MS = 86_400_000
+
+/**
+ * Is there still a game to get into? A date to come counts whatever the status
+ * says. Once that has passed, a postponed game has no date, and "live" or
+ * "delayed" is only believed for a day.
+ */
+function gameOpen(game: Game, now = Date.now()) {
+  const start = Date.parse(game.startTime)
+  if (!Number.isFinite(start) || game.status === 'final' || game.status === 'cancelled') return false
+  if (start > now) return true
+  if (game.status === 'postponed' || now - start > DAY_MS) return false
+  return game.status === 'scheduled' ? gameView(game, now).tone === 'next' : true
+}
+
+/**
+ * A game's tickets, for the rule in lib/payRule. Pages can mix years, so the game
+ * has to be from the tournament the site is on (`selling`). `season` is what the
+ * page itself knows about that tournament, which can be newer.
+ */
+export function gameOffer(game: Game, { selling, season, fallback }: { selling: Season; season?: Season; fallback?: string | null }): Offer {
+  const ours = selling && selling.id === game.tournamentId ? (season?.id === selling.id ? season : selling) : null
+  return { href: safeHttpsHref(game.ticketUrl) || safeHttpsHref(fallback), season: ours, open: gameOpen(game), ownDate: true }
 }
 
 export function hasResult(game: Game) {

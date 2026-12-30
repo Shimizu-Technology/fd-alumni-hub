@@ -588,16 +588,16 @@ describe('a page that never started, back online', () => {
     const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
     const script = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>', html.indexOf('type="module"')))
     const boot = new DOMParser().parseFromString(html, 'text/html')
-    const heard: Record<string, () => void> = {}
+    const heard: Record<string, (event?: object) => void> = {}
     const waiting = { isConnected: true }
     const reload = vi.fn()
     const asked = vi.fn(register)
     new Function('document', 'window', 'navigator', 'location', 'localStorage', script)(
       { currentScript: waiting, documentElement: { setAttribute: () => undefined }, getElementById: (id: string) => boot.getElementById(id) },
-      { addEventListener: (name: string, run: () => void) => { heard[name] = run } },
+      { addEventListener: (name: string, run: (event?: object) => void) => { heard[name] = run } },
       workers ? { serviceWorker: { register: asked, addEventListener: () => undefined } } : {}, { pathname: '/', reload }, { getItem: () => null },
     )
-    return { waiting, asked, reload, online: () => { heard.online() }, note: () => boot.getElementById('boot-stuck')! }
+    return { waiting, asked, reload, online: () => { heard.online() }, broken: (tagName: string) => { heard.error({ target: { tagName } }) }, note: () => boot.getElementById('boot-stuck')! }
   }
   const installing = () => {
     const listeners: (() => void)[] = []
@@ -635,6 +635,44 @@ describe('a page that never started, back online', () => {
     const without = stuckPage(async () => ({ installing: null }), false)
     without.online()
     expect(without.note().hidden).toBe(false)
+  })
+
+  it('says it is still loading, not that it failed, until it has', () => {
+    vi.useFakeTimers()
+    try {
+      const page = stuckPage(async () => ({ installing: null }))
+      vi.advanceTimersByTime(14_000)
+      expect(page.note().hidden).toBe(true)
+      vi.advanceTimersByTime(2_000)
+      expect(page.note().hidden).toBe(false)
+      expect(page.note().textContent).toMatch(/^Still loading\./)
+      page.note().querySelector('button')!.click()
+      expect(page.reload).toHaveBeenCalledOnce()
+      page.broken('SCRIPT')
+      expect(page.note().textContent).toMatch(/^This page didn’t finish loading\./)
+
+      const started = stuckPage(async () => ({ installing: null }))
+      started.waiting.isConnected = false
+      vi.advanceTimersByTime(60_000)
+      expect(started.note().hidden).toBe(true)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says at once that a script came back broken, and keeps saying it', () => {
+    vi.useFakeTimers()
+    try {
+      const page = stuckPage(async () => ({ installing: null }))
+      page.broken('IMG')
+      expect(page.note().hidden).toBe(true)
+      page.broken('SCRIPT')
+      expect(page.note().hidden).toBe(false)
+      vi.advanceTimersByTime(20_000)
+      expect(page.note().textContent).toMatch(/^This page didn’t finish loading\./)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('leaves a page alone once it has started', () => {

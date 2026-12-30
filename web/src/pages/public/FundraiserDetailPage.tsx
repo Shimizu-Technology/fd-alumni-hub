@@ -1,15 +1,16 @@
 import { Link, useParams } from 'react-router-dom'
 import { eventKindLabel, eventTitle, fundraiserDateStamp, fundraiserStatus, isClosedFundraiser, plannedFor, venueName } from '../../lib/fundraisers'
 import { Band, Empty, Loading, PageTop, Prose, StaleNote, Trouble } from '../../components/public/kit'
-import { payCheck, PayLinks, SaleButton, usePayRefresh } from '../../components/public/PayLinks'
+import { KeepChecking, PayLinks, SaleButton, usePayLinks } from '../../components/public/PayLinks'
 import { Photo } from '../../components/public/Photo'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { formatGuamDate, formatGuamTime } from '../../lib/datetime'
 import { readIsStale, useAsync } from '../../lib/hooks'
-import { campaignOpen, eventSale } from '../../lib/openNow'
+import { campaignOpen, eventCanChange, eventSale, sellingFor } from '../../lib/openNow'
 import type { PublicCampaignEvent } from '../../lib/types'
+import { offerStands } from '../../lib/payRule'
 import { planLapsed } from '../../lib/season'
 import { safeHttpsHref } from '../../lib/urls'
 import { usePageTitle } from '../../lib/usePageTitle'
@@ -23,7 +24,7 @@ function FundraiserDetail({ id }: { id: string }) {
   const { siteMode } = useSiteMode()
   const page = useAsync(() => api.publicFundraiser(id), [id])
   const { data, loading, errorStatus, reload } = page
-  usePayRefresh(page, Boolean(data && eventSale(data.event, campaignOpen(data.campaign))?.buy))
+  const check = usePayLinks(page, data)
   usePageTitle(data?.event.title)
 
   const slug = data?.campaign.slug || siteMode.hostCampaign?.slug
@@ -44,9 +45,8 @@ function FundraiserDetail({ id }: { id: string }) {
   }
 
   const { event, campaign } = data
-  const check = payCheck(page, data)
-  const selling = check.current && campaignOpen(campaign)
-  const status = fundraiserStatus(event, selling && check.confirmed)
+  const selling = campaignOpen(campaign)
+  const status = fundraiserStatus(event, selling && check.freshness === 'fresh')
   const cover = safeHttpsHref(event.imageUrl)
   const photos = (event.recapPhotos || []).flatMap((photo) => {
     const url = safeHttpsHref(photo.url)
@@ -54,12 +54,13 @@ function FundraiserDetail({ id }: { id: string }) {
   })
   const showRecap = Boolean(event.recapNotes || event.recapHighlights || event.raisedDisplay)
   const venue = venueName(event.venue || event.hafapass?.venueName)
-  const ticket = eventSale(event, selling)
+  const ticket = eventSale(event, sellingFor(campaign))
   const { name, partner } = eventTitle(event.title)
   const closed = isClosedFundraiser(event)
 
   return (
     <PayLinks check={check}>
+      <KeepChecking when={selling && eventCanChange(event)} />
       <PageTop title={name} back={back} lead={partner || `${eventKindLabel(event.kind)}, ${campaign.hostClass?.displayName || campaign.title}`} />
       {readIsStale(page, data) && <StaleNote onRetry={reload}>This page couldn’t refresh. You’re seeing the last copy.</StaleNote>}
       <Band tone="wall">
@@ -74,7 +75,7 @@ function FundraiserDetail({ id }: { id: string }) {
             </dl>
             {event.description && <Prose>{event.description}</Prose>}
             {!closed && event.hafapass?.stale && event.hafapass.availabilityLabel && <p className="ticket-stale">{event.hafapass.availabilityLabel}</p>}
-            {ticket && <div className="fd-actions"><SaleButton sale={ticket} className={ticket.buy ? 'fd-btn' : 'fd-btn fd-btn--line'} /></div>}
+            {offerStands(ticket) && <div className="fd-actions"><SaleButton sale={ticket} className={ticket.buy ? 'fd-btn' : 'fd-btn fd-btn--line'} /></div>}
           </div>
           {cover && (
             <figure>

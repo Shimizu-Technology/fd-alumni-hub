@@ -1,14 +1,14 @@
 import { useMemo, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { formatGuamDate, formatGuamTime, guamDayLabel } from '../../lib/datetime'
-import { gameStage, gameView, isPlaceholderTeam, plainStats, publicStatusNote, sellsTickets, teamName } from '../../lib/gameView'
+import { gameOffer, gameStage, gameView, isPlaceholderTeam, plainStats, publicStatusNote, sellsTickets, teamName } from '../../lib/gameView'
 import { safeHttpsHref } from '../../lib/urls'
 import type { Game, RosterEntry } from '../../lib/types'
 import { gameResultLabel } from '../../lib/games'
 import { GameBoxScoreButton } from '../GameBoxScoreDrawer'
 import { Out } from './kit'
 import { Led } from './Led'
-import { TicketLink, usePayCheck } from './PayLinks'
+import { TicketLink, usePayCheck, usePayLink } from './PayLinks'
 
 function TeamSide({ game, side, lit }: { game: Game; side: 'home' | 'away'; lit?: boolean }) {
   const view = gameView(game)
@@ -63,7 +63,7 @@ export function RosterList({ entries }: { entries: RosterEntry[] }) {
 }
 
 /** One game on two lines: who, the score or the time, and only the links that exist. */
-export function GameRow({ game, ticketUrl, rosters = false, big = false, heading, showDate = false, lit = big }: {
+export function GameRow({ game, ticketUrl, rosters = false, big = false, heading, showDate = false, lit = big, record = false }: {
   game: Game
   ticketUrl?: string | null
   rosters?: boolean
@@ -71,14 +71,16 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
   heading?: 'h2' | 'h3'
   /** 'year' on pages that mix years, so every date carries its own. */
   showDate?: boolean | 'year'
+  /** One of the scores on record, which never has a ticket. */
+  record?: boolean
   /** Scores in scoreboard digits, for games shown on a dark board. */
   lit?: boolean
 }) {
   const view = gameView(game)
   const over = !sellsTickets(game)
-  const { current } = usePayCheck()
-  const direct = safeHttpsHref(game.ticketUrl)
-  const tickets = over || !current ? null : direct || safeHttpsHref(ticketUrl)
+  const { selling, season } = usePayCheck()
+  const offer = record ? null : gameOffer(game, { selling, season, fallback: ticketUrl })
+  const tickets = usePayLink(offer) !== 'none'
   const stream = safeHttpsHref(game.streamUrl)
   const boxScore = game.status === 'final' && Boolean(game.hasPublishedBoxScore)
   const venue = game.venue && !/\bjungle\b/i.test(game.venue) ? game.venue : null
@@ -119,7 +121,7 @@ export function GameRow({ game, ticketUrl, rosters = false, big = false, heading
           {note && <span>{note}</span>}
           <GameBoxScoreButton game={game} />
           {stream && <Out href={stream}>{over ? 'Watch the replay' : 'Watch'}</Out>}
-          {tickets && <TicketLink href={tickets}>{direct ? 'Tickets' : 'Tournament tickets'}</TicketLink>}
+          {tickets && <TicketLink offer={offer}>{safeHttpsHref(game.ticketUrl) ? 'Tickets' : 'Tournament tickets'}</TicketLink>}
         </div>
       )}
       {rosters && <Rosters game={game} />}

@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as siteModeContext from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
+import { offlineSiteMode } from '../../lib/siteMode'
 import type { TonightPayload } from '../../lib/types'
 import { TodayPage } from './TodayPage'
 
@@ -121,8 +123,12 @@ it('shows each side’s score, marks the winner and lists only links that exist'
     streamUrl: 'https://youtube.com/watch?v=live123',
   }
 
+  // Its tickets are for the tournament now selling.
+  const season = { id: '1', name: 'Alumni Tournament', year: 2090, startDate: '2090-07-01', endDate: '2090-07-20', status: 'live' as const }
+  vi.spyOn(siteModeContext, 'useSiteMode').mockReturnValue({ siteMode: { ...offlineSiteMode, tournament: season }, siteModeResolved: true, siteModeAt: Date.now(), alerts: [], acceptSiteMode: vi.fn(), setHomeAlertsInline: vi.fn() } as never)
   vi.spyOn(api, 'publicToday').mockResolvedValue({
     ...payload,
+    tournament: season,
     isRestDay: false,
     games: [finalGame, linkedGame],
   })

@@ -3,10 +3,10 @@ import { useSearchParams } from 'react-router-dom'
 import { GameRow } from '../../components/public/Games'
 import { Band, Chips, Empty, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { NotYet } from '../../components/public/NotYet'
-import { payCheck, PayLinks, usePayRefresh } from '../../components/public/PayLinks'
+import { PayLinks, usePayLinks } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
-import { gameView, isPlaceholderTeam, offersTickets, teamName } from '../../lib/gameView'
+import { gameView, isPlaceholderTeam, teamName } from '../../lib/gameView'
 import { useAsync } from '../../lib/hooks'
 import type { BracketDivisionGroup, Game } from '../../lib/types'
 
@@ -22,7 +22,7 @@ export function BracketPage() {
   const page = useAsync(() => api.publicBracket({ year }), [year])
   const { data, loading, error, reload } = page
   const divisions = data?.divisions || []
-  usePayRefresh(page, offersTickets(divisions.flatMap(({ rounds }) => rounds.flatMap(({ games }) => games)), data?.tournament))
+  const check = usePayLinks(page, data, { season: data?.tournament })
   const active = divisions.find(({ division }) => division.id === divisionId) || divisions[0] || null
   const decided = divisions.every(({ rounds }) => rounds.some((round) => isDecider(round.round) && round.games.every((game) => gameView(game).winner)))
   const offSeason = !(error && !data) && (
@@ -31,7 +31,7 @@ export function BracketPage() {
   )
 
   return (
-    <PayLinks check={payCheck(page, data)}>
+    <PayLinks check={check}>
       <PageTop title={data?.tournament ? `${data.tournament.year} playoffs` : 'Playoff bracket'} lead={offSeason || !divisions.length ? undefined : decided ? 'The titles are settled.' : 'Lose and you’re out. Winners move on as scores go final.'} />
       {offSeason ? (
         <NotYet title="No bracket yet" photo="bracket">{boardSetsIt}</NotYet>

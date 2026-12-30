@@ -273,7 +273,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
         headers: { 'access-control-allow-origin': '*' },
         contentType: 'application/json',
         body: JSON.stringify({
-          siteMode: { ...offlineSiteMode, mode: 'tournament_live' },
+          siteMode: { ...offlineSiteMode, mode: 'tournament_live', tournament: { id: '1', name: 'FD Alumni 2027', year: 2027, startDate: '2027-06-25', endDate: '2027-07-16', status: 'live' } },
           alerts: [
             {
               id: 'alert-1',

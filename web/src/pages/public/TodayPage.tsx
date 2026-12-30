@@ -8,12 +8,13 @@ import { Photo } from '../../components/public/Photo'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { PollCard } from '../../components/public/PollCard'
 import { AlertNotices } from '../../components/PublicLayout'
-import { payCheck, PayLinks } from '../../components/public/PayLinks'
+import { PayLinks, usePayLinks } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { formatGuamDate, formatGuamTime, toLocalDateTimeInputValue } from '../../lib/datetime'
 import { gameView } from '../../lib/gameView'
-import { readIsStale, useAsync, useRefresh } from '../../lib/hooks'
+import { readIsStale, useAsync } from '../../lib/hooks'
+import { seasonOver } from '../../lib/payRule'
 import type { PredictionPoll, TonightPayload } from '../../lib/types'
 import { safeHttpsHref, safePublicImageHref } from '../../lib/urls'
 import { readOrCreateVoterToken } from '../../lib/voter'
@@ -52,9 +53,9 @@ export function TodayPage() {
     payload: await api.publicToday({ date, year: year ? Number(year) : null, tournamentId }, voterToken),
   }), [date, year, tournamentId, voterToken])
   const { data: result, error, loading, reload } = page
-  useRefresh(page, todayRefreshIntervalMs)
   const currentSeason = result?.year === year && result?.tournamentId === tournamentId ? result : null
   const data = currentSeason?.date === date ? currentSeason.payload : null
+  const check = usePayLinks(page, result?.payload, { every: todayRefreshIntervalMs, season: data?.tournament })
   const today = toLocalDateTimeInputValue(new Date().toISOString()).slice(0, 10)
   const selectedDate = date || data?.date || today
   const tonight = selectedDate === today
@@ -107,7 +108,7 @@ export function TodayPage() {
   const finishedYear = siteMode.mode === 'tournament_recap' && !hasExplicitOverride ? siteMode.tournament?.year || null : null
 
   return (
-    <PayLinks check={payCheck(page, result?.payload)}>
+    <PayLinks check={check}>
       <PageTop title={offSeason || tonight ? <>Tonight in The&nbsp;Jungle</> : formatGuamDate(selectedDate, { weekday: 'long', month: 'long', year: undefined })} lead={offSeason || !data?.date ? undefined : tonight ? `${formatGuamDate(data.date, { weekday: 'long' })}, Guam time` : 'All times are Guam time.'}>
         {!offSeason && (dates.length > 0 || selectedDate !== today) && (
           <div className="night-dates">
@@ -250,7 +251,7 @@ export function TonightGuide({ data, onJump, onVote, voteError, finishedYear = n
         </Band>
       )}
       {photos.length > 0 && <Band tone="night" title={tonight ? 'Tonight’s photos and flyers' : 'Photos and flyers'}><PhotoWall photos={photos} label="photo or flyer" step={8} /></Band>}
-      {linked.length > 0 && <Band tone="wall" title="Fundraisers"><EventRows events={linked} /></Band>}
+      {linked.length > 0 && <Band tone="wall" title="Fundraisers"><EventRows events={linked} open={!seasonOver(data.tournament)} /></Band>}
       {hasSponsors && (
         <Band tone="paint" title="Thank you to our sponsors">
           {note?.sponsorShoutout && <Prose>{note.sponsorShoutout}</Prose>}

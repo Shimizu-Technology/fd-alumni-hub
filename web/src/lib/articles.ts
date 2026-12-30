@@ -55,7 +55,7 @@ const twoDigits = (value: string) => value.slice(-2).padStart(2, '0')
  */
 export function namesClass(article: Pick<Article, 'title' | 'excerpt' | 'tournamentYear' | 'publishedAt'>, key: string, year: number) {
   const text = spellOutTeamNames(`${article.title} ${article.excerpt || ''}`).replace(/[‘’`]/g, "'")
-    .replace(/\d{1,2}:\d{2}(?:[/–-]\d{1,2}(?::\d{2})?)?/g, ' ') // a time: "4:30/5 p.m." isn't the Class of 2005
+    .replace(/(^|\D)\d{1,2}:[0-5]\d(?!\d)(?:[/–-]\d{1,2}(?::[0-5]\d)?(?!\d))?/g, '$1 ') // a time: "4:30/5 p.m." isn't the Class of 2005, and "1989:37" is a score
     .replace(/(^|[^\d'/])\d{2} ?[-–] ?\d{2}(?![\d'/])/g, '$1') // a score: "’79 and ’80, 55-54" isn't the Class of 1955
   const season = article.tournamentYear || Number((article.publishedAt || '').slice(0, 4)) || null
   const said = (list: string) => (list.match(/\d+/g) || []).some((value) => (value.length === 4 ? Number(value) === year : twoDigits(value) === key))

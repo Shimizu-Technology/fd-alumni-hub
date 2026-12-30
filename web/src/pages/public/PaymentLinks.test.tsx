@@ -113,7 +113,7 @@ const item = (id: string, over: object) => ({
 
 function openTickets(over: object) {
   vi.spyOn(api, 'publicTickets').mockResolvedValue({
-    tournament: null, campaign: null, hafapass: { available: true, stale: false, fetchedAt: null }, passes: [], gameNights: [], otherEvents: [],
+    tournament, campaign, hafapass: { available: true, stale: false, fetchedAt: null }, passes: [], gameNights: [], otherEvents: [],
     doorInfo: { venue: 'The Jungle', doorsOpenNote: '', paymentNote: '', reentryNote: '', tournamentYear: null }, fundraiserEvents: [], ...over,
   } as unknown as PublicTicketsResponse)
   render(<MemoryRouter><TicketsPage /></MemoryRouter>)
@@ -128,9 +128,11 @@ it.each([
   ['ended', { ticketState: 'sales_ended', buyUrl: HP }],
   ['out of date', { stale: true, buyUrl: HP }],
   ['on sale, though the list can’t say until when', { ticketState: 'on_sale', buyUrl: HP, minAllInPriceCents: 2500, endsAt: hour(24) }],
-])('Tickets sends a fundraiser that is %s to its HåfaPass page, and promises nothing', async (_, over) => {
+])('Tickets sends a host class event whose listing is %s to its own page, because the address can be another event’s', async (_, over) => {
   openTickets({ fundraiserEvents: [item('7', { status: 'open', ...over })] })
-  expect(await screen.findByRole('link', { name: 'View on HåfaPass' })).toHaveAttribute('href', HP)
+  expect(await screen.findByRole('link', { name: 'Event details' })).toHaveAttribute('href', '/fundraisers/7')
+  expect(screen.queryByRole('link', { name: /HåfaPass/ })).toBeNull()
+  expect(document.querySelector(`a[href="${HP}"]`)).toBeNull()
   expect(asks()).toEqual([])
   expect(screen.queryByText(/\$25/)).toBeNull()
 })
@@ -145,7 +147,7 @@ it.each([
 
 it('Tickets sells what is only on HåfaPass, until its end', async () => {
   const listed = { ticketState: 'on_sale', buyUrl: HP, minAllInPriceCents: 2500 }
-  openTickets({ fundraiserEvents: [item('hp-7', { ...listed, endsAt: hour(1) })] })
+  openTickets({ fundraiserEvents: [item('hp-7', { ...listed, status: 'open', endsAt: hour(1) })] })
   expect(await screen.findByRole('link', { name: 'Buy tickets' })).toHaveAttribute('href', HP)
   expect(screen.getByText('From $25')).toBeInTheDocument()
 })
@@ -156,23 +158,25 @@ function openFundraiser(change: Partial<PublicCampaignEvent>, listing: Partial<H
 }
 
 it.each([
-  ['upcoming', {}, { ticketState: 'upcoming' as const }, 'active' as const, 'View on HåfaPass'],
-  ['ended', {}, { ticketState: 'sales_ended' as const }, 'active' as const, 'View on HåfaPass'],
-  ['sold out', {}, { ticketState: 'sold_out' as const }, 'active' as const, 'View on HåfaPass'],
-  ['from an archived year', {}, { ticketState: 'on_sale' as const }, 'archived' as const, 'View on HåfaPass'],
-])('the fundraiser page ignores custom button text when sales are %s', async (_, change, listing, status, label) => {
-  openFundraiser(change, listing, status)
-  expect(await screen.findByRole('link', { name: label })).toBeInTheDocument()
+  ['upcoming', { ticketState: 'upcoming' as const }, 'active' as const],
+  ['ended', { ticketState: 'sales_ended' as const }, 'active' as const],
+  ['sold out', { ticketState: 'sold_out' as const }, 'active' as const],
+  ['from an archived year', { ticketState: 'on_sale' as const }, 'archived' as const],
+])('the fundraiser page has no ticket link when sales are %s', async (_, listing, status) => {
+  openFundraiser({}, listing, status)
+  await screen.findByRole('heading', { name: 'Alumni dinner' })
   expect(asks()).toEqual([])
+  expect(listed()).toBeNull()
   expect(screen.queryByText('Tickets on sale')).toBeNull()
 })
 
 it('uses the organizers’ words once it is on sale', async () => {
   openFundraiser({}, { ticketState: 'on_sale' })
-  expect(await screen.findByRole('link', { name: 'Buy your seat' })).toBeInTheDocument()
+  expect(await screen.findByRole('link', { name: 'Buy your seat' })).toHaveAttribute('href', hafapassEvent.buyUrl)
 })
 
 const own = { hafapassEventId: null, externalUrl: 'https://pay.example.com' }
+const listed = () => document.querySelector(`a[href="${hafapassEvent.buyUrl}"]`)
 const oldAddress = () => document.querySelector('a[href^="https://pay.example.com"]')
 
 it.each([
@@ -194,8 +198,9 @@ it.each([
   ['it sold out before it ended', { endsAt: hour(24) }, { endsAt: hour(-1), ticketState: 'sold_out' as const }],
 ])('the earlier end closes a sale: %s', async (_, change, listing) => {
   openFundraiser({ startsAt: hour(-3), ...change }, { ticketState: 'on_sale', ...listing })
-  expect(await screen.findByRole('link', { name: 'View on HåfaPass' })).toBeInTheDocument()
+  await screen.findByRole('heading', { name: 'Alumni dinner' })
   expect(asks()).toEqual([])
+  expect(listed()).toBeNull()
   expect(screen.queryByText('Tickets on sale')).toBeNull()
   expect(screen.queryByText(/\$25/)).toBeNull()
 })

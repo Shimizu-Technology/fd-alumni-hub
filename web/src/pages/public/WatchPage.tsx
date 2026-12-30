@@ -1,10 +1,10 @@
 import { GameDays } from '../../components/public/Games'
 import { Band, Loading, More, Out, PageTop, StaleNote, Trouble } from '../../components/public/kit'
-import { payCheck, PayLinks, usePayRefresh } from '../../components/public/PayLinks'
+import { PayLinks, usePayLinks } from '../../components/public/PayLinks'
 import { VideoCards } from '../../components/public/Videos'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
-import { gameView, offersTickets } from '../../lib/gameView'
+import { gameView } from '../../lib/gameView'
 import { useAsync } from '../../lib/hooks'
 import { externalHref, safeHttpsHref } from '../../lib/urls'
 
@@ -15,14 +15,14 @@ export function WatchPage() {
   const { data: media } = useAsync(() => api.publicMedia({ archive: true, limit: 200, mediaType: 'video' }), [])
   const streams = (data?.games || []).filter((game) => safeHttpsHref(game.streamUrl))
   const ahead = streams.filter((game) => ['live', 'next', 'off'].includes(gameView(game).tone))
-  usePayRefresh(page, offersTickets(ahead, data?.tournament))
+  const check = usePayLinks(page, data, { season: data?.tournament })
   const replays = streams.filter((game) => !ahead.includes(game)).reverse()
   const videos = media?.mediaAssets || []
   const clutch = externalHref(import.meta.env.VITE_CLUTCH_URL || 'https://www.clutchguam.com')
   const open = siteMode.schedulePublished
 
   return (
-    <PayLinks check={payCheck(page, data)}>
+    <PayLinks check={check}>
       <PageTop title="Watch" lead={open ? 'Live games stream on Clutch Guam.' : 'When games start, live links go up here.'} actions={clutch && <Out className="fd-btn" href={clutch}>Open Clutch Guam</Out>} />
       {(open || streams.length > 0 || Boolean(error)) && (
         <Band tone="wall" title={ahead.length ? 'Live and next' : undefined}>

@@ -1,7 +1,7 @@
 import { Link, useSearchParams } from 'react-router-dom'
 import { Band, More, Out, PageTop, StaleNote } from '../../components/public/kit'
 import { Photo } from '../../components/public/Photo'
-import { payCheck, PayLinks, TicketLink, usePayRefresh } from '../../components/public/PayLinks'
+import { PayLinks, TicketLink, usePayLinks } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { useAsync } from '../../lib/hooks'
@@ -37,24 +37,24 @@ export function InfoPage() {
   }), [year, tournamentId])
   const { data, error, reload } = page
   const season = data?.key === JSON.stringify([year, tournamentId]) ? data.payload : null
+  const check = usePayLinks(page, season)
   const guide = season?.infoGuide || fallback
   const ticketPath = /^\/(?!\/)[^\\\s]*$/.test(guide.ticketSourceUrl) ? guide.ticketSourceUrl : null
-  // An address typed in by organizers. Until the server confirms it, our own tickets page is the way in.
-  const typedIn = ticketPath ? null : safeHttpsHref(guide.ticketSourceUrl)
   const scheduleOpen = siteMode.sections.schedule && !(siteMode.mode === 'fundraising' && !siteMode.schedulePublished)
   // The menu setting doesn't say what is on sale, so before the season this points at the page that knows.
   const ticketsOpen = siteMode.sections.tickets
-  usePayRefresh(page, Boolean(ticketsOpen && typedIn && season?.tournament.status !== 'completed' && tournamentPhase(season?.tournament) !== 'after'))
   const rules = [
     { title: 'Who can play', items: guide.eligibilityHighlights },
     { title: 'How games work', items: guide.gameRuleHighlights },
     { title: 'In the gym', items: guide.conductHighlights },
   ].filter(({ items }) => items.length)
 
+  // An address typed in by organizers. When the rule doesn't let it show, our own tickets page is the way in.
+  const typedIn = { href: ticketPath ? null : safeHttpsHref(guide.ticketSourceUrl), season: season?.tournament, open: ticketsOpen }
   const ourTickets = <Link className="fd-link" to={(ticketsOpen && ticketPath) || '/tickets'}>Tournament tickets</Link>
 
   return (
-    <PayLinks check={payCheck(page, season)}>
+    <PayLinks check={check}>
       <PageTop title="Before you come" lead={season ? `Venue, tickets and rules for ${season.tournament.year}.` : 'Venue, tickets and rules.'} />
       {error && <StaleNote onRetry={reload}>{season ? 'This page couldn’t refresh. You’re seeing the last copy.' : 'This year’s details didn’t load. Here is the general guide.'}</StaleNote>}
       <Band tone="wall">
@@ -65,7 +65,7 @@ export function InfoPage() {
             <div><dt>Tickets</dt><dd>{ticketsOpen ? guide.ticketSummary : !siteModeResolved ? `Ticket details didn’t load. Check ${guide.ticketSourceName} for the latest.` : siteMode.mode === 'tournament_recap' ? 'This tournament is over.' : `Passes and nightly tickets are sold on ${guide.ticketSourceName}. Our tickets page shows what’s listed now.`}
               <span className="fd-actions">
                 {!siteModeResolved && <Out href={hafapassUrl}>HåfaPass</Out>}
-                {ticketsOpen && typedIn ? <TicketLink href={typedIn} instead={ourTickets}>{guide.ticketSourceName}</TicketLink> : ourTickets}
+                <TicketLink offer={typedIn} instead={ourTickets}>{guide.ticketSourceName}</TicketLink>
                 {scheduleOpen && <More to="/schedule">Schedule</More>}
               </span>
             </dd></div>

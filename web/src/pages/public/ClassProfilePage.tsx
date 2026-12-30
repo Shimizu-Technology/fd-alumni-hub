@@ -7,13 +7,13 @@ import { GameRow } from '../../components/public/Games'
 import { Band, Loading, More, PageTop, StaleNote, Trouble } from '../../components/public/kit'
 import { PhotoWall } from '../../components/public/PhotoWall'
 import { StoryList } from '../../components/public/Stories'
-import { payCheck, PayLinks, usePayRefresh } from '../../components/public/PayLinks'
+import { PayLinks, usePayLinks } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { namesClass, pressStories } from '../../lib/articles'
 import { classLegacy, mergeChampionRecords } from '../../lib/classLegacy'
 import { graduationYearForClassKey } from '../../lib/classes'
-import { hasResult, isPlaceholderTeam, offersTickets, teamName } from '../../lib/gameView'
+import { hasResult, isPlaceholderTeam, teamName } from '../../lib/gameView'
 import { canonicalClassKey, classDisplayLabel, classKeyFromRoute } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
 import { classPhotos, wallPhotos } from '../../lib/photos'
@@ -33,7 +33,7 @@ export function ClassProfilePage() {
   const page = useAsync(async () => ({ key: classKey, payload: await api.publicClass(askFor) }), [askFor])
   const { data: raw, loading, error, errorStatus, reload } = page
   const data = raw?.key === classKey ? raw.payload : null
-  usePayRefresh(page, offersTickets(data?.games || []))
+  const check = usePayLinks(page, data)
   // Every championship, not only the ones this class won, so a lost final shows up too.
   const { data: champions, error: championsFailed, loading: findingChampions, reload: reloadChampions } = useAsync(() => api.publicChampions(), [])
   // The class feed only has stories from years this class has games on file. The full list has the rest.
@@ -92,7 +92,7 @@ export function ClassProfilePage() {
   const nothing = !(loading && !data) && !findingStories && !storiesFailed && !stories.length && (!error || unknown) && !photos.length && !scored.length && !next.length && !data?.teams.length
 
   return (
-    <PayLinks check={payCheck(page, data)}>
+    <PayLinks check={check}>
       <section className={`class-top fd-band--wall${single ? '' : ' class-top--many'}`}>
         <div className="fd-wrap class-top-grid">
           <div className="class-top-banners">
@@ -123,7 +123,7 @@ export function ClassProfilePage() {
       )}
       {recent.length > 0 && (
         <Band tone="wall" title="Scores on record">
-          <div className="game-list game-list--grid">{recent.slice(0, everyScore === classKey ? undefined : firstScores).map((game) => <GameRow key={game.id} game={game} showDate="year" />)}</div>
+          <div className="game-list game-list--grid">{recent.slice(0, everyScore === classKey ? undefined : firstScores).map((game) => <GameRow key={game.id} game={game} record showDate="year" />)}</div>
           {recent.length > firstScores && everyScore !== classKey && <p className="fd-more"><button type="button" className="fd-btn fd-btn--line" onClick={() => setEveryScore(classKey)}>Show all {recent.length} games</button></p>}
         </Band>
       )}

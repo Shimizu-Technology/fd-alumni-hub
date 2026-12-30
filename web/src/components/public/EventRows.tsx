@@ -3,17 +3,19 @@ import type { PublicCampaignEvent } from '../../lib/types'
 import { eventKindLabel, eventTitle, fundraiserDateStamp, fundraiserStatus, plannedFor } from '../../lib/fundraisers'
 import { planLapsed } from '../../lib/season'
 import { IconArrowRight } from '../Icons'
-import { usePayCheck } from './PayLinks'
+import { eventCanChange } from '../../lib/openNow'
+import { useKeepChecking, usePayCheck } from './PayLinks'
 
 /** One line per fundraiser: when, what, and only the status that matters. `open` is false for a closed host year. */
 export function EventRows({ events, open = true }: { events: PublicCampaignEvent[]; open?: boolean }) {
-  const { confirmed } = usePayCheck()
+  const { freshness } = usePayCheck()
+  useKeepChecking(open && events.some(eventCanChange))
   return (
     <ol className="event-rows">
       {events.map((event) => {
         const lapsed = planLapsed(event)
         const stamp = lapsed ? { main: 'TBA', sub: null, dateTime: null } : fundraiserDateStamp(event)
-        const status = fundraiserStatus(event, open && confirmed)
+        const status = fundraiserStatus(event, open && freshness === 'fresh')
         const set = Boolean(stamp.dateTime)
         const venue = event.venue || event.hafapass?.venueName
         const note = event.status === 'completed' && event.raisedDisplay

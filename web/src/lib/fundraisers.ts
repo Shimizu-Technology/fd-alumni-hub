@@ -31,7 +31,7 @@ export function formatTicketPrice(cents: number | null) {
 type Listing = Pick<HafapassEventSummary, 'startsAt' | 'endsAt' | 'ticketState' | 'minAllInPriceCents'> & { isPass?: boolean }
 
 /** A listing past its end, or past its night when it gives no end. A pass starts on the first night and covers the rest. */
-function listingOver({ startsAt, endsAt, isPass }: Listing) {
+export function listingOver({ startsAt, endsAt, isPass }: Listing) {
   return Date.parse(endsAt || '') <= Date.now() || (!isPass && fundraiserOver({ status: 'open', startsAt, endsAt, dateLabel: null }))
 }
 
