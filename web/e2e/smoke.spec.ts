@@ -194,6 +194,7 @@ test.describe('FD Alumni Hub smoke suite', () => {
         json: { siteMode: { ...offlineSiteMode, mode: 'tournament_live', navItems: links, mobileBottomNav: [...links, { to: null, label: 'More' }] }, alerts: [] },
       })
     })
+    await page.route('**/api/v1/public/host-year*', (route) => route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { campaign: { tournament: { id: '1' } } } }))
     await page.route('**/api/v1/public/tickets*', (route) =>
       route.fulfill({
         status: 200,

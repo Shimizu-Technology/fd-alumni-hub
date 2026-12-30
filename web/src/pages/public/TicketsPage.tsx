@@ -5,11 +5,12 @@ import { Band, Loading, More, Out, PageTop, StaleNote, Trouble } from '../../com
 import { NotYet } from '../../components/public/NotYet'
 import { PayLinks, SaleButton, useKeepChecking, usePayCheck, usePayLinks } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
-import { api } from '../../lib/api'
+import { api, ApiError } from '../../lib/api'
 import { formatGuamDateTime } from '../../lib/datetime'
 import { readIsStale, useAsync } from '../../lib/hooks'
-import { isListingOnly, listingCanChange, listingSale, ownTournament, ticketItemSale, type Selling } from '../../lib/openNow'
-import { offerStands, seasonOver, sellsNow } from '../../lib/payRule'
+import { isListingOnly, listingCanChange, listingSale, ticketItemSale, type Selling } from '../../lib/openNow'
+import { offerStands, seasonOver, sellsNow, type Season } from '../../lib/payRule'
+import { isFromServer } from '../../lib/savedCopy'
 import { fundraiserOver } from '../../lib/season'
 import type { PublicTicketFundraiserItem, PublicTicketsResponse, TicketsDoorInfo } from '../../lib/types'
 import { hafapassUrl } from '../../lib/site'
@@ -30,6 +31,23 @@ const isClosed = (item: PublicTicketFundraiserItem) => item.status === 'complete
 
 const tournamentListings = (data: PublicTicketsResponse | null) => [...(data?.passes || []), ...(data?.gameNights || []), ...(data?.otherEvents || [])]
 
+/**
+ * Whose tickets these are. The list says which tournament the site is on, even when
+ * its host class belongs to another, so the host class is asked. That only happens
+ * when something here is sold on HåfaPass, and never for a saved copy, which sells
+ * nothing. If it can't be asked, the whole read has failed and is tried again.
+ */
+async function hostSeason(payload: PublicTicketsResponse): Promise<Season> {
+  const listed = tournamentListings(payload).length > 0 || payload.fundraiserEvents?.some((item) => isListingOnly(item) || item.ticketState || item.stale)
+  if (!payload.campaign || !listed || !isFromServer(payload)) return null
+  try {
+    return (await api.publicHostYear({ slug: payload.campaign.slug })).campaign?.tournament
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
+}
+
 export function TicketsPage() {
   const { siteMode } = useSiteMode()
   const [searchParams] = useSearchParams()
@@ -39,16 +57,17 @@ export function TicketsPage() {
   const queryKey = JSON.stringify({ campaignSlug, year })
   const retryCountRef = useRef(0)
   const page = useAsync(
-    async () => ({ queryKey, payload: await api.publicTickets({ campaignSlug, year }) }),
+    async () => {
+      const payload = await api.publicTickets({ campaignSlug, year })
+      return { queryKey, payload, season: await hostSeason(payload) }
+    },
     [queryKey],
   )
   const { data: rawData, loading, error, reload } = page
   const data = rawData?.queryKey === queryKey ? rawData.payload : null
   const check = usePayLinks(page, data)
-  // The tickets API already leaves out archived host years. Asked for no year or class in particular, it gives the list the
-  // site's own tournament, even when the host class belongs to another. Then only the class says whether they go together.
-  const host = siteMode.hostCampaign?.slug === data?.campaign?.slug ? siteMode.hostCampaign?.hostClass : null
-  const ours = campaignSlug || year ? data?.tournament : ownTournament(data?.tournament, host)
+  // The tickets API already leaves out archived host years. Both have to be the one the site is on: the list's tournament and the host class's.
+  const ours = data && sellsNow(rawData?.season, data.tournament) ? data.tournament : null
   const selling: Selling = { season: ours, open: Boolean(data?.campaign) && !seasonOver(ours) && sellsNow(ours, check.selling) }
   const allTickets = safeHttpsHref(data?.campaign?.allTicketsUrl)
   const { passes = [], gameNights = [], otherEvents = [], fundraiserEvents = [] } = data || {}

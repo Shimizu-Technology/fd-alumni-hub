@@ -61,7 +61,8 @@ function open(path: RegExp, answer: () => Answer | Promise<Answer>, page: ReactE
   vi.stubGlobal('fetch', vi.fn(async (input: string) => {
     const main = path.test(new URL(input, 'https://fd.example.com').pathname)
     if (main) asked()
-    const { body, saved } = main ? await answer() : { body: {}, saved: false }
+    // Tickets also asks which tournament its host class belongs to.
+    const { body, saved } = main ? await answer() : { body: /\/host-year$/.test(new URL(input, 'https://fd.example.com').pathname) ? hostYear : {}, saved: false }
     return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json', ...(saved ? { 'X-FD-Saved-Copy': '1' } : {}) } })
   }))
   render(<MemoryRouter initialEntries={[at]}><Routes><Route path={route} element={page} /></Routes></MemoryRouter>)
@@ -504,30 +505,41 @@ it('Info holds the place of its ticket link while it asks', async () => {
   expect(screen.queryByRole('link', { name: 'Tournament tickets' })).toBeNull()
 })
 
-describe('Tickets when the host class isn’t this tournament’s', () => {
+describe('Tickets when the host class belongs to another tournament', () => {
   // The API gives the list the site's tournament, whichever year the host class belongs to.
-  const listing = item({ id: 'hp-7', ticketState: 'on_sale', buyUrl: HP, minAllInPriceCents: 2500 })
-  const show = async (season: typeof tournament) => {
-    inSeason(season)
-    open(/\/tickets$/, () => ({ body: { ...tickets, tournament: season, fundraiserEvents: [listing] } }), <TicketsPage />)
+  const listing = item({ id: 'hp-7', status: 'open', ticketState: 'on_sale', buyUrl: HP, minAllInPriceCents: 2500 })
+  const hostClass = { id: '17', key: '17', displayName: 'Class of 2017' } as never
+  const show = async (season: typeof tournament | null) => {
+    vi.spyOn(api, 'publicTickets').mockResolvedValue({ ...tickets, fundraiserEvents: [listing] } as never)
+    const asked = vi.spyOn(api, 'publicHostYear').mockResolvedValue({ ...hostYear, campaign: { ...campaign, hostClass, tournament: season } })
+    render(<MemoryRouter><TicketsPage /></MemoryRouter>)
     await screen.findByRole('heading', { name: '2090 tickets' })
     await settle()
+    return asked
   }
   const out = () => [HP, goto, hafapassEvent.buyUrl].filter((href) => document.querySelector(`a[href="${href}"]`))
 
-  it('sells its rows when it is', async () => {
-    await show(tournament)
-    expect(claims()).toContain('Buy tickets')
+  it('sells when it is this one’s', async () => {
+    const asked = await show(tournament)
+    expect(asked).toHaveBeenCalledWith({ slug: campaign.slug })
     expect(out()).toHaveLength(3)
   })
 
   it.each([
-    ['another class hosts it', { ...tournament, hostClassCohortId: '18' }],
-    ['nobody set its host class', { ...tournament, hostClassCohortId: null }],
-  ])('sells nothing and shows no price when %s', async (_, season) => {
+    ['is another’s, though the same class hosts both', { ...tournament, id: '2' }],
+    ['has no tournament', null],
+  ])('sells nothing and shows no price when it %s', async (_, season) => {
     await show(season)
     expect(out()).toEqual([])
     expect(claims()).toEqual([])
+  })
+
+  it('asks nobody while there is nothing to sell', async () => {
+    vi.spyOn(api, 'publicTickets').mockResolvedValue({ ...tickets, passes: [], fundraiserEvents: [item({})] } as never)
+    const asked = vi.spyOn(api, 'publicHostYear')
+    render(<MemoryRouter><TicketsPage /></MemoryRouter>)
+    await screen.findByRole('heading', { name: '2090 tickets' })
+    expect(asked).not.toHaveBeenCalled()
   })
 })
 

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../../lib/api'
 import { publicSourceLabel } from '../../lib/history'
 import { offlineSiteMode } from '../../lib/siteMode'
-import { host, inSeason } from '../../test/season'
+import { inSeason } from '../../test/season'
 import * as siteModeContext from '../../contexts/SiteModeContext'
 import * as backendHook from '../../hooks/useBackendAvailability'
 import { ClassProfilePage } from './ClassProfilePage'
@@ -202,9 +202,10 @@ describe('Public UX polish pages', () => {
       status: 'available', isUnavailable: false, isChecking: false,
       retry: vi.fn(async () => {}), reportUnavailable: vi.fn(), reportAvailable: vi.fn(),
     })
-    vi.spyOn(api, 'publicSiteMode').mockResolvedValue({ siteMode: { ...offlineSiteMode, tournament: { id: '2026', name: 'FD Alumni', year: 2090, startDate: '2090-06-20', endDate: '2090-07-12', status: 'upcoming', hostClassCohortId: '17' }, hostCampaign: host as never }, alerts: [] })
+    vi.spyOn(api, 'publicSiteMode').mockResolvedValue({ siteMode: { ...offlineSiteMode, tournament: { id: '2026', name: 'FD Alumni', year: 2090, startDate: '2090-06-20', endDate: '2090-07-12', status: 'upcoming' } }, alerts: [] })
+    vi.spyOn(api, 'publicHostYear').mockResolvedValue({ campaign: { tournament: { id: '2026' } } } as never)
     vi.spyOn(api, 'publicTickets').mockResolvedValue({
-      tournament: { id: '2026', name: 'FD Alumni', year: 2090, startDate: '2090-06-20', endDate: '2090-07-12', status: 'upcoming', hostClassCohortId: '17' },
+      tournament: { id: '2026', name: 'FD Alumni', year: 2090, startDate: '2090-06-20', endDate: '2090-07-12', status: 'upcoming' },
       campaign: { slug: 'alumni-host-year', title: 'Alumni Host Year', allTicketsUrl: null },
       hafapass: { available: false, stale: false, fetchedAt: null },
       passes: [],
