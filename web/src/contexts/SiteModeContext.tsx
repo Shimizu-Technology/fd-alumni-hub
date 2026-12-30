@@ -14,6 +14,8 @@ const SiteModeContext = createContext({
   siteModeReady: true,
   /** The last answer about the season is a saved copy, or the last try failed. */
   siteModeStale: false,
+  /** When the last answer about the season came. */
+  siteModeAt: 0,
   /** The layout already says the server can’t be reached. */
   serverDown: false,
   alerts: [] as TournamentAlert[],
@@ -29,6 +31,7 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState(false)
   const [accepted, setAccepted] = useState<Payload | null>(null)
   const [acceptedAt, setAcceptedAt] = useState(0)
+  const [siteModeAt, setSiteModeAt] = useState(0)
   const [asking, setAsking] = useState(false)
   const breaks = useSyncExternalStore(watchConnection, connectionBreaks, connectionBreaks)
   const stale = failed || Boolean(accepted && ((acceptedAt !== breaks && !asking) || !isFromServer(accepted)))
@@ -41,6 +44,7 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
     const { siteMode, alerts } = payload
     setFailed(false)
     setAccepted(payload)
+    setSiteModeAt(Date.now())
     // An answer that was already on its way when the connection broke is as old as the question.
     setAcceptedAt(askedAfter(payload))
     if (siteMode) setResolved(siteMode)
@@ -113,7 +117,7 @@ export function SiteModeProvider({ children }: { children: ReactNode }) {
   const siteModeReady = pathname === '/' || status === 'unavailable' || settled || Boolean(resolved)
 
   return (
-    <SiteModeContext.Provider value={{ siteMode: resolved || offlineSiteMode, siteModeResolved: Boolean(resolved), siteModeReady, siteModeStale: stale, serverDown: backendUnavailable, alerts, acceptSiteMode, homeAlertsInline, setHomeAlertsInline }}>
+    <SiteModeContext.Provider value={{ siteMode: resolved || offlineSiteMode, siteModeResolved: Boolean(resolved), siteModeReady, siteModeStale: stale, siteModeAt, serverDown: backendUnavailable, alerts, acceptSiteMode, homeAlertsInline, setHomeAlertsInline }}>
       {children}
     </SiteModeContext.Provider>
   )

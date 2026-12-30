@@ -131,9 +131,14 @@ it.each([
 ])('shows the table during play %s, and how much of it is in', async (_, championRecords) => {
   const season = { ...tournament, status: 'live' as const }
   vi.spyOn(api, 'publicChampions').mockResolvedValue({ championRecords, titleCounts: [], entryTitleCounts: [] })
-  vi.spyOn(api, 'publicSchedule').mockResolvedValue({ tournament: season, games: [game('1', { status: 'final' }), game('2', { status: 'scheduled', homeScore: null, awayScore: null, startTime: '2090-07-09T19:00:00+10:00' })] } as never)
-  vi.spyOn(api, 'publicStandings').mockResolvedValue({ tournament: season, scoreCoverage: { scoredGames: 1, totalGames: 2, percent: 50, scoredPoolGames: 1, totalPoolGames: 2 }, divisions: ['Maroon'],
-    standings: [{ id: 's1', team: team('h1', 'Class 2017'), wins: 1, losses: 0, pointDifferential: 2, rank: 1 }] } as never)
+  const inMaroon = (id: string, name: string) => ({ ...team(id, name), divisionId: 'maroon' })
+  const [home, away] = [inMaroon('h1', 'Class 2017'), inMaroon('a1', 'Class 2016')]
+  const sides = { homeTeam: home, awayTeam: away, homeTeamId: 'h1', awayTeamId: 'a1' }
+  const scoreCoverage = { scoredGames: 1, totalGames: 2, percent: 50, scoredPoolGames: 1, totalPoolGames: 2 }
+  const standings = [{ id: 's1', team: home, wins: 1, losses: 0, pointDifferential: 2, rank: 1 }, { id: 's2', team: away, wins: 0, losses: 1, pointDifferential: -2, rank: 2 }]
+  vi.spyOn(api, 'publicSchedule').mockResolvedValue({ tournament: season, games: [game('1', { ...sides, status: 'final' }), game('2', { ...sides, status: 'scheduled', homeScore: null, awayScore: null, startTime: '2090-07-09T19:00:00+10:00' })] } as never)
+  vi.spyOn(api, 'publicStandings').mockResolvedValue({ tournament: season, scoreCoverage, divisions: ['Maroon'], standings,
+    divisionStandings: [{ division: { id: 'maroon', name: 'Maroon', slug: 'maroon', position: 1 }, scoreCoverage, standings }] } as never)
   vi.spyOn(api, 'publicArticles').mockResolvedValue({ tournament: season, articles: [] } as never)
   vi.spyOn(api, 'publicMedia').mockResolvedValue({ tournament: season, mediaAssets: [] })
   vi.spyOn(api, 'publicSponsors').mockResolvedValue({ tournament: season, sponsors: [] })

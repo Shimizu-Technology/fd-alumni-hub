@@ -33,9 +33,7 @@ export function ClassProfilePage() {
   const page = useAsync(async () => ({ key: classKey, payload: await api.publicClass(askFor) }), [askFor])
   const { data: raw, loading, error, errorStatus, reload } = page
   const data = raw?.key === classKey ? raw.payload : null
-  // These games are from many years. Only this season's can still have a ticket.
-  const season = siteMode.tournament
-  const check = usePayLinks(page, data, { season })
+  const check = usePayLinks(page, data)
   // Every championship, not only the ones this class won, so a lost final shows up too.
   const { data: champions, error: championsFailed, loading: findingChampions, reload: reloadChampions } = useAsync(() => api.publicChampions(), [])
   // The class feed only has stories from years this class has games on file. The full list has the rest.
@@ -78,7 +76,7 @@ export function ClassProfilePage() {
   const name = classDisplayLabel(key)
   const photos = [...new Map(parts.flatMap(classPhotos).filter((note) => parts.every((part) => note.classes?.includes(part))).map((note) => [note.url, note])).values()]
   const scored = (data?.games || []).filter(hasResult)
-  const next = (data?.games || []).map((game) => (game.tournamentId === season?.id ? game : { ...game, ticketUrl: null })).filter((game) => !hasResult(game) && Date.parse(game.startTime) > Date.now()).sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))
+  const next = (data?.games || []).filter((game) => !hasResult(game) && Date.parse(game.startTime) > Date.now()).sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime))
   const recent = [...scored].sort((a, b) => Date.parse(b.startTime) - Date.parse(a.startTime))
   // Keep the ones about them.
   const everyStory = [...new Map([...(archive?.articles || []), ...(data?.articles || [])].map((article) => [article.url, article])).values()]
@@ -125,7 +123,7 @@ export function ClassProfilePage() {
       )}
       {recent.length > 0 && (
         <Band tone="wall" title="Scores on record">
-          <div className="game-list game-list--grid">{recent.slice(0, everyScore === classKey ? undefined : firstScores).map((game) => <GameRow key={game.id} game={game} showDate="year" />)}</div>
+          <div className="game-list game-list--grid">{recent.slice(0, everyScore === classKey ? undefined : firstScores).map((game) => <GameRow key={game.id} game={game} record showDate="year" />)}</div>
           {recent.length > firstScores && everyScore !== classKey && <p className="fd-more"><button type="button" className="fd-btn fd-btn--line" onClick={() => setEveryScore(classKey)}>Show all {recent.length} games</button></p>}
         </Band>
       )}

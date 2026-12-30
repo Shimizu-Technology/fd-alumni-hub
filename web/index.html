@@ -70,7 +70,7 @@
       <!-- The first frame, in the page's own styles, until the app takes over. HomeLoading in HomePage.tsx draws the same one. -->
       <div class="site-shell" id="boot">
         <header class="site-header"><span class="site-brand"><img src="/brand/fd-crest.png" alt="" width="56" height="56" /><span>FD Alumni Basketball</span></span></header>
-        <p class="stale-note" id="boot-stuck" role="status" hidden><span>This page didn’t finish loading.</span> <button type="button" class="fd-link">Reload</button></p>
+        <p class="stale-note" id="boot-stuck" role="status" hidden><span>Still loading.</span> <button type="button" class="fd-link">Reload</button></p>
         <div class="home-hero">
           <div class="fd-photo home-hero-photo"></div>
           <div class="home-hero-copy">
@@ -95,14 +95,18 @@
           var waiting = document.currentScript
           if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('controllerchange', function () { if (waiting.isConnected) location.reload() })
           // Back online and still waiting: ask for the new worker again. If that doesn't help either, say so.
-          function stuck() {
+          function say(words) {
             var note = document.getElementById('boot-stuck')
             if (!note || !waiting.isConnected) return
+            if (words) note.querySelector('span').textContent = words
             note.querySelector('button').onclick = function () { location.reload() }
             note.hidden = false
           }
-          // A file can also just hang, with the phone online all along. By now it would have started.
-          setTimeout(stuck, 15000)
+          // Slow, or hanging. Nobody can tell which yet, so it only offers a way to try again.
+          setTimeout(function () { say() }, 15000)
+          function stuck() { say('This page didn’t finish loading.') }
+          // One of the page's own files came back broken or not at all.
+          window.addEventListener('error', function (event) { if (event.target && event.target.tagName === 'SCRIPT') stuck() }, true)
           window.addEventListener('online', function () {
             if (!waiting.isConnected) return
             if (!navigator.serviceWorker) return stuck()

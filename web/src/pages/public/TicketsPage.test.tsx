@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import { api } from '../../lib/api'
 import type { PublicTicketsResponse } from '../../lib/types'
+import { campaign, tournament } from '../../test/fundraiserFixtures'
 import { TicketsPage } from './TicketsPage'
 
 afterEach(() => {
@@ -18,7 +19,7 @@ const doorInfo = { venue: 'The Jungle', doorsOpenNote: 'Doors at five.', payment
 
 function open(over: object) {
   vi.spyOn(api, 'publicTickets').mockResolvedValue({
-    tournament: null, campaign: null, hafapass: { available: true, stale: false, fetchedAt: null },
+    tournament, campaign, hafapass: { available: true, stale: false, fetchedAt: null },
     passes: [], gameNights: [], otherEvents: [], doorInfo, fundraiserEvents: [], ...over,
   } as unknown as PublicTicketsResponse)
   render(<MemoryRouter><TicketsPage /></MemoryRouter>)

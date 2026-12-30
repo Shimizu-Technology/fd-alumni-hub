@@ -13,10 +13,11 @@ import { poolProgress, StandingsTable } from './StandingsPage'
 import { api } from '../../lib/api'
 import { pressStories } from '../../lib/articles'
 import { publicNote, recordTag, tidyFeat } from '../../lib/classLegacy'
-import { formatTournamentWindow, hasScore } from '../../lib/games'
-import { countsInStandings, gameView, hasResult, withoutFilledSlots } from '../../lib/gameView'
+import { formatTournamentWindow } from '../../lib/games'
+import { gameView, hasResult, withoutFilledSlots } from '../../lib/gameView'
 import { publicSourceLabel } from '../../lib/history'
 import { useAsync } from '../../lib/hooks'
+import { isCounted, tableAgrees, tableGames } from '../../lib/poolTable'
 import { isFromServer } from '../../lib/savedCopy'
 import { isRealPhoto, photoCredit, photoNote, wallPhotos } from '../../lib/photos'
 import { tournamentPhase } from '../../lib/season'
@@ -104,20 +105,16 @@ export function HistoryDetailPage() {
   const cover = yearCover(uniquePhotos)
   // The page already opens on the cover, so the wall below shows the others.
   const wall = wallPhotos(uniquePhotos).filter((photo) => photo !== cover || uniquePhotos.length === 1)
-  // During play the table is as good as the scores so far, and says how many that is. Once the year is
-  // finished, one built from some of the scores contradicts the games above it, so only a complete one shows.
-  const { scoredPoolGames: scoredPool = 0, totalPoolGames: totalPool } = (archive && table?.scoreCoverage) || {}
+  // A table shows only when it says what the finals on this page say, team by team. During play it also says how many
+  // games that is. Once the year is finished, one built from some of the scores would pass for the whole, so it waits for all.
+  const groups = table?.divisionStandings || []
+  const poolGames = tableGames(games, groups)
+  const counted = poolGames.filter(isCounted).length
   const finished = over || phase === 'after'
-  const poolGames = games.filter((game) => game.phase === 'pool')
-  const complete = poolGames.length > 0 && scoredPool === poolGames.length && poolGames.every(hasResult)
-  // A final can land between the two reads. Then they disagree, and there is no table until they are read again.
-  // The API can leave out a few more games than we can tell, so that many finals may be missing from its count.
-  const counted = poolGames.filter(countsInStandings)
-  const finals = counted.filter((game) => game.status === 'final' && (hasScore(game) || (game.resultOutcome === 'forfeit' && Boolean(game.officialWinnerTeamId)))).length
-  const leftOut = Math.max(0, counted.length - (totalPool ?? 0))
-  const agrees = finished || !totalPool || (scoredPool <= finals && scoredPool >= finals - leftOut)
-  const failed = [gamesFailed && 'games', schedule && !(table && agrees) && 'standings', ...(archive?.failed || [])].filter(Boolean)
-  const played = agrees && (finished ? complete : scoredPool > 0) ? (archive && table?.standings) || [] : []
+  const due = counted > 0 && (!finished || counted === poolGames.length)
+  const agrees = Boolean(table?.divisionStandings) && tableAgrees(games, groups)
+  const failed = [gamesFailed && 'games', schedule && (!table || (due && !agrees)) && 'standings', ...(archive?.failed || [])].filter(Boolean)
+  const played = archive && due && agrees ? groups.flatMap(({ standings }) => standings) : []
   const stories = pressStories(archive?.articles)
   const videos = (archive?.media || []).filter((asset) => asset.mediaType === 'video')
   const empty = archive && !failed.length && main?.status !== 'cancelled' && !games.length && !archive.articles.length && !archive.media.length
@@ -164,7 +161,7 @@ export function HistoryDetailPage() {
       )}
 
       {played.length > 0 && (
-        <Band tone="paint" title="Pool standings" lead={finished ? undefined : poolProgress(scoredPool, totalPool)}>
+        <Band tone="paint" title="Pool standings" lead={finished ? undefined : poolProgress(counted, poolGames.length)}>
           <StandingsGroups standings={played} />
         </Band>
       )}

@@ -606,6 +606,7 @@ body:has(.site-shell) { background: #fff; }
 .home-hero--wait { min-height: 48rem; }
 .home-wait { min-height: 60rem; }
 .site-shell .is-blank { visibility: hidden; }
+.site-shell .is-checking { font-weight: 600; text-decoration: none; }
 #boot .home-hero-photo { background: var(--night); }
 .boot-page { display: none; min-height: 60rem; background: var(--floor); }
 [data-boot='page'] .home-hero, [data-boot='page'] .home-wait { display: none; }

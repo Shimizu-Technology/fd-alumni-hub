@@ -1,7 +1,7 @@
 import { formatGuamTime, guamDayLabel } from './datetime'
 import { hasScore } from './games'
-import { tournamentPhase } from './season'
-import type { Game, TeamSummary, Tournament } from './types'
+import type { Offer, Season } from './payRule'
+import type { Game, TeamSummary } from './types'
 import { safeHttpsHref } from './urls'
 
 const DIVISION_BY_LETTER: Record<string, string> = { M: 'Maroon', G: 'Gold', P: 'Platinum' }
@@ -113,34 +113,34 @@ export function sellsTickets(game: Game) {
   return tone !== 'final' && tone !== 'quiet' && game.status !== 'cancelled'
 }
 
-/** Is this tournament done? Nobody gets into it any more, whatever its games were left saying. */
-export function seasonOver(tournament?: Pick<Tournament, 'startDate' | 'endDate' | 'status'> | null) {
-  return tournament?.status === 'completed' || tournament?.status === 'cancelled' || tournamentPhase(tournament) === 'after'
+const DAY_MS = 86_400_000
+
+/**
+ * Is there still a game to get into? A date to come counts whatever the status
+ * says. Once that has passed, a postponed game has no date, and "live" or
+ * "delayed" is only believed for a day.
+ */
+function gameOpen(game: Game, now = Date.now()) {
+  const start = Date.parse(game.startTime)
+  if (!Number.isFinite(start) || game.status === 'final' || game.status === 'cancelled') return false
+  if (start > now) return true
+  if (game.status === 'postponed' || now - start > DAY_MS) return false
+  return game.status === 'scheduled' ? gameView(game, now).tone === 'next' : true
 }
 
 /**
- * Where to get into this game, or null. A game that never got a new date stays
- * "postponed" for good, so it sells only while its tournament is still on. One
- * that runs past the planned last day has its own date, or is live, and does.
+ * A game's tickets, for the rule in lib/payRule. Pages can mix years, so the game
+ * has to be from the tournament the site is on (`selling`). `season` is what the
+ * page itself knows about that tournament, which can be newer.
  */
-export function gameTickets(game: Game, season: Parameters<typeof seasonOver>[0], fallback?: string | null) {
-  if (!season || !sellsTickets(game)) return null
-  const { tone } = gameView(game)
-  const extended = season.status !== 'completed' && season.status !== 'cancelled' && (tone === 'live' || tone === 'next')
-  return !seasonOver(season) || extended ? safeHttpsHref(game.ticketUrl) || safeHttpsHref(fallback) : null
+export function gameOffer(game: Game, { selling, season, fallback }: { selling: Season; season?: Season; fallback?: string | null }): Offer {
+  const ours = selling && selling.id === game.tournamentId ? (season?.id === selling.id ? season : selling) : null
+  return { href: safeHttpsHref(game.ticketUrl) || safeHttpsHref(fallback), season: ours, open: gameOpen(game), ownDate: true }
 }
 
 export function hasResult(game: Game) {
   const view = gameView(game)
   return view.scored || Boolean(view.winner)
-}
-
-/** A pool game the standings can count, as far as the game itself says. The same rules as the API's. */
-export function countsInStandings(game: Game) {
-  const teams = [game.homeTeam, game.awayTeam]
-  if (game.phase !== 'pool' || game.status === 'cancelled' || game.placeholder || /^special$/i.test(game.division || '')) return false
-  if (teams.some((team) => !team || isPlaceholderTeam(team) || team.divisionId === null)) return false
-  return !game.divisionId || teams.every((team) => team!.divisionId === undefined) || teams.some((team) => team!.divisionId === game.divisionId)
 }
 
 /** What kind of game it is, when it isn't ordinary pool play. */

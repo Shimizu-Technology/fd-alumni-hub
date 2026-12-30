@@ -8,8 +8,9 @@ import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { formatGuamDate, formatGuamTime } from '../../lib/datetime'
 import { readIsStale, useAsync } from '../../lib/hooks'
-import { campaignOpen, eventCanChange, eventSale } from '../../lib/openNow'
+import { campaignOpen, eventCanChange, eventSale, sellingFor } from '../../lib/openNow'
 import type { PublicCampaignEvent } from '../../lib/types'
+import { offerStands } from '../../lib/payRule'
 import { planLapsed } from '../../lib/season'
 import { safeHttpsHref } from '../../lib/urls'
 import { usePageTitle } from '../../lib/usePageTitle'
@@ -45,7 +46,7 @@ function FundraiserDetail({ id }: { id: string }) {
 
   const { event, campaign } = data
   const selling = campaignOpen(campaign)
-  const status = fundraiserStatus(event, selling && check.confirmed)
+  const status = fundraiserStatus(event, selling && check.freshness === 'fresh')
   const cover = safeHttpsHref(event.imageUrl)
   const photos = (event.recapPhotos || []).flatMap((photo) => {
     const url = safeHttpsHref(photo.url)
@@ -53,7 +54,7 @@ function FundraiserDetail({ id }: { id: string }) {
   })
   const showRecap = Boolean(event.recapNotes || event.recapHighlights || event.raisedDisplay)
   const venue = venueName(event.venue || event.hafapass?.venueName)
-  const ticket = eventSale(event, selling)
+  const ticket = eventSale(event, sellingFor(campaign))
   const { name, partner } = eventTitle(event.title)
   const closed = isClosedFundraiser(event)
 
@@ -74,7 +75,7 @@ function FundraiserDetail({ id }: { id: string }) {
             </dl>
             {event.description && <Prose>{event.description}</Prose>}
             {!closed && event.hafapass?.stale && event.hafapass.availabilityLabel && <p className="ticket-stale">{event.hafapass.availabilityLabel}</p>}
-            {ticket && <div className="fd-actions"><SaleButton sale={ticket} className={ticket.buy ? 'fd-btn' : 'fd-btn fd-btn--line'} /></div>}
+            {offerStands(ticket) && <div className="fd-actions"><SaleButton sale={ticket} className={ticket.buy ? 'fd-btn' : 'fd-btn fd-btn--line'} /></div>}
           </div>
           {cover && (
             <figure>

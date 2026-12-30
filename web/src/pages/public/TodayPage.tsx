@@ -14,6 +14,7 @@ import { api } from '../../lib/api'
 import { formatGuamDate, formatGuamTime, toLocalDateTimeInputValue } from '../../lib/datetime'
 import { gameView } from '../../lib/gameView'
 import { readIsStale, useAsync } from '../../lib/hooks'
+import { seasonOver } from '../../lib/payRule'
 import type { PredictionPoll, TonightPayload } from '../../lib/types'
 import { safeHttpsHref, safePublicImageHref } from '../../lib/urls'
 import { readOrCreateVoterToken } from '../../lib/voter'
@@ -250,7 +251,7 @@ export function TonightGuide({ data, onJump, onVote, voteError, finishedYear = n
         </Band>
       )}
       {photos.length > 0 && <Band tone="night" title={tonight ? 'Tonight’s photos and flyers' : 'Photos and flyers'}><PhotoWall photos={photos} label="photo or flyer" step={8} /></Band>}
-      {linked.length > 0 && <Band tone="wall" title="Fundraisers"><EventRows events={linked} /></Band>}
+      {linked.length > 0 && <Band tone="wall" title="Fundraisers"><EventRows events={linked} open={!seasonOver(data.tournament)} /></Band>}
       {hasSponsors && (
         <Band tone="paint" title="Thank you to our sponsors">
           {note?.sponsorShoutout && <Prose>{note.sponsorShoutout}</Prose>}

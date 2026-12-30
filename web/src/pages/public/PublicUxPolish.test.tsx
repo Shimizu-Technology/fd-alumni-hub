@@ -202,17 +202,17 @@ describe('Public UX polish pages', () => {
     })
     vi.spyOn(api, 'publicSiteMode').mockResolvedValue({ siteMode: offlineSiteMode, alerts: [] })
     vi.spyOn(api, 'publicTickets').mockResolvedValue({
-      tournament: { id: '2026', name: 'FD Alumni', year: 2026, startDate: '2026-06-20', endDate: '2026-07-12', status: 'upcoming' },
-      campaign: null,
+      tournament: { id: '2026', name: 'FD Alumni', year: 2090, startDate: '2090-06-20', endDate: '2090-07-12', status: 'upcoming' },
+      campaign: { slug: 'alumni-host-year', title: 'Alumni Host Year', allTicketsUrl: null },
       hafapass: { available: false, stale: false, fetchedAt: null },
       passes: [],
       gameNights: [],
       otherEvents: [],
       fundraiserEvents: [
         { id: '10', title: 'Past Night', kind: 'fundraiser', status: 'completed', startsAt: null, endsAt: null, dateLabel: 'Nov 1', venueName: 'Antigu', shortDescription: null, ticketState: null, minAllInPriceCents: null, ticketTypes: [], availabilityLabel: null, stale: false, buyUrl: null, ctaLabel: null },
-        { id: 'hp-99', title: 'Hafapass Snapshot Event', kind: 'fundraiser', status: 'planned', startsAt: null, endsAt: null, dateLabel: 'Dec 1', venueName: 'Phoenix Center', shortDescription: null, ticketState: 'on_sale', minAllInPriceCents: 2000, ticketTypes: [], availabilityLabel: 'On sale', stale: false, buyUrl: 'https://hafapass.com/e/99', ctaLabel: 'Buy tickets' },
+        { id: 'hp-99', title: 'Hafapass Snapshot Event', kind: 'fundraiser', status: 'open', startsAt: null, endsAt: null, dateLabel: 'Dec 1', venueName: 'Phoenix Center', shortDescription: null, ticketState: 'on_sale', minAllInPriceCents: 2000, ticketTypes: [], availabilityLabel: 'On sale', stale: false, buyUrl: 'https://hafapass.com/e/99', ctaLabel: 'Buy tickets' },
       ] satisfies PublicTicketFundraiserItem[],
-      doorInfo: { venue: 'Phoenix Center', doorsOpenNote: '', paymentNote: '', reentryNote: '', tournamentYear: 2026 },
+      doorInfo: { venue: 'Phoenix Center', doorsOpenNote: '', paymentNote: '', reentryNote: '', tournamentYear: 2090 },
     })
     render(
       <MemoryRouter>
@@ -221,7 +221,7 @@ describe('Public UX polish pages', () => {
         </siteModeContext.SiteModeProvider>
       </MemoryRouter>,
     )
-    expect(await screen.findByRole('heading', { name: '2026 tickets' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '2090 tickets' })).toBeInTheDocument()
     // Only what someone can still buy is on the ticket page. Finished nights live on the host-year page.
     const cards = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
     expect(cards).toEqual(['Hafapass Snapshot Event'])

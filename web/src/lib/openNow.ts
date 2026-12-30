@@ -1,18 +1,18 @@
 import { listingFacts, listingOver } from './fundraisers'
-import { fundraiserOver, tournamentPhase } from './season'
+import { seasonOver, type Offer, type Season } from './payRule'
+import { fundraiserOver } from './season'
 import type { ClassCohort, HafapassEventSummary, HostCampaignStatus, PublicCampaignEvent, PublicTicketFundraiserItem, Tournament } from './types'
 import { safeHttpsHref } from './urls'
 
-type Dates = Pick<Tournament, 'startDate' | 'endDate'> | null
+type Campaign = { status: HostCampaignStatus; tournament?: Season }
 
 /**
  * Can this host year still take money? The same statuses the tickets API sells
  * for, until its tournament is over. An archived year stays readable, and asks
  * for nothing.
  */
-export function campaignOpen(campaign?: { status: HostCampaignStatus; tournament?: Dates } | null, tournament: Dates | undefined = campaign?.tournament, now = Date.now()) {
-  if (campaign?.status !== 'active' && campaign?.status !== 'closing') return false
-  return tournamentPhase(tournament, now) !== 'after'
+export function campaignOpen(campaign?: Campaign | null, tournament: Season = campaign?.tournament, now = Date.now()) {
+  return (campaign?.status === 'active' || campaign?.status === 'closing') && !seasonOver(tournament, now)
 }
 
 /**
@@ -23,29 +23,20 @@ export function ownTournament(tournament?: Tournament | null, hostClass?: ClassC
   return tournament?.hostClassCohortId && tournament.hostClassCohortId === hostClass?.id ? tournament : null
 }
 
-/**
- * Where people can give today, or null. `current` is false for a saved copy or a
- * failed refresh: the organizers may have closed giving since.
- */
-export function givingHref(campaign: { status: HostCampaignStatus; donationUrl: string | null; tournament?: Dates } | null | undefined, { current, tournament }: { current: boolean; tournament?: Dates }) {
-  return current && campaignOpen(campaign, tournament) ? safeHttpsHref(campaign!.donationUrl) : null
+/** What everything a host class sells shares: its own tournament, and a year that is still open. */
+export type Selling = Pick<Offer, 'season' | 'open'>
+export const sellingFor = (campaign?: Campaign | null): Selling => ({ season: campaign?.tournament, open: campaignOpen(campaign) })
+
+/** Giving online, for the rule in lib/payRule. */
+export function givingOffer(campaign?: (Campaign & { donationUrl: string | null }) | null): Offer {
+  return { ...sellingFor(campaign), href: safeHttpsHref(campaign?.donationUrl) }
 }
 
-/** A giving link is on file, but we can't tell if it still stands. */
-export function givingUnchecked(campaign: { status: HostCampaignStatus; donationUrl: string | null; tournament?: Dates } | null | undefined, { current, tournament }: { current: boolean; tournament?: Dates }) {
-  return !current && Boolean(givingHref(campaign, { current: true, tournament }))
-}
-
-export type SaleLink = {
-  href: string
+export type SaleLink = Offer & {
   label: string
-  /** We can say it is on sale right now. */
+  /** It sells tickets. The other kind is the golf site, or giving. */
   buy: boolean
-  /** The organizers' own page, which may take money. It needs data we just checked. HåfaPass speaks for itself. */
-  own?: boolean
 }
-
-const hafapassLink = (href: string, buyLabel: string | null): SaleLink => ({ href, buy: Boolean(buyLabel), label: buyLabel || 'View on HåfaPass' })
 
 /** Organizers tied this event to a HåfaPass listing, whether or not the listing came with the answer. */
 export function soldOnHafapass(event: Pick<PublicCampaignEvent, 'hafapass' | 'hafapassEventId' | 'hafapassEventSlug'>) {
@@ -53,34 +44,26 @@ export function soldOnHafapass(event: Pick<PublicCampaignEvent, 'hafapass' | 'ha
 }
 
 /**
- * Where an event's button goes. HåfaPass is the only place that knows whether
- * its tickets are on sale, so an event linked to it always goes to its listing,
- * and never to an older address typed in by hand. An event organizers sell
- * themselves has a link only while the campaign and the event are open. Which of
- * the two it is comes from how the event is linked, never from how an address looks.
+ * Where an event's button goes. An event linked to HåfaPass always goes to its
+ * listing, and never to an older address typed in by hand. Which of the two it is
+ * comes from how the event is linked, never from how an address looks.
  */
-export function eventSale(event: PublicCampaignEvent, open: boolean): SaleLink | null {
-  if (event.status === 'completed' || event.status === 'cancelled') return null
+export function eventSale(event: PublicCampaignEvent, { season, open }: Selling): SaleLink | null {
   const golf = event.kind === 'golf'
   const { hafapass } = event
   if (soldOnHafapass(event)) {
-    const href = safeHttpsHref(hafapass?.buyUrl)
-    if (!hafapass || !href || hafapass.ticketState === 'cancelled') return null
-    const { onSale } = listingFacts(hafapass, { fresh: open && !hafapass.stale, over: fundraiserOver(event) })
-    return hafapassLink(href, onSale && event.status !== 'sold_out' ? event.ctaLabel || (hafapass.isPass ? 'Get a pass' : 'Buy tickets') : null)
+    if (!hafapass) return null
+    const { onSale } = listingFacts(hafapass, { fresh: !hafapass.stale, over: fundraiserOver(event) })
+    return { href: safeHttpsHref(hafapass.buyUrl), season, open: open && onSale && event.status !== 'sold_out', buy: true, label: event.ctaLabel || (hafapass.isPass ? 'Get a pass' : 'Buy tickets') }
   }
-  const href = safeHttpsHref(event.externalUrl)
-  if (!href || !open || fundraiserOver(event)) return null
-  if (event.status === 'open') return { href, own: true, buy: true, label: event.ctaLabel || (golf ? 'Register for golf' : 'Buy tickets') }
-  return golf && event.status === 'planned' ? { href, own: true, buy: false, label: 'Golf tournament site' } : null
+  const offer = { href: safeHttpsHref(event.externalUrl), season }
+  if (golf && event.status === 'planned') return { ...offer, open: open && !fundraiserOver(event), buy: false, label: 'Golf tournament site' }
+  return { ...offer, open: open && event.status === 'open' && !fundraiserOver(event), buy: true, label: event.ctaLabel || (golf ? 'Register for golf' : 'Buy tickets') }
 }
 
-export function listingSale(listing: HafapassEventSummary, { open, stale, fallbackHref = null }: { open: boolean; stale: boolean; fallbackHref?: string | null }): SaleLink | null {
-  if (listing.ticketState === 'cancelled') return null
-  const href = safeHttpsHref(listing.buyUrl)
-  if (!href) return fallbackHref ? hafapassLink(fallbackHref, null) : null
-  const { onSale } = listingFacts(listing, { fresh: open && !stale })
-  return hafapassLink(href, onSale ? listing.isPass ? 'Get a pass' : 'Buy tickets' : null)
+export function listingSale(listing: HafapassEventSummary, { season, open }: Selling, stale: boolean): SaleLink {
+  const { onSale } = listingFacts(listing, { fresh: !stale })
+  return { href: safeHttpsHref(listing.buyUrl), season, open: open && onSale, buy: true, label: listing.isPass ? 'Get a pass' : 'Buy tickets' }
 }
 
 /**
@@ -106,11 +89,8 @@ export const isListingOnly = (item: Pick<PublicTicketFundraiserItem, 'id'>) => i
  * only a row that is a HåfaPass listing itself links out. The rest lead to the
  * event's own page, which knows its listing.
  */
-export function ticketItemSale(item: PublicTicketFundraiserItem, open: boolean, fallbackHref: string | null = null): SaleLink | null {
-  if (!isListingOnly(item) || item.status === 'completed' || item.status === 'cancelled' || item.ticketState === 'cancelled') return null
-  const address = safeHttpsHref(item.buyUrl)
-  const href = address || fallbackHref
-  if (!href) return null
-  const { onSale } = listingFacts(item, { fresh: open && !item.stale })
-  return hafapassLink(href, address && onSale ? 'Buy tickets' : null)
+export function ticketItemSale(item: PublicTicketFundraiserItem, { season, open }: Selling): SaleLink | null {
+  if (!isListingOnly(item)) return null
+  const { onSale } = listingFacts(item, { fresh: !item.stale })
+  return { href: safeHttpsHref(item.buyUrl), season, open: open && onSale && item.status === 'open', buy: true, label: 'Buy tickets' }
 }

@@ -4,7 +4,6 @@ import { Photo } from '../../components/public/Photo'
 import { PayLinks, TicketLink, usePayLinks } from '../../components/public/PayLinks'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
-import { seasonOver } from '../../lib/gameView'
 import { useAsync } from '../../lib/hooks'
 import { pagePhoto } from '../../lib/photos'
 import type { InfoGuide } from '../../lib/types'
@@ -41,8 +40,6 @@ export function InfoPage() {
   const check = usePayLinks(page, season)
   const guide = season?.infoGuide || fallback
   const ticketPath = /^\/(?!\/)[^\\\s]*$/.test(guide.ticketSourceUrl) ? guide.ticketSourceUrl : null
-  // An address typed in by organizers. Until the server confirms it, and once its year is over, our own tickets page is the way in.
-  const typedIn = ticketPath || seasonOver(season?.tournament) ? null : safeHttpsHref(guide.ticketSourceUrl)
   const scheduleOpen = siteMode.sections.schedule && !(siteMode.mode === 'fundraising' && !siteMode.schedulePublished)
   // The menu setting doesn't say what is on sale, so before the season this points at the page that knows.
   const ticketsOpen = siteMode.sections.tickets
@@ -52,6 +49,8 @@ export function InfoPage() {
     { title: 'In the gym', items: guide.conductHighlights },
   ].filter(({ items }) => items.length)
 
+  // An address typed in by organizers. When the rule doesn't let it show, our own tickets page is the way in.
+  const typedIn = { href: ticketPath ? null : safeHttpsHref(guide.ticketSourceUrl), season: season?.tournament, open: ticketsOpen }
   const ourTickets = <Link className="fd-link" to={(ticketsOpen && ticketPath) || '/tickets'}>Tournament tickets</Link>
 
   return (
@@ -66,7 +65,7 @@ export function InfoPage() {
             <div><dt>Tickets</dt><dd>{ticketsOpen ? guide.ticketSummary : !siteModeResolved ? `Ticket details didn’t load. Check ${guide.ticketSourceName} for the latest.` : siteMode.mode === 'tournament_recap' ? 'This tournament is over.' : `Passes and nightly tickets are sold on ${guide.ticketSourceName}. Our tickets page shows what’s listed now.`}
               <span className="fd-actions">
                 {!siteModeResolved && <Out href={hafapassUrl}>HåfaPass</Out>}
-                {ticketsOpen && typedIn ? <TicketLink href={typedIn} instead={ourTickets}>{guide.ticketSourceName}</TicketLink> : ourTickets}
+                <TicketLink offer={typedIn} instead={ourTickets}>{guide.ticketSourceName}</TicketLink>
                 {scheduleOpen && <More to="/schedule">Schedule</More>}
               </span>
             </dd></div>

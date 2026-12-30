@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type DependencyList } from 'react'
 import { ApiError } from './api'
+import type { Freshness } from './payRule'
 import { connectionBreaks, isCurrent, isFromServer, isSavedCopy, watchConnection } from './savedCopy'
 
 type Read = {
   ok: boolean
+  /** When it was asked, and when it finished. */
+  from: number
   at: number
   /** How many times the connection had broken when this was asked. */
   asked: number
@@ -37,6 +40,7 @@ export function useAsync<T>(loader: () => Promise<T>, deps: DependencyList = [])
   const reload = useCallback(async () => {
     const requestId = ++requestIdRef.current
     const asked = connectionBreaks()
+    const from = Date.now()
     setLoading(true)
     setError(null)
     setErrorStatus(null)
@@ -44,13 +48,13 @@ export function useAsync<T>(loader: () => Promise<T>, deps: DependencyList = [])
       const result = await loaderRef.current()
       if (requestId === requestIdRef.current) {
         setData(result)
-        setRead({ ok: true, at: Date.now(), asked })
+        setRead({ ok: true, from, at: Date.now(), asked })
       }
     } catch (err) {
       if (requestId === requestIdRef.current) {
         setError(err instanceof Error ? err.message : 'Something went wrong')
         setErrorStatus(err instanceof ApiError ? err.status : null)
-        setRead({ ok: false, at: Date.now(), asked })
+        setRead({ ok: false, from, at: Date.now(), asked })
       }
     } finally {
       if (requestId === requestIdRef.current) setLoading(false)
@@ -67,18 +71,12 @@ export function useAsync<T>(loader: () => Promise<T>, deps: DependencyList = [])
   return { data, loading, error, errorStatus, read, reload }
 }
 
-/**
- * The last read worked and came from the server, so what it says about sales and
- * giving can show. After the connection breaks that lasts only while the page is
- * asking again, and `readIsConfirmed` keeps payment links shut until it's done.
- */
-export function readIsCurrent({ read, loading }: { read: Read | null; loading: boolean }, payload: unknown) {
-  return Boolean(read?.ok) && isFromServer(payload) && (loading || read?.asked === connectionBreaks())
-}
-
-/** Nothing has broken since the server said this, so a payment link in it can open. */
-export function readIsConfirmed({ read }: { read: Read | null }, payload: unknown) {
-  return Boolean(read?.ok) && read?.asked === connectionBreaks() && isCurrent(payload)
+/** How far a page's answer can be trusted with money, by when it was asked for. The words are in lib/payRule. */
+export function readFreshness({ read, loading }: { read: Read | null; loading: boolean }, payload: unknown, limit: number): Freshness {
+  if (!read?.ok || !isFromServer(payload)) return 'old'
+  const held = read.asked === connectionBreaks()
+  if (held && isCurrent(payload) && Date.now() - read.from < limit) return 'fresh'
+  return loading || (held && navigator.onLine !== false) ? 'asking' : 'old'
 }
 
 /** The page is showing an older copy, whether the read failed or the phone answered from what it kept. */
@@ -107,7 +105,8 @@ export function useRefresh({ loading, read, reload }: Pick<AsyncState<unknown>, 
     // The connection broke while this answer was on its way, so it can't be vouched for.
     if (read.ok && read.asked !== connectionBreaks()) run()
     // Offline there is nobody to ask. Coming back online reads again.
-    const timer = every ? window.setTimeout(() => { if (navigator.onLine !== false) run() }, every) : undefined
+    // Counted from the last read, so a page that starts to need this later doesn't wait on an old answer.
+    const timer = every ? window.setTimeout(() => { if (navigator.onLine !== false) run() }, Math.max(0, read.at + every - Date.now())) : undefined
     // A worker from an older release can't say which answers are saved ones, so read again once the new one takes over.
     const workers = navigator.serviceWorker?.controller ? navigator.serviceWorker : null
     window.addEventListener('online', run)

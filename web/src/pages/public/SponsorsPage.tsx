@@ -4,7 +4,7 @@ import { Photo } from '../../components/public/Photo'
 import { useSiteMode } from '../../contexts/SiteModeContext'
 import { api } from '../../lib/api'
 import { useAsync } from '../../lib/hooks'
-import { givingHref, givingUnchecked, ownTournament } from '../../lib/openNow'
+import { campaignOpen, ownTournament } from '../../lib/openNow'
 import { pagePhoto } from '../../lib/photos'
 import { tournamentPhase } from '../../lib/season'
 import { groupSponsorsByTier, SPONSOR_TIER_OPTIONS } from '../../lib/sponsors'
@@ -19,10 +19,10 @@ export function SponsorsPage() {
   const sponsors = data?.sponsors || []
   const year = data?.tournament?.year || siteMode.tournament?.year
   // Sponsoring opens with online giving. Until there's a link, the page doesn't ask.
-  const season = { current: !siteModeStale, tournament: ownTournament(siteMode.tournament, siteMode.hostCampaign?.hostClass) }
-  const open = Boolean(givingHref(siteMode.hostCampaign, season))
+  const giving = campaignOpen(siteMode.hostCampaign, ownTournament(siteMode.tournament, siteMode.hostCampaign?.hostClass)) && Boolean(safeHttpsHref(siteMode.hostCampaign?.donationUrl))
+  const open = giving && !siteModeStale
   // When we can't tell, say that. "Isn't open" would be a guess.
-  const unchecked = siteModeResolved === false || givingUnchecked(siteMode.hostCampaign, season)
+  const unchecked = siteModeResolved === false || (giving && siteModeStale)
   const over = siteMode.mode === 'tournament_recap' || tournamentPhase(siteMode.tournament) === 'after'
   const comeAlong = siteMode.sections.fundraisers && !over
   const host = siteMode.hostCampaign?.hostClass?.displayName || data?.tournament?.hostClassLabel
