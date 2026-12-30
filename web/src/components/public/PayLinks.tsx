@@ -42,7 +42,7 @@ export function usePayLinks(page: Pick<AsyncState<unknown>, 'loading' | 'read' |
   useRefresh(page, Number.isFinite(pace) ? pace : undefined)
 
   // Home's own answer says which tournament the site is on. Everywhere else the layout asks, and its answer ages the same way.
-  // When the layout has heard of another one since Home was read, Home's links are off, and it reads again.
+  // When the layout has heard of another one since Home was read, nothing on Home sells until it has read again.
   const site = siteModeResolved ? siteMode.tournament : undefined
   const overruled = Boolean(selling !== undefined && site !== undefined && page.read && siteModeAt > page.read.at && site?.id !== selling?.id)
   const own = selling !== undefined && !overruled
@@ -60,7 +60,7 @@ export function usePayLinks(page: Pick<AsyncState<unknown>, 'loading' | 'read' |
 
   const answered = readFreshness(page, payload, PAY_FRESH_MS)
   const layout: Freshness = siteModeStale ? 'old' : Date.now() - siteModeAt < PAY_FRESH_MS ? 'fresh' : 'asking'
-  return { freshness: own || answered !== 'fresh' ? answered : layout, selling: own ? selling : site, season, keep }
+  return { freshness: own || answered !== 'fresh' ? answered : layout, selling: overruled ? null : own ? selling : site, season, keep }
 }
 
 // A page that doesn't say how fresh it is gets no payment links.

@@ -84,6 +84,8 @@ function HostYear({ data, stale, onRetry }: { data: HostYearResponse; stale: boo
   const giving = givingOffer(campaign)
   const stands = (offer: SaleLink | typeof giving) => offerStands(offer, now)
   const main = freshness !== 'old' && [giving, allTickets].some(stands)
+  // The buttons go when the site moves to another tournament. The page still has to read what that one sells.
+  useKeepChecking([giving, allTickets, golf].some((offer) => offerStands(offer, selling.season)))
   const { meter } = campaign
 
   return (

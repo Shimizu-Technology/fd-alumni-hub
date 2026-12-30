@@ -577,6 +577,29 @@ it('the host class page goes on reading at its usual pace when the site moves on
   expect(asked).toHaveBeenCalledTimes(3)
 })
 
+it('a host class page with nothing but its golf address goes on reading when the site moves on, through a failed read', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const only = (season: typeof tournament, golfUrl: string) => ({ ...hostYear, campaign: { ...campaign, tournament: season, donationUrl: null, golfUrl }, events: [], posts: [] })
+  const other = { ...tournament, id: '2' }
+  const asked = vi.spyOn(api, 'publicHostYear').mockResolvedValue(only(tournament, 'https://golf-a.example.com/'))
+  const page = () => <MemoryRouter><HostYearPage /></MemoryRouter>
+  const { rerender } = render(page())
+  const site = () => screen.queryByRole('link', { name: 'Golf tournament site' })?.getAttribute('href')
+  await waitFor(() => expect(site()).toBe('https://golf-a.example.com/'))
+  await settle()
+  asked.mockRejectedValueOnce(new Error('Gym signal lost')).mockResolvedValue(only(other, 'https://golf-b.example.com/'))
+  inSeason(other)
+  rerender(page())
+  await settle()
+  expect(site()).toBeUndefined()
+  const minutes = async (count: number) => { for (let step = 0; step < count * 4; step += 1) await act(async () => { await vi.advanceTimersByTimeAsync(15_000) }) }
+  await minutes(1.75)
+  expect(asked).toHaveBeenCalledTimes(2)
+  expect(site()).toBeUndefined()
+  await minutes(1.75)
+  expect(site()).toBe('https://golf-b.example.com/')
+})
+
 describe('Home, when the layout hears about another tournament first', () => {
   const other = { ...tournament, id: '2' }
   const pay = () => document.querySelectorAll('a[href^="https://example.com/"]').length
@@ -605,6 +628,36 @@ describe('Home, when the layout hears about another tournament first', () => {
     // Its own answer now names the new tournament, and what that one sells is back.
     inSeason(other, { siteModeAt: Date.now() })
     const body = homeWith('fundraising', { hostYear: { ...hostYear, campaign: { ...campaign, tournament: other } } })
+    await act(async () => { answer({ ...body, siteMode: { ...body.siteMode, tournament: other } }) })
+    expect(pay()).toBeGreaterThan(0)
+    expect(asked).toHaveBeenCalledTimes(2)
+  })
+
+  it('shows no link of the new tournament either, until its own answer lands', async () => {
+    // Home still says A, and already holds B's host class.
+    const body = homeWith('fundraising', { hostYear: { ...hostYear, campaign: { ...campaign, tournament: other } } })
+    inSeason(tournament, { siteModeAt: 1 })
+    const asked = vi.spyOn(api, 'publicHome').mockResolvedValue(body as never)
+    const { rerender } = render(page())
+    await screen.findAllByText('$4,200')
+    await settle()
+    expect(pay()).toBe(0)
+
+    let answer: (value: unknown) => void = () => undefined
+    asked.mockImplementation((() => new Promise((resolve) => { answer = resolve })) as never)
+    inSeason(other, { siteModeAt: Date.now() + 1000 })
+    // The first draw is the one that could show it, before the read has even begun.
+    const seen: number[] = []
+    const watch = new MutationObserver(() => seen.push(pay()))
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true })
+    rerender(page())
+    seen.push(pay())
+    await settle()
+    watch.disconnect()
+    expect(Math.max(...seen)).toBe(0)
+    expect(claims()).toEqual([])
+
+    inSeason(other, { siteModeAt: Date.now() })
     await act(async () => { answer({ ...body, siteMode: { ...body.siteMode, tournament: other } }) })
     expect(pay()).toBeGreaterThan(0)
     expect(asked).toHaveBeenCalledTimes(2)
